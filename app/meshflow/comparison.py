@@ -146,7 +146,25 @@ def compare_to_reference(
         generated_passes = list(reversed(generated_passes))
         generated_centroids = list(reversed(generated_centroids))
 
-    n_matched = min(len(reference_lanes), len(generated_passes))
+    # A missing lane invalidates index pairing; do not silently shift subsequent pairs.
+    if (len(reference_lanes) != len(generated_passes) or
+            len(reference_centroids) != len(reference_lanes)):
+        return ComparisonReport(source_file=reference_program.source_file,
+            correspondence=CorrespondenceConfidence.AMBIGUOUS,
+            unmatched_reference_lanes=len(reference_lanes),
+            unmatched_generated_passes=len(generated_passes),
+            notes=['lane counts disagree; registration and geometric correspondence required'])
+    # Caller confirms region identity, not necessarily frame registration.
+    # Conservative centroid consistency test before claiming index correspondence.
+    if len(reference_centroids)>1:
+        ref_step=np.median(np.linalg.norm(np.diff(reference_centroids,axis=0),axis=1))
+        if ref_step<=1e-6 or any(np.linalg.norm(a-b)>ref_step*.5 for a,b in zip(reference_centroids,generated_centroids)):
+            return ComparisonReport(source_file=reference_program.source_file,
+                correspondence=CorrespondenceConfidence.AMBIGUOUS,
+                unmatched_reference_lanes=len(reference_lanes),
+                unmatched_generated_passes=len(generated_passes),
+                notes=['centroids inconsistent with common-frame pairing; register reference geometry first'])
+    n_matched = len(reference_lanes)
     quality_by_pass_id = {q.pass_id: q for q in generated_quality} if generated_quality else {}
 
     comparisons: list[LaneComparison] = []
@@ -158,6 +176,10 @@ def compare_to_reference(
         pitch_delta = None
         if i + 1 < len(reference_centroids) and i + 1 < len(generated_centroids):
             spacing_dir = generated_centroids[i + 1] - generated_centroids[i]
+            along=gen_pass.points[-1]-gen_pass.points[0]
+            if np.linalg.norm(along)>1e-9:
+                along=along/np.linalg.norm(along)
+                spacing_dir=spacing_dir-(spacing_dir@along)*along
             if np.linalg.norm(spacing_dir) > 1e-9:
                 ref_pitch = lane_pitch(reference_centroids[i], reference_centroids[i + 1], spacing_dir)
                 gen_pitch = lane_pitch(generated_centroids[i], generated_centroids[i + 1], spacing_dir)
@@ -174,7 +196,7 @@ def compare_to_reference(
             pair_centroid_distance_mm=float(np.linalg.norm(reference_centroids[i] - generated_centroids[i])),
             pitch_delta_mm=pitch_delta,
             smoothness_ratio=(gen_smoothness / ref_lane.smoothness_penalty
-                               if ref_lane.smoothness_penalty > 1e-9 else float('nan')),
+                               if ref_lane.smoothness_penalty > 1e-9 else (1.0 if abs(gen_smoothness)<=1e-9 else float('inf'))),
             curvature_delta=abs(gen_curvature - ref_lane.max_curvature),
             orientation_jump_delta_deg=(
                 abs(gen_orientation - np.degrees(ref_lane.max_orientation_jump_rad))
@@ -189,5 +211,6 @@ def compare_to_reference(
         lane_comparisons=comparisons,
         unmatched_reference_lanes=max(0, len(reference_lanes) - n_matched),
         unmatched_generated_passes=max(0, len(generated_passes) - n_matched),
-        notes=[],
+        notes=["Index pairing passed centroid checks; this is not independent registration or coverage verification.",
+               f"Generated paint waypoints: {sum(len(p.points) for p in generated_passes)}; air waypoints: {sum(len(c.points) for c in generated_route.connections)}"],
     )

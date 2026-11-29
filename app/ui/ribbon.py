@@ -500,7 +500,7 @@ class SmartRibbon(QWidget):
         self._bbox_radio      = QRadioButton('Boundary Box')
         self._fg_shadow_radio = QRadioButton('Adaptive')
         self._fg_mesh_radio   = QRadioButton('Conform')
-        self._mesh_flow_radio = QRadioButton('Mesh Flow (beta)')
+        self._mesh_flow_radio = QRadioButton('Mesh Flow')
         self._bbox_radio.setChecked(True)
         self._bbox_radio.setToolTip(
             'Generates parallel passes across the full bounding-box face.\n'
@@ -530,9 +530,13 @@ class SmartRibbon(QWidget):
         target_w.setLayout(target_vl)
         target_w.setMinimumWidth(100)
 
-        self._target_grp.idClicked.connect(lambda _: self.path_mode_changed.emit())
+        self._target_grp.idClicked.connect(lambda _: self._on_target_clicked())
         g.add(target_w)
         return g
+
+    def _on_target_clicked(self) -> None:
+        self.set_direction_enabled(self.get_path_target() != 'mesh_flow')
+        self.path_mode_changed.emit()
 
     # ── Sweep ─────────────────────────────────────────────────────────────
     def _build_sweep(self) -> _Group:
@@ -833,6 +837,11 @@ class SmartRibbon(QWidget):
         self._dir_h_radio.blockSignals(False)
         self._dir_v_radio.blockSignals(False)
 
+    def set_direction_enabled(self, enabled: bool) -> None:
+        """Enable or disable both H and V direction radios."""
+        self._dir_h_radio.setEnabled(enabled)
+        self._dir_v_radio.setEnabled(enabled)
+
     def get_path_target(self) -> str:
         if self._bbox_radio.isChecked():
             return 'bbox'
@@ -950,6 +959,7 @@ class SmartRibbon(QWidget):
         if not generating:
             self._wpt_interval_spin.setEnabled(self._custom_check.isChecked())
             self._standoff_spin.setEnabled(self._standoff_custom_check.isChecked())
+            self.set_direction_enabled(self.get_path_target() != 'mesh_flow')
 
     def set_path_exists(self, exists: bool) -> None:
         self._clear_btn.setEnabled(exists)

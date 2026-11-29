@@ -1,86 +1,72 @@
-"""Mesh Flow Phase 3 — direction estimator (R3).
-
-Formulas (quoted exactly from the spec, per the plan's formula-review gate):
-  F06. Project preferred direction onto reference plane: d' = d0 - (d0.n0) n0
-  F07. Local scan frame: d_hat = normalize(d'); s_hat = normalize(n0 x d_hat)
+"""Stable region frames. Selected-face location anchors the exterior sign.
+Never switch to the opposite side solely to obtain more visible triangles.
+Named-axis mapping is supplied by the host face mask, not guessed from names.
 """
 from __future__ import annotations
 import numpy as np
-import trimesh
-
-from app.path.path_model import MeshFlowRegion
-
-_NEAR_ZERO = 1e-9
+from .geometry import unit
 
 
-def _region_mean_normal(region: MeshFlowRegion, mesh: trimesh.Trimesh) -> np.ndarray:
-    n = mesh.face_normals[region.face_indices].mean(axis=0)
-    norm = np.linalg.norm(n)
-    if norm < _NEAR_ZERO:
-        raise ValueError(f"region {region.region_id!r}: mean face normal is near-zero/degenerate")
-    return n / norm
-
-
-def _pca_principal_axis(region: MeshFlowRegion, mesh: trimesh.Trimesh) -> np.ndarray:
-    """Fallback d0 when no user_direction is supplied: principal axis of the region's
-    face centroids (largest-eigenvalue eigenvector of their covariance). Genuinely new —
-    no principal-axis estimator exists anywhere else in app/path or app/mesh today."""
-    centroids = mesh.triangles_center[region.face_indices]
-    centered = centroids - centroids.mean(axis=0)
-    cov = centered.T @ centered
-    eigvals, eigvecs = np.linalg.eigh(cov)
-    return eigvecs[:, np.argmax(eigvals)]   # eigh sorts ascending — last column is dominant
-
-
-def local_scan_frame(
-    region: MeshFlowRegion,
-    mesh: trimesh.Trimesh,
-    user_direction: np.ndarray | None = None,
-) -> tuple[np.ndarray, np.ndarray]:
-    """F06 + F07 — returns (d_hat, s_hat), the region-local primary pass direction and
-    perpendicular spacing direction.
-
-    If user_direction is supplied, it is F06-projected onto the region's mean-normal
-    plane. Otherwise d0 falls back to the PCA principal axis of the region's face
-    centroids (F06's own implementation note: "if d' is near zero, choose another
-    preferred direction" — handled below by retrying with a different d0 candidate).
-    """
-    n0 = _region_mean_normal(region, mesh)
-
-    if user_direction is not None:
-        d0 = np.asarray(user_direction, dtype=float)
-        d0_norm = np.linalg.norm(d0)
-        if d0_norm < _NEAR_ZERO:
-            raise ValueError("user_direction must be a nonzero vector")
-        d0 = d0 / d0_norm
+def _region_mean_normal(region, mesh):
+    ids=np.asarray(region.face_indices,dtype=int)
+    if not len(ids): raise ValueError(f'Mesh Flow: {region.region_id}: empty selected region')
+    if ids.min()<0 or ids.max()>=len(mesh.faces): raise ValueError('Mesh Flow: invalid selected face indices')
+    explicit=getattr(region,'_meshflow_side_normal',None)
+    if explicit is not None:return unit(explicit)
+    areas=mesh.area_faces[ids]; normals=mesh.face_normals[ids]
+    if areas.sum()<=0: raise ValueError('Mesh Flow: degenerate selected region')
+    tensor=(normals*areas[:,None]).T@normals
+    values,axes=np.linalg.eigh(tensor)
+    if values[-1]<=0: raise ValueError('Mesh Flow: degenerate selected normal')
+    n=axes[:,-1]
+    # Optional explicit side vector for hosts that can supply one. Existing
+    # SmartGrid callers need no changes. Never infer LEFT/RIGHT axis names.
+    signed=np.einsum('ij,i->j',normals,areas)
+    center=np.average(mesh.triangles_center[ids],axis=0,weights=areas)
+    mid=mesh.bounds.mean(axis=0)
+    extent=float(np.linalg.norm(mesh.extents))
+    displacement=float((center-mid)@n)
+    alignment=float(signed@n)/float(areas.sum())
+    # For named sides, spatial location is more reliable than winding of an open
+    # shell. Near-planar sheets have no positional sign, so preserve winding.
+    named=str(region.region_id).upper() in {'TOP','BOTTOM','LEFT','RIGHT','FRONT','REAR','BACK'}
+    if named and abs(displacement)>max(extent*.015,1e-6):
+        if displacement<0: n=-n
+    elif abs(alignment)>.10:
+        if alignment<0: n=-n
+    elif abs(displacement)>max(extent*.015,1e-6):
+        if displacement<0:n=-n
     else:
-        d0 = _pca_principal_axis(region, mesh)
-
-    # F06: d' = d0 - (d0.n0) n0
-    d_prime = d0 - np.dot(d0, n0) * n0
-    d_prime_norm = np.linalg.norm(d_prime)
-
-    if d_prime_norm < _NEAR_ZERO:
-        # d0 was (anti)parallel to n0 — F06's own note: choose another preferred
-        # direction. Retry once with an arbitrary vector not parallel to n0.
-        fallback = np.array([0.0, 0.0, 1.0]) if abs(n0[2]) < 0.9 else np.array([1.0, 0.0, 0.0])
-        d_prime = fallback - np.dot(fallback, n0) * n0
-        d_prime_norm = np.linalg.norm(d_prime)
-        if d_prime_norm < _NEAR_ZERO:
-            raise ValueError(f"region {region.region_id!r}: could not establish a non-degenerate scan frame")
-
-    # F07: d_hat = normalize(d'); s_hat = normalize(n0 x d_hat)
-    d_hat = d_prime / d_prime_norm
-    s_hat = np.cross(n0, d_hat)
-    s_hat = s_hat / np.linalg.norm(s_hat)
-    return d_hat, s_hat
+        raise ValueError(f'Mesh Flow: {region.region_id}: exterior side ambiguous; select a coherent side or face region')
+    if named and abs(n[np.argmax(np.abs(n))])>.90:
+        axis=int(np.argmax(np.abs(n))); n=np.eye(3)[axis]*np.sign(n[axis])
+    return unit(n)
 
 
-def estimate_primary_direction(
-    region: MeshFlowRegion,
-    mesh: trimesh.Trimesh,
-    user_direction: np.ndarray | None = None,
-) -> np.ndarray:
-    """R3 — the region's primary pass direction (F06/F07's d_hat)."""
-    d_hat, _s_hat = local_scan_frame(region, mesh, user_direction)
-    return d_hat
+def _pca_principal_axis(region, mesh):
+    ids=np.asarray(region.face_indices,dtype=int)
+    tri=mesh.triangles[ids]; weights=mesh.area_faces[ids]
+    verts=tri.reshape(-1,3); w=np.repeat(weights/3,3)
+    centered=verts-np.average(verts,axis=0,weights=w)
+    cov=(centered*w[:,None]).T@centered
+    _, axes=np.linalg.eigh(cov)
+    return axes[:,-1]
+
+
+def frame_for_normal(region,mesh,n,user_direction=None):
+    n=unit(n)
+    d0=unit(user_direction) if user_direction is not None else _pca_principal_axis(region,mesh)
+    d=d0-(d0@n)*n
+    if np.linalg.norm(d)<1e-7:
+        d0=np.eye(3)[np.argmin(np.abs(n))]; d=d0-(d0@n)*n
+    d=unit(d)
+    if user_direction is None and d[np.argmax(np.abs(d))]<0:d=-d
+    return d,unit(np.cross(n,d))
+
+
+def local_scan_frame(region,mesh,user_direction=None):
+    return frame_for_normal(region,mesh,_region_mean_normal(region,mesh),user_direction)
+
+
+def estimate_primary_direction(region,mesh,user_direction=None):
+    return local_scan_frame(region,mesh,user_direction)[0]

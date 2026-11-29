@@ -1,4 +1,4 @@
-﻿"""Top-level window â€” ribbon layout, no sidebar."""
+"""Top-level window â€” ribbon layout, no sidebar."""
 from __future__ import annotations
 import json
 import math
@@ -448,7 +448,7 @@ class _UpAxisDialog(QDialog):
         layout.addWidget(QLabel('Which axis is UP in this file?'))
         self._group = QButtonGroup(self)
         self._btns: list[QRadioButton] = []
-        for i, label in enumerate(['X  (axis 0)', 'Y  (axis 1)', 'Z  (axis 2)  â€”  default']):
+        for i, label in enumerate(['X  (axis 0)', 'Y  (axis 1)', 'Z  (axis 2)  -  default']):
             btn = QRadioButton(label)
             self._group.addButton(btn, i)
             layout.addWidget(btn)
@@ -514,7 +514,7 @@ class MainWindow(QMainWindow):
 
     def __init__(self) -> None:
         super().__init__()
-        self.setWindowTitle('SmartGrid  â€”  3D Surface Grid & Pitch Mapper')
+        self.setWindowTitle('SmartGrid  -  3D Surface Grid & Pitch Mapper')
         self.resize(1600, 860)
         self.setAcceptDrops(True)
         self.setStyleSheet(

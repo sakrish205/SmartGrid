@@ -11,7 +11,7 @@ from __future__ import annotations
 from app.path.path_model import Connection, MotionSegmentKind, PaintPass, ProcessState
 
 
-_TRANSIT_SPEED_FACTOR = 1.5   # connectors travel faster than paint passes
+_TRANSIT_SPEED_FACTOR = 1.0   # use configured speed until a separate calibrated transit speed is available
 
 
 def apply_process_states(
@@ -24,6 +24,8 @@ def apply_process_states(
     (LANE_CONNECTOR/REGION_TRANSIT/APPROACH/RETRACT — never PAINT) gets an
     explicit gun_on=False. Mesh Surface passes/connections are untouched by
     this function — it is never called on their objects."""
+    if not (0 < default_speed_mmpm < float("inf")):
+        raise ValueError("Mesh Flow: invalid configured speed")
     for p in passes:
         p.process_state = ProcessState(gun_on=True, speed_mmpm=default_speed_mmpm)
 

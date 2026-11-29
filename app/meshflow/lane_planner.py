@@ -1,4 +1,4 @@
-﻿"""Mesh Flow Phase 3 ΓÇö lane planner (R4).
+"""Mesh Flow Phase 3 ΓÇö lane planner (R4).
 
 Formulas (quoted exactly from the spec, per the plan's formula-review gate):
   F11. Scan-plane equation: s_hat . (x - p0) = k*Delta
@@ -20,14 +20,21 @@ def resolve_lane_pitch(
 ) -> float:
     """R4 ΓÇö only EXPLICIT_SETTING is implemented (decision #1)."""
     if strategy is LanePitchStrategy.EXPLICIT_SETTING:
-        if explicit_mm is None or explicit_mm <= 0:
-            raise ValueError("LanePitchStrategy.EXPLICIT_SETTING requires a positive explicit_mm value")
-        return float(explicit_mm)
-    if strategy is LanePitchStrategy.FROM_WIDTH_OVERLAP:
-        raise OpenDecisionBlocked(1, "lane pitch from spray width/overlap (F40) not implemented")
-    if strategy is LanePitchStrategy.FROM_REFERENCE:
-        raise OpenDecisionBlocked(1, "lane pitch from measured reference pitch (F39) not implemented")
-    raise AssertionError(f"unhandled LanePitchStrategy: {strategy}")
+        value = explicit_mm
+    elif strategy is LanePitchStrategy.FROM_WIDTH_OVERLAP:
+        if width_overlap is None:
+            raise OpenDecisionBlocked(1, "calibrated width and overlap are required")
+        width, overlap = width_overlap
+        if not 0 <= overlap < 1:
+            raise ValueError("overlap must be a fraction in [0,1)")
+        value = width * (1-overlap)
+    elif strategy is LanePitchStrategy.FROM_REFERENCE:
+        value = reference_pitch_mm
+    else:
+        raise ValueError(f"unknown lane pitch strategy {strategy}")
+    if value is None or not np.isfinite(value) or value <= 0:
+        raise ValueError("positive calibrated lane pitch required")
+    return float(value)
 
 
 def generate_lane_planes(
@@ -48,7 +55,7 @@ def generate_lane_planes(
             f"region {region.region_id!r}: primary_direction/spacing_direction must be set "
             f"(see app.meshflow.direction_estimator.local_scan_frame) before planning lanes"
         )
-    if pitch_mm <= 0:
+    if not np.isfinite(pitch_mm) or pitch_mm <= 0:
         raise ValueError("pitch_mm must be positive")
 
     s_hat = region.spacing_direction
@@ -60,8 +67,10 @@ def generate_lane_planes(
     s_max = float(s_coords.max())
     span = s_max - s_min
 
-    n = int(np.floor(span / pitch_mm)) + 1   # F12
+    n = int(np.ceil(span / pitch_mm))   # F12
     n = max(1, n)
+    if n > 100000:
+        raise ValueError("Mesh Flow: lane count exceeds planning limit")
     step = span / n
     first = s_min + step / 2.0
 

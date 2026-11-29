@@ -1,153 +1,198 @@
-﻿"""Mesh Flow Phase 3 ΓÇö minimal core generator (R1/R3/R4/R5, F41).
-
-Orchestrates direction_estimator -> lane_planner -> surface_intersector, then
-reuses app.path.resampler (rdp_simplify/resample_arc) and the same
-is_fwd = visible_count % 2 == 0 boustrophedon pattern already proven in
-app.path.generator.generate_route (line 159), and (Phase 5)
-app.meshflow.transition_planner.plan_transitions for air-move connectors
-between passes.
-
-Mesh Surface's generate_route() is not called, imported from, or modified by this
-module ΓÇö this is a fully parallel code path, selected only via path_target=='mesh_flow'.
+"""Mesh Flow V4: selected-side lane-first linear planner.
+The host PaintPass, Connection, PaintRoute and entry signature are unchanged.
+All geometry operates in the host's already-normalized millimetre coordinates.
 """
 from __future__ import annotations
+import logging
+from time import perf_counter
 import numpy as np
-import trimesh
-
 from app.mesh.preprocessor import MeshData
-from app.meshflow import direction_estimator as _direction_estimator
-from app.meshflow import lane_planner as _lane_planner
-from app.meshflow import surface_intersector as _surface_intersector
-from app.meshflow import transition_planner as _transition_planner
+from app.path.path_model import MeshFlowRegion, PaintPass, PaintRoute, ProcessState
 from app.meshflow.open_decisions import LanePitchStrategy
 from app.path import local_normals as _local_normals
-from app.path import surface_safety as _surface_safety
-from app.path.path_model import MeshFlowRegion, PaintPass, PaintRoute
-from app.path.resampler import rdp_simplify, resample_arc, prune_collinear
+from . import direction_estimator,lane_planner,surface_intersector,transition_planner
+from .geometry import Geometry,unit
+from .curve_conditioner import fit_external_linear_path
+from .diagnostics import GenerationDiagnostics,estimate_sampled_reach
+from .sequence_optimizer import order_lane_groups
 
-_RDP_EPSILON = 0.3   # mm ΓÇö same constant app.path.generator uses, kept consistent
+log=logging.getLogger(__name__)
 
-
-def _arc_length(pts: np.ndarray) -> float:
-    return float(np.sum(np.linalg.norm(np.diff(pts, axis=0), axis=1)))
-
-
-def _longest_polyline(polylines: list[np.ndarray]) -> np.ndarray | None:
-    """Keep the primary (longest) stitched polyline per plane ΓÇö same "primary pass"
-    concept as app.path.generator._filter_polylines, reimplemented minimally here
-    rather than reaching into that module's private helper, to keep Mesh Flow fully
-    decoupled from Mesh Surface's code path."""
-    candidates = [np.asarray(p, dtype=float) for p in polylines if len(p) >= 2]
-    if not candidates:
-        return None
-    return max(candidates, key=_arc_length)
+def _arc_length(pts):return float(np.linalg.norm(np.diff(pts,axis=0),axis=1).sum())
 
 
-def generate_mesh_flow_route(
-    mesh_data: MeshData,
-    region: MeshFlowRegion,
-    lane_pitch_strategy: LanePitchStrategy,
-    explicit_pitch_mm: float | None,
-    waypoint_spacing_mm: float = 0.0,
-    user_direction: np.ndarray | None = None,
-    standoff_mm: float = 0.0,
-) -> PaintRoute:
-    """R1/R3/R4/R5 ΓÇö generate a boustrophedon PaintRoute for one region.
+def _candidate_frames(region,mesh,user_direction):
+    d,s=direction_estimator.local_scan_frame(region,mesh,user_direction); n=unit(np.cross(d,s))
+    yield d,s,n
+    if user_direction is None:
+        yield s,-d,n
+    # Do not automatically flip or tilt the spray-side normal to produce a
+    # superficially successful path on the wrong side. Host selection is authoritative.
 
-    Populates region.primary_direction/spacing_direction/lane_pitch_mm in place
-    (mirroring how app.path.generator leaves PaintPass.normals/tangent for a later
-    step) before generating lanes.
 
-    standoff_mm (F59/C1): when > 0, every pass point is lifted off the surface
-    along ITS OWN nearest-triangle normal, looked up against a SUBMESH of
-    just this region's own faces (never the full mesh) via
-    app.path.local_normals.interpolate_normals. Two independent, diagnosed
-    failure modes made a simpler offset wrong on real-world meshes: (1) a
-    single region-mean normal is wrong wherever the true local normal
-    diverges from the average on curved geometry; (2) looking up the nearest
-    triangle against the FULL mesh can return an unrelated nearby part's
-    normal on a multi-body assembly (mirrors/handles/trim sitting close to a
-    body panel) ΓÇö restricting the lookup to this region's own submesh makes
-    that structurally impossible. On top of both, when the full mesh is
-    watertight, any point that still ends up on the wrong side is caught via
-    app.path.surface_safety.inside_mesh_mask (F57) and its normal is flipped
-    ΓÇö a self-verifying result, not just a formula trusted to be right.
-    """
-    mesh: trimesh.Trimesh = mesh_data.trimesh_mesh
+def _select_pattern(region,mesh,geom,user_direction,pitch):
+    best=None
+    for d,s,n in _candidate_frames(region,mesh,user_direction):
+        region.primary_direction=d;region.spacing_direction=s
+        planes=lane_planner.generate_lane_planes(region,mesh,pitch)
+        slicer=surface_intersector.LaneSlicer(mesh,region,s,d,n,geom)
+        # A cheap pilot of <=5 lanes estimates useful stroke length, missing
+        # lanes and fragmentation. Explicit H/V remains a hard constraint.
+        if user_direction is not None:
+            return d,s,n,planes,slicer
+        sample=np.unique(np.linspace(0,len(planes)-1,min(5,len(planes)),dtype=int))
+        count=0;length=0.;nonempty=0
+        for i in sample:
+            _,o,_=planes[i];chains=slicer.chains(float(o@s))
+            nonempty+=bool(chains);count+=len(chains)
+            length+=sum(float((c[-1]-c[0])@d) for c in chains)
+        # Prefer more covered projected area, then fewer fragmentation events,
+        # then longer useful strokes. Pilot is a heuristic, not coverage proof.
+        area_proxy=length*len(planes)/max(1,len(sample))*pitch
+        score=(nonempty/max(1,len(sample)),area_proxy/(1+.10*max(0,count-nonempty)),length/max(1,count))
+        if best is None or score>best[0]:best=(score,d,s,n,planes,slicer)
+    _,d,s,n,planes,slicer=best
+    slicer.numeric_seams_merged=0
+    return d,s,n,planes,slicer
 
-    primary_direction, spacing_direction = _direction_estimator.local_scan_frame(
-        region, mesh, user_direction,
-    )
-    region.primary_direction = primary_direction
-    region.spacing_direction = spacing_direction
 
-    mean_normal = mesh.face_normals[region.face_indices].mean(axis=0)
-    mean_normal_norm = np.linalg.norm(mean_normal)
-    spray_normal = mean_normal / mean_normal_norm if mean_normal_norm > 1e-9 else np.zeros(3)
+def generate_mesh_flow_route(mesh_data: MeshData,region: MeshFlowRegion,
+                             lane_pitch_strategy: LanePitchStrategy,
+                             explicit_pitch_mm: float | None,
+                             waypoint_spacing_mm: float=0.0,
+                             user_direction: np.ndarray | None=None,
+                             standoff_mm: float=0.0)->PaintRoute:
+    return _generate(mesh_data,region,lane_pitch_strategy,explicit_pitch_mm,waypoint_spacing_mm,user_direction,standoff_mm)
 
-    pitch_mm = _lane_planner.resolve_lane_pitch(explicit_pitch_mm, lane_pitch_strategy)
-    region.lane_pitch_mm = pitch_mm
 
-    planes = _lane_planner.generate_lane_planes(region, mesh, pitch_mm)
-
-    # Built once per region, reused by every pass's standoff offset below ΓÇö
-    # restricts the nearest-triangle lookup to THIS region's own geometry so
-    # it can never return an unrelated part's normal on a multi-body mesh.
-    region_mesh = mesh.submesh([region.face_indices], append=True) if standoff_mm > 0.0 else None
-
-    passes: list[PaintPass] = []
-    pass_id = 0
-    visible_count = 0   # counts planes that actually produced a pass ΓÇö drives alternation (F41)
-    for plane_normal, plane_origin, position in planes:
-        polylines = _surface_intersector.intersect_region(mesh, region, plane_normal, plane_origin)
-        pts = _longest_polyline(polylines)
-        if pts is None:
-            continue
-
-        pts = rdp_simplify(pts, _RDP_EPSILON)
-        pts = prune_collinear(pts)           # strip near-collinear tessellation artefacts
-        if waypoint_spacing_mm > 0.0:
-            pts = resample_arc(pts, waypoint_spacing_mm)
-        if len(pts) < 2:
-            continue
-
-        # F41: d_k = (-1)^k d ΓÇö same visible_count-based alternation as
-        # app.path.generator.generate_route (line 159), so skipped/empty planes
-        # don't break the serpentine pattern.
-        is_fwd = (visible_count % 2 == 0)
-        visible_count += 1
-        if not is_fwd:
-            pts = pts[::-1]
-
-        pass_normals = None
-        pass_tangent = None
-        if standoff_mm > 0.0:
-            pass_normals = _local_normals.interpolate_normals(pts, region_mesh)
-            if mesh.is_watertight:
-                offset_preview = pts + pass_normals * standoff_mm
-                wrong_side = _surface_safety.inside_mesh_mask(offset_preview, mesh)
-                if wrong_side is not None and wrong_side.any():
-                    pass_normals[wrong_side] *= -1.0
-            pts = pts + pass_normals * standoff_mm
-            pass_tangent = _local_normals.build_tcp_frames(pts, pass_normals)
-
-        passes.append(PaintPass(
-            id=pass_id, region_id=region.region_id,
-            direction='mesh_flow', points=pts,
-            is_forward=is_fwd, sub_index=0,
-            slice_position=position,
-            normals=pass_normals, tangent=pass_tangent,
-        ))
-        pass_id += 1
-
-    connections = _transition_planner.plan_transitions(
-        passes, mesh, region, spray_width_mm=pitch_mm, waypoint_spacing_mm=waypoint_spacing_mm,
-    )
-    total_len = sum(_arc_length(p.points) for p in passes)
-
-    return PaintRoute(
-        region_id=region.region_id, passes=passes, connections=connections,
-        unit='mm', spacing_mm=pitch_mm,
-        total_passes=len(passes), total_length_mm=total_len,
-        spray_normal=spray_normal,
-    )
+def _generate(mesh_data,region,lane_pitch_strategy,explicit_pitch_mm,waypoint_spacing_mm=0.,user_direction=None,standoff_mm=0.,geometry=None):
+    start=perf_counter();mesh=mesh_data.trimesh_mesh
+    if not np.isfinite(standoff_mm) or standoff_mm<=0:
+        raise ValueError('Mesh Flow V4 requires positive configured spray standoff (mm)')
+    if not np.isfinite(waypoint_spacing_mm) or waypoint_spacing_mm<0:raise ValueError('Mesh Flow: invalid waypoint spacing')
+    ids=np.asarray(region.face_indices,dtype=int)
+    if ids.ndim!=1 or not len(ids) or ids.min()<0 or ids.max()>=len(mesh.faces):raise ValueError(f'Mesh Flow: {region.region_id}: empty or invalid selected-face mask')
+    ids=np.unique(ids)
+    # If a caller constructs a named region directly, preserve its exact face
+    # mask, but honor SmartGrid's actual selected axis (when provided).
+    if getattr(region,'_meshflow_side_normal',None) is None and hasattr(mesh_data,'up_axis'):
+        from .region_manager import side_vectors
+        side=side_vectors(mesh_data.up_axis).get(str(region.region_id).upper())
+        if side is not None:region._meshflow_side_normal=np.asarray(side,float)
+    pitch=lane_planner.resolve_lane_pitch(explicit_pitch_mm,lane_pitch_strategy)
+    diag=GenerationDiagnostics(str(region.region_id),len(mesh.faces),len(ids),pitch,float(standoff_mm))
+    geom=geometry if geometry is not None else Geometry(mesh);diag.timings['index']=perf_counter()-start
+    t=perf_counter()
+    d,s,n,planes,slicer=_select_pattern(region,mesh,geom,user_direction,pitch)
+    region.primary_direction=d;region.spacing_direction=s
+    actual_pitch=float(planes[1][2]-planes[0][2]) if len(planes)>1 else pitch
+    region.lane_pitch_mm=actual_pitch
+    diag.selection_policy='named_directional' if getattr(region,'_meshflow_named_region',False) else 'explicit_face_mask'
+    diag.actual_pitch=actual_pitch;diag.normal=n.tolist();diag.direction=d.tolist();diag.candidate_lanes=len(planes)
+    diag.timings['frame_and_pattern']=perf_counter()-t
+    # Preview-only geometric envelope tolerance. Not a calibrated paint recipe.
+    fit_tol=min(5.,standoff_mm*.10)
+    clearance=max(geom.eps*10,min(.5,standoff_mm*.05))
+    diag.fit_tolerance=fit_tol;diag.clearance=clearance
+    passes=[];lane_groups=[]; t=perf_counter();fit_time=0.
+    for _,origin,position in planes:
+        chains=slicer.chains(float(origin@s))
+        if not chains:diag.empty_lanes+=1;continue
+        diag.visible_lanes+=1;diag.visible_intervals+=len(chains)
+        group=[]
+        for sub_index,chain in enumerate(chains):
+            # Surface triangles may straddle the selected half-space. The
+            # exact profile is clipped to that side before motion fitting.
+            floor=getattr(region,'_meshflow_side_floor',None)
+            if floor is not None:
+                from .surface_intersector import clip_chains_to_side
+                pieces=clip_chains_to_side(chain,n,floor,geom.eps)
+            else:pieces=[chain]
+            for piece in pieces:
+                group.append((sub_index,piece))
+        fitted_group=[]
+        for sub_index,chain in group:
+            ti=perf_counter()
+            try:
+                pts=fit_external_linear_path(chain,n,standoff_mm,fit_tol,geom)
+            except ValueError as e:
+                # Report failed intervals; do not silently publish partial routes
+                # as complete. Keep valid intervals for diagnostic viewer usage.
+                diag.rejected_intervals+=1
+                if len(diag.rejection_examples)<8:diag.rejection_examples.append(f'lane {position:.3f}, interval {sub_index}: {e}')
+                continue
+            finally:fit_time+=perf_counter()-ti
+            fitted_group.append((len(fitted_group),pts))
+        if fitted_group:lane_groups.append((position,fitted_group))
+    diag.timings['slice_and_fit']=perf_counter()-t;diag.timings['fit_subset']=fit_time
+    diag.numeric_seams_merged=slicer.numeric_seams_merged
+    if not lane_groups:
+        raise ValueError(f'Mesh Flow V4: {region.region_id}: no exterior painting passes; selected={len(ids)}, lanes={len(planes)}, visible={diag.visible_lanes}, rejected={diag.rejected_intervals}, scan_normal={np.round(n,4).tolist()}. Check selected face mask and standoff. {diag.rejection_examples[:2]}')
+    # Compare the ordinary serpentine against island-aware sequencing and
+    # use the shorter endpoint-travel estimate. Preserve all accepted strokes.
+    def serpentine(initial):
+        out=[]
+        for k,(position,group) in enumerate(lane_groups):
+            fwd=(k%2==0)==initial
+            for sub,points in (group if fwd else list(reversed(group))):
+                out.append((position,sub,fwd,points if fwd else points[::-1].copy()))
+        return out
+    def travel(order):
+        return sum(float(np.linalg.norm(a[3][-1]-b[3][0])) for a,b in zip(order[:-1],order[1:]))
+    simple=serpentine(True)
+    if user_direction is None:simple=min((simple,serpentine(False)),key=travel)
+    # Bound combinatorial island ordering on extremely fragmented inputs.
+    improved=order_lane_groups(lane_groups,d,actual_pitch,prefer_forward=user_direction is not None) if len(simple)<=2000 else simple
+    ordered=improved if travel(improved)+geom.eps<travel(simple) else simple
+    diag.sequence_policy='island_raster' if ordered is improved and improved is not simple else 'serpentine'
+    diag.direct_air_distance_baseline=travel(simple)
+    diag.direct_air_distance_selected=travel(ordered)
+    # Remove only genuinely duplicate 3D strokes, never nearby parallel lanes
+    # that may provide necessary coverage. Keep the first execution occurrence.
+    from .overlap_resolver import unique_strokes
+    ordered,removed=unique_strokes(ordered,geom.eps)
+    for position,sub,fwd,pts in ordered:
+        normals=np.repeat(n[None,:],len(pts),axis=0)
+        frame_points=pts[0]+np.arange(len(pts))[:,None]*d
+        tangent=_local_normals.build_tcp_frames(frame_points,normals)
+        passes.append(PaintPass(id=len(passes),region_id=region.region_id,direction='mesh_flow',points=pts,
+            is_forward=fwd,sub_index=sub,slice_position=position,normals=normals,tangent=tangent,
+            process_state=ProcessState(gun_on=True)))
+    t=perf_counter()
+    connections=transition_planner.plan_transitions(passes,mesh,region,spray_width_mm=pitch,
+        waypoint_spacing_mm=0.0,geometry=geom,clearance=clearance)
+    diag.timings['connectors']=perf_counter()-t
+    # Final independent pass over ordered motion, using the ORIGINAL mesh and
+    # directional exterior constraint. Never return a known-unsafe segment.
+    t=perf_counter()
+    for p in [*passes,*connections]:
+        floor=getattr(region,'_meshflow_side_floor',None)
+        if floor is not None and np.min(p.points@n)<floor-geom.eps:
+            raise ValueError(f'Mesh Flow V4: segment record {p.id} leaves selected-side half-space')
+        if not all(geom.exterior_segment(a,b,n,clearance) for a,b in zip(p.points[:-1],p.points[1:])):
+            raise ValueError(f'Mesh Flow V4: final exterior/clearance validation failed for segment record {p.id}')
+    for c in connections:
+        if not np.allclose(c.points[0],passes[c.from_pass_id].points[-1],rtol=0,atol=geom.eps) or not np.allclose(c.points[-1],passes[c.to_pass_id].points[0],rtol=0,atol=geom.eps):
+            raise ValueError('Mesh Flow V4: connector execution order mismatch')
+    diag.timings['final_geometry']=perf_counter()-t
+    paint_len=sum(_arc_length(p.points) for p in passes);air_len=sum(_arc_length(c.points) for c in connections)
+    diag.paint_passes=len(passes);diag.paint_waypoints=sum(len(p.points) for p in passes)
+    diag.connectors=len(connections);diag.connector_waypoints=sum(len(c.points) for c in connections)
+    diag.paint_distance=paint_len;diag.air_distance=air_len
+    t=perf_counter()
+    diag.sampled_reach=estimate_sampled_reach(mesh,ids,passes,n,d,s,actual_pitch,geom)
+    diag.timings['reach_estimate']=perf_counter()-t
+    diag.timings['total']=perf_counter()-start
+    route=PaintRoute(region_id=region.region_id,passes=passes,connections=connections,unit='mm',
+        spacing_mm=actual_pitch,total_passes=len(passes),total_length_mm=paint_len+air_len,spray_normal=n)
+    route._meshflow_selected_faces=ids.copy()
+    route._meshflow_nominal_standoff=float(standoff_mm)
+    route._meshflow_diagnostics=diag.as_dict()
+    route._meshflow_diagnostics.update(version=4,duplicate_strokes_removed=removed,
+        exclusive_region_ownership=bool(getattr(region,'_meshflow_exclusive_ownership',False)))
+    route._meshflow_global_start=passes[0].points[0].copy()
+    route._meshflow_global_end=passes[-1].points[-1].copy()
+    route._meshflow_v3_directional_only=not geom._watertight
+    route._meshflow_side_floor=getattr(region,'_meshflow_side_floor',None)
+    log.warning('Mesh Flow V4 preview diagnostics: %s',route._meshflow_diagnostics)
+    return route
