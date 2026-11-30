@@ -129,7 +129,7 @@ class MeshViewer(QWidget):
             opacity=1.0,
             show_edges=False,
             lighting=True,
-            reset_camera=True,
+            reset_camera=False, render=False,
         )
         self._actors['base_mesh'] = actor_mesh
         actor_mesh.SetPickable(False)
@@ -147,7 +147,7 @@ class MeshViewer(QWidget):
             bbox_box.extract_feature_edges(),
             color=self._colors['bbox_wire'],
             line_width=2.5,
-            reset_camera=False,
+            reset_camera=False, render=False,
         )
         self._actors['bbox_wire'] = actor_wire
         actor_wire.SetPickable(False)
@@ -158,7 +158,7 @@ class MeshViewer(QWidget):
             self._bbox_solid_mesh,
             opacity=0.05,          # tiny but in depth buffer — needed for picking
             show_edges=False,
-            reset_camera=False,
+            reset_camera=False, render=False,
         )
         self._actors['bbox_solid'] = actor_box
         actor_box.SetPickable(True)
@@ -176,6 +176,7 @@ class MeshViewer(QWidget):
             except Exception:
                 pass
 
+        self.plotter.reset_camera(render=False)
         self.plotter.render()
 
     # ------------------------------------------------------------------
@@ -582,7 +583,7 @@ class MeshViewer(QWidget):
         show_waypoints: bool = False,
         collision_ids: dict[int, str] | None = None,
     ) -> None:
-        self.clear_route()
+        self.clear_route(render=False)
 
         # Arrow size — 2% of the longest bbox extent, clamped to a sensible range
         if self._mesh_data is not None:
@@ -593,7 +594,9 @@ class MeshViewer(QWidget):
         else:
             arrow_len = 50.0
 
-        wpt_color = self._colors.get('waypoint', '#FFD700')
+        is_mf = any(getattr(r, '_meshflow_diagnostics', None) is not None for r in routes)
+        self._meshflow_colors = is_mf
+        wpt_color = '#FFD700' if is_mf else self._colors.get('waypoint', '#FFD700')
         wpt_size  = float(self._colors.get('waypoint_size', '8.0'))
         lw        = float(self._colors.get('pass_line_width', '5.0'))
         coll_ids  = collision_ids or {}
@@ -610,7 +613,9 @@ class MeshViewer(QWidget):
                 if len(paint_pass.points) < 2:
                     continue
                 _cid = coll_ids.get(paint_pass.id)
-                if _cid == 'collision':
+                if is_mf:
+                    color = '#2196F3' if paint_pass.is_forward else '#FF3030'
+                elif _cid == 'collision':
                     color = '#FF1744'
                 elif _cid == 'near_miss':
                     color = '#FF9100'
@@ -642,7 +647,7 @@ class MeshViewer(QWidget):
             for color, pt_list in buckets.items():
                 actor = self.plotter.add_mesh(
                     _make_multiline(pt_list), color=color,
-                    line_width=lw, render_lines_as_tubes=False, reset_camera=False,
+                    line_width=lw, render_lines_as_tubes=False, reset_camera=False, render=False,
                 )
                 # Push lines in front of the mesh surface to prevent z-fighting
                 actor.GetMapper().SetResolveCoincidentTopologyToPolygonOffset()
@@ -653,7 +658,7 @@ class MeshViewer(QWidget):
                 actor = self.plotter.add_mesh(
                     pv.PolyData(np.vstack(end_pts_list)),
                     color=wpt_color, point_size=wpt_size,
-                    render_points_as_spheres=True, reset_camera=False,
+                    render_points_as_spheres=True, reset_camera=False, render=False,
                 )
                 self._actors[f'wpt_ends_{ri}'] = actor
 
@@ -661,7 +666,7 @@ class MeshViewer(QWidget):
                 actor = self.plotter.add_mesh(
                     pv.PolyData(np.vstack(mid_pts_list)),
                     color=wpt_color, point_size=wpt_size,
-                    render_points_as_spheres=True, reset_camera=False,
+                    render_points_as_spheres=True, reset_camera=False, render=False,
                 )
                 self._actors[f'wpt_{ri}'] = actor
 
@@ -670,8 +675,8 @@ class MeshViewer(QWidget):
             if conn_segs:
                 actor = self.plotter.add_mesh(
                     _make_multiline(conn_segs),
-                    color=self._colors['connector'],
-                    line_width=3, render_lines_as_tubes=False, reset_camera=False,
+                    color='#FF69B4' if is_mf else self._colors['connector'],
+                    line_width=3, render_lines_as_tubes=False, reset_camera=False, render=False,
                 )
                 actor.GetMapper().SetResolveCoincidentTopologyToPolygonOffset()
                 actor.GetMapper().SetRelativeCoincidentTopologyLineOffsetParameters(-1, -1)
@@ -683,7 +688,7 @@ class MeshViewer(QWidget):
                 actor = self.plotter.add_mesh(
                     pv.PolyData(np.vstack(conn_wpt_segs)),
                     color=wpt_color, point_size=wpt_size,
-                    render_points_as_spheres=True, reset_camera=False,
+                    render_points_as_spheres=True, reset_camera=False, render=False,
                 )
                 self._actors[f'wpt_conn_{ri}'] = actor
 
@@ -723,9 +728,9 @@ class MeshViewer(QWidget):
             if key.startswith('pass_'):
                 pass  # rerun show_route to change pass colors
             elif key.startswith('conn_'):
-                actor.GetProperty().SetColor(*con_rgb)
+                actor.GetProperty().SetColor(*(_hex_to_rgb("#FF69B4") if getattr(self,"_meshflow_colors",False) else con_rgb))
             elif key.startswith('wpt_'):
-                actor.GetProperty().SetColor(*wpt_rgb)
+                actor.GetProperty().SetColor(*(_hex_to_rgb("#FFD700") if getattr(self,"_meshflow_colors",False) else wpt_rgb))
                 actor.GetProperty().SetPointSize(wpt_size)
             elif key.startswith('bbox_grid_'):
                 actor.GetProperty().SetColor(*_hex_to_rgb(colors['grid']))
@@ -738,12 +743,13 @@ class MeshViewer(QWidget):
         self.plotter.camera.roll += degrees
         self.plotter.render()
 
-    def clear_route(self) -> None:
+    def clear_route(self, render: bool = True) -> None:
         keys = [k for k in self._actors
                 if k.startswith(('pass_', 'conn_', 'arr_', 'wpt_'))]
         for k in keys:
-            self.plotter.remove_actor(self._actors.pop(k))
-        self.plotter.render()
+            self.plotter.remove_actor(self._actors.pop(k), render=False)
+        if render:
+            self.plotter.render()
 
     def clear_face_grid_planes(self) -> None:
         """Remove the Face Plane + Spray Plane reference rectangles."""
@@ -1088,7 +1094,7 @@ def _add_pass_chevrons(
 
     actor = plotter.add_mesh(
         mesh, color=color, line_width=line_width,
-        render_lines_as_tubes=False, reset_camera=False,
+        render_lines_as_tubes=False, reset_camera=False, render=False,
     )
     actors[f'{key_prefix}_chev'] = actor
 
@@ -1096,7 +1102,7 @@ def _add_pass_chevrons(
         centers = np.array([c for c, _ in positions], dtype=float)
         dot_actor = plotter.add_mesh(
             pv.PolyData(centers), color=dot_color, point_size=dot_size,
-            render_points_as_spheres=True, reset_camera=False,
+            render_points_as_spheres=True, reset_camera=False, render=False,
         )
         actors[f'{key_prefix}_chev_dots'] = dot_actor
 

@@ -45,10 +45,15 @@ def _region_mean_normal(region, mesh):
 
 def _pca_principal_axis(region, mesh):
     ids=np.asarray(region.face_indices,dtype=int)
-    tri=mesh.triangles[ids]; weights=mesh.area_faces[ids]
-    verts=tri.reshape(-1,3); w=np.repeat(weights/3,3)
-    centered=verts-np.average(verts,axis=0,weights=w)
-    cov=(centered*w[:,None]).T@centered
+    # Area-weighted second moments in bounded chunks: avoid allocating a
+    # second full triangle/vertex cloud on multi-million-face inputs.
+    weights=mesh.area_faces[ids]
+    center=np.average(mesh.triangles_center[ids],axis=0,weights=weights)
+    cov=np.zeros((3,3),float)
+    for offset in range(0,len(ids),65536):
+        sub=ids[offset:offset+65536]
+        tri=mesh.vertices[mesh.faces[sub]]-center
+        cov+=np.einsum('fvi,fvj,f->ij',tri,tri,weights[offset:offset+len(sub)]/3.,optimize=True)
     _, axes=np.linalg.eigh(cov)
     return axes[:,-1]
 

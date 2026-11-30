@@ -2,6 +2,8 @@
 All distances are in the application's mesh coordinate units (expected mm).
 """
 from __future__ import annotations
+from collections import OrderedDict
+from time import perf_counter
 import numpy as np
 import trimesh
 from .spatial_index import SpatialIndex
@@ -32,6 +34,24 @@ class Geometry:
         self.index = SpatialIndex(self.lo,self.hi)
         self._watertight = bool(mesh.is_watertight)
         self._bounds_cache = {}
+        self._exterior_cache = OrderedDict()
+        self.cache_hits = 0
+        self.cache_misses = 0
+        self.deadline = None
+        self.stage = 'geometry'
+        self._last_report = perf_counter()
+
+    def checkpoint(self, stage=None):
+        now = perf_counter()
+        if stage is not None:
+            self.stage = stage
+            print(f'Mesh Flow V5.2: {stage}', flush=True)
+            self._last_report = now
+        elif now - self._last_report >= 5:
+            print(f'Mesh Flow V5.2: still processing {self.stage}; clearance checks={self.cache_misses}, reused={self.cache_hits}', flush=True)
+            self._last_report = now
+        if self.deadline is not None and now >= self.deadline:
+            raise TimeoutError(f'Mesh Flow V5.2: search budget exceeded at {self.stage}; no incomplete route published. Try one region or increase SMARTGRID_MESH_FLOW_TIMEOUT_S.')
 
     def ray_hits(self, origin, direction, max_dist=np.inf, ids=None):
         """Two-sided Moller-Trumbore ray hits. No mesh winding dependency."""
@@ -97,19 +117,39 @@ class Geometry:
         if len(t):
             return False
         tri = self.tri[ids]
-        # Point/triangle distances, including degenerate triangle fallback via edges.
-        for p in (a,b):
-            q = trimesh.triangles.closest_point(tri, np.broadcast_to(p,(len(tri),3)).copy())
-            if np.any(np.sum((q-p)**2,axis=1)<=c*c):
-                return False
+        # A triangle with repeated/collinear vertices is still an obstacle.
+        # Use plane projection for well-conditioned faces and the edge tests
+        # below for collapsed faces. For thin faces, inflate the edge clearance
+        # by the maximum altitude to the longest edge (conservative envelope).
+        e1=tri[:,1]-tri[:,0]; e2=tri[:,2]-tri[:,0]
+        normal=np.cross(e1,e2)
+        area2=np.linalg.norm(normal,axis=1)
+        longest=np.sqrt(np.maximum.reduce([np.sum(e1*e1,axis=1),
+            np.sum(e2*e2,axis=1),np.sum((e2-e1)**2,axis=1)]))
+        regular=(longest>0)&(area2>1e-10*longest**2)
+        altitude=np.divide(area2,longest,out=np.zeros_like(area2),where=longest>0)
+        edge_c2=(c+np.where(regular,0.,altitude))**2
+        if not np.isfinite(edge_c2).all(): return False
+        if np.any(regular):
+            tr=tri[regular]; nn=normal[regular]/area2[regular,None]
+            for p in (a,b):
+                h=np.einsum('ij,ij->i',p-tr[:,0],nn)
+                q=p-h[:,None]*nn
+                inside=np.ones(len(tr),dtype=bool)
+                for i,j in ((0,1),(1,2),(2,0)):
+                    edge=tr[:,j]-tr[:,i]
+                    side=np.einsum('ij,ij->i',np.cross(edge,q-tr[:,i]),nn)
+                    inside &= side >= -self.eps*np.linalg.norm(edge,axis=1)
+                if not np.isfinite(h).all() or not np.isfinite(q).all(): return False
+                if np.any(inside & (np.abs(h)<=c)): return False
         vv = float(v@v)
         for i,j in ((0,1),(1,2),(2,0)):
             e,f=tri[:,i],tri[:,j]; w=f-e
             for p in (a,b):
-                if np.any(self._point_segment_sq(p,e,f)<=c*c): return False
+                if np.any(self._point_segment_sq(p,e,f)<=edge_c2): return False
             for p in (e,f):
                 t0=np.clip(np.einsum("ij,j->i",p-a,v)/vv,0,1)
-                if np.any(np.sum((p-a-t0[:,None]*v)**2,axis=1)<=c*c): return False
+                if np.any(np.sum((p-a-t0[:,None]*v)**2,axis=1)<=edge_c2): return False
             # Interior closest pair on two segments.
             ww=np.sum(w*w,axis=1); vw=np.einsum("ij,j->i",w,v); r=a-e
             vr=np.einsum("ij,j->i",r,v); wr=np.sum(w*r,axis=1); den=vv*ww-vw*vw
@@ -117,7 +157,7 @@ class Geometry:
             s=np.divide(vw*wr-ww*vr,den,out=np.zeros_like(den),where=good)
             t1=np.divide(vv*wr-vw*vr,den,out=np.zeros_like(den),where=good)
             good &= (s>=0)&(s<=1)&(t1>=0)&(t1<=1)
-            if np.any(good & (np.sum((r+s[:,None]*v-t1[:,None]*w)**2,axis=1)<=c*c)):
+            if np.any(good & (np.sum((r+s[:,None]*v-t1[:,None]*w)**2,axis=1)<=edge_c2)):
                 return False
         return True
 
@@ -132,6 +172,23 @@ class Geometry:
         return self._bounds_cache[key]
 
     def exterior_segment(self,a,b,n,clearance=0.):
+        # Exact floating-point keys only; no coordinate rounding or relaxed clearance.
+        # Geometry is immutable for the lifetime of a generation job.
+        self.checkpoint()
+        a,b,n = np.asarray(a,float),np.asarray(b,float),np.asarray(n,float)
+        key=(a.tobytes(),b.tobytes(),n.tobytes(),float(clearance))
+        if key in self._exterior_cache:
+            self.cache_hits += 1
+            self._exterior_cache.move_to_end(key)
+            return self._exterior_cache[key]
+        self.cache_misses += 1
+        result = self._exterior_segment_uncached(a,b,n,clearance)
+        self._exterior_cache[key] = result
+        if len(self._exterior_cache)>32768:
+            self._exterior_cache.popitem(last=False)
+        return result
+
+    def _exterior_segment_uncached(self,a,b,n,clearance=0.):
         """Directional exterior certificate: no triangle in outward curtain.
         Includes coplanar triangles. This is not absolute solid classification
         for an open shell. Clearance is independently checked in 3D.

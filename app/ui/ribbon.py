@@ -5,7 +5,7 @@ from typing import Optional
 
 # Mesh Flow (Phase 3) — invisible until a human opts in; see convertmdfiles'
 # Mesh Flow implementation plan. Fully testable headlessly regardless of visibility.
-MESH_FLOW_UI_ENABLED = os.environ.get('SMARTGRID_MESH_FLOW_UI', '0') == '1'
+MESH_FLOW_UI_ENABLED = os.environ.get('SMARTGRID_MESH_FLOW_UI', '1') == '1'
 
 from PySide6.QtWidgets import (
     QWidget, QHBoxLayout, QVBoxLayout, QGridLayout,
@@ -182,6 +182,9 @@ _RADIO_CSS = (
     '  border-radius:7px;background:#fff;}'
     'QRadioButton::indicator:hover{border-color:#0078d4;}'
     'QRadioButton::indicator:checked{background:#0078d4;border-color:#005a9e;}'
+    'QRadioButton:disabled{color:#888;}'
+    'QRadioButton::indicator:disabled{background:#eeeeee;border-color:#bbbbbb;}'
+    'QRadioButton::indicator:checked:disabled{background:#b0b0b0;border-color:#a0a0a0;}'
 )
 
 _STAT_LABEL_CSS = 'font-size:10px;font-family:"Segoe UI",Arial;color:#555;'
@@ -706,7 +709,7 @@ class SmartRibbon(QWidget):
 
     def _on_standoff_custom_toggled(self, checked: bool) -> None:
         if checked:
-            self._standoff_spin.setRange(0.0, 9999.0)
+            self._standoff_spin.setRange(0.0, 9999.0 / UNIT_TO_MM.get(self._current_unit, 1.0))
             self._standoff_spin.setEnabled(True)
         else:
             self._standoff_spin.setEnabled(False)
@@ -719,7 +722,8 @@ class SmartRibbon(QWidget):
                 self._standoff_spin.setValue(prof.standoff_optimal_mm / factor)
                 self._standoff_spin.blockSignals(False)
             else:
-                self._standoff_spin.setRange(0.0, 500.0)
+                self._standoff_spin.setRange(0.0, 500.0 / factor)
+                self._standoff_spin.setEnabled(True)
 
     def _connect_internal(self) -> None:
         self._open_btn.clicked.connect(self.open_requested)
@@ -785,7 +789,7 @@ class SmartRibbon(QWidget):
 
         ratio = factor_old / factor_new
         self._pitch_spin.blockSignals(True)
-        self._pitch_spin.setRange(0.1 * ratio, 100_000.0 * ratio)
+        self._pitch_spin.setRange(0.1 / factor_new, 100_000.0 / factor_new)
         self._pitch_spin.setValue(self._pitch_spin.value() * ratio)
         self._pitch_spin.setSuffix(f'  {new_unit}')
         self._pitch_spin.blockSignals(False)
@@ -793,15 +797,21 @@ class SmartRibbon(QWidget):
         standoff_val = self._standoff_spin.value() * factor_old / factor_new
         self._standoff_spin.blockSignals(True)
         prof = getattr(self, '_active_profile', None)
-        if prof is not None:
+        if prof is not None and not self._standoff_custom_check.isChecked():
             self._standoff_spin.setRange(prof.standoff_min_mm / factor_new,
                                          prof.standoff_max_mm / factor_new)
         else:
-            self._standoff_spin.setRange(0.0, 500.0 / factor_new)
+            self._standoff_spin.setRange(0.0, (9999.0 if self._standoff_custom_check.isChecked() else 500.0) / factor_new)
         self._standoff_spin.setValue(standoff_val)
         self._standoff_spin.setSuffix(f'  {new_unit}')
         self._standoff_spin.blockSignals(False)
 
+        old_interval = self._wpt_interval_spin.value()
+        self._wpt_interval_spin.blockSignals(True)
+        self._wpt_interval_spin.setRange(1.0 / factor_new, 10_000.0 / factor_new)
+        self._wpt_interval_spin.setValue(old_interval * ratio)
+        self._wpt_interval_spin.setSuffix(f'  {new_unit}')
+        self._wpt_interval_spin.blockSignals(False)
         self._current_unit = new_unit
         self.grid_changed.emit()
 
@@ -836,11 +846,17 @@ class SmartRibbon(QWidget):
             self._dir_v_radio.setEnabled(not lock)
         self._dir_h_radio.blockSignals(False)
         self._dir_v_radio.blockSignals(False)
+        if self.get_path_target() == 'mesh_flow':
+            self.set_direction_enabled(False)
 
     def set_direction_enabled(self, enabled: bool) -> None:
         """Enable or disable both H and V direction radios."""
+        enabled = bool(enabled) and self.get_path_target() != 'mesh_flow'
         self._dir_h_radio.setEnabled(enabled)
         self._dir_v_radio.setEnabled(enabled)
+        hint = '' if self.get_path_target() != 'mesh_flow' else 'Mesh Flow selects direction automatically.'
+        self._dir_h_radio.setToolTip(hint)
+        self._dir_v_radio.setToolTip(hint)
 
     def get_path_target(self) -> str:
         if self._bbox_radio.isChecked():
@@ -868,7 +884,7 @@ class SmartRibbon(QWidget):
         self._active_profile = profile  # stored for unit-change rescaling (bug 2)
         factor = UNIT_TO_MM.get(self._current_unit, 1.0)
         if profile is None:
-            self._standoff_spin.setRange(0.0, 500.0)
+            self._standoff_spin.setRange(0.0, 500.0 / factor)
             self._standoff_spin.setEnabled(True)  # no profile → always editable (bug 1: don't force-check Custom)
             self._standoff_spin.setToolTip(
                 'Distance to lift waypoints above the mesh surface.\n'
@@ -921,11 +937,12 @@ class SmartRibbon(QWidget):
                   self._unit_combo, self._pitch_spin,
                   self._cw_radio, self._ccw_radio,
                   self._bbox_radio,
-                  self._fg_shadow_radio, self._fg_mesh_radio,
+                  self._fg_shadow_radio, self._fg_mesh_radio, self._mesh_flow_radio,
                   self._standoff_custom_check,
                   self._custom_check, self._wpt_interval_spin,
                   self._gen_btn, self._grid_check, self._arrows_check):
             w.setEnabled(loaded)
+        self.set_direction_enabled(loaded and self.get_path_target() != "mesh_flow")
         # Interval spinner only active when Custom is checked
         self._wpt_interval_spin.setEnabled(loaded and self._custom_check.isChecked())
         # Standoff spin: enabled only when Custom is checked (profile controls it otherwise)
@@ -946,19 +963,21 @@ class SmartRibbon(QWidget):
                   self._unit_combo, self._pitch_spin,
                   self._cw_radio, self._ccw_radio,
                   self._bbox_radio,
-                  self._fg_shadow_radio, self._fg_mesh_radio,
+                  self._fg_shadow_radio, self._fg_mesh_radio, self._mesh_flow_radio,
                   self._standoff_custom_check,
                   self._custom_check, self._wpt_interval_spin,
                   self._gen_btn, self._grid_check, self._arrows_check,
                   self._clear_btn):
             w.setEnabled(enabled)
+        self.set_direction_enabled(enabled and self.get_path_target() != "mesh_flow")
+        self._standoff_spin.setEnabled(enabled and self._standoff_custom_check.isChecked())
         if generating:  # lock exports during generation; set_path_exists re-enables on finish
             for w in (self._exp_json_btn, self._exp_csv_btn, self._exp_olp_btn, self._exp_mesh_btn):
                 w.setEnabled(False)
         # restore correct states once generation ends
         if not generating:
             self._wpt_interval_spin.setEnabled(self._custom_check.isChecked())
-            self._standoff_spin.setEnabled(self._standoff_custom_check.isChecked())
+            self._standoff_spin.setEnabled(self._standoff_custom_check.isChecked() or getattr(self, "_active_profile", None) is None)
             self.set_direction_enabled(self.get_path_target() != 'mesh_flow')
 
     def set_path_exists(self, exists: bool) -> None:

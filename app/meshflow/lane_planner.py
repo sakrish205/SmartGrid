@@ -59,12 +59,13 @@ def generate_lane_planes(
         raise ValueError("pitch_mm must be positive")
 
     s_hat = region.spacing_direction
-    verts = mesh.vertices[mesh.faces[region.face_indices].ravel()]
-    p0 = verts.mean(axis=0)
-
-    s_coords = (verts - p0) @ s_hat
-    s_min = float(s_coords.min())
-    s_max = float(s_coords.max())
+    ids=np.asarray(region.face_indices,dtype=int)
+    p0=mesh.triangles_center[ids].mean(axis=0)
+    s_min=float('inf');s_max=-float('inf')
+    for offset in range(0,len(ids),65536):
+        verts=mesh.vertices[mesh.faces[ids[offset:offset+65536]]]
+        coords=np.einsum('fvi,i->fv',verts-p0,s_hat)
+        s_min=min(s_min,float(coords.min()));s_max=max(s_max,float(coords.max()))
     span = s_max - s_min
 
     n = int(np.ceil(span / pitch_mm))   # F12

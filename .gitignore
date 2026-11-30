@@ -23,3 +23,26 @@ convertmdfiles/
 graphify-out/
 .graphify_python
 
+/archive/
+/graphify-out/
+/convertmdfiles/
+/olp review details/
+/.agents/
+/.claude/
+/build/
+/dist/
+/venv/
+/.venv/
+/verify_smartgrid_v*.py
+/verify_v53_transfers.py
+/benchmark_smartgrid_v*.py
+*.log
+*.bak
+*.bak.*
+/V4_V5_diff.txt
+/SmartGrid_Audit.txt
+/.graphify_python
+/AGENTS.md
+/3d-mesh-paint-path-crystalline-falcon.md
+/build_installer.py
+/settings.json

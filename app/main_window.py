@@ -1,4 +1,4 @@
-"""Top-level window â€” ribbon layout, no sidebar."""
+"""Top-level window — ribbon layout, no sidebar."""
 from __future__ import annotations
 import json
 import math
@@ -61,13 +61,13 @@ def _detect_unit(max_extent: float) -> str:
 
 
 # ---------------------------------------------------------------------------
-# Dynamic speed â€” one place to tune all auto-speed behaviour
+# Dynamic speed — one place to tune all auto-speed behaviour
 # ---------------------------------------------------------------------------
 
 _SPEED_CURVE = {
     'max_mmpm':        2000.0,   # speed on perfectly straight segments
     'min_mmpm':         300.0,   # floor at maximum curvature
-    'angle_threshold':   30.0,   # degrees â€” at or above this angle â†’ min speed
+    'angle_threshold':   30.0,   # degrees — at or above this angle → min speed
 }
 
 
@@ -81,8 +81,8 @@ def _compute_dynamic_speeds(points: np.ndarray) -> np.ndarray:
 
     threshold_rad = np.radians(_SPEED_CURVE['angle_threshold'])
 
-    v1 = points[1:-1] - points[:-2]     # (n-2, 3) â€” incoming vectors
-    v2 = points[2:]   - points[1:-1]    # (n-2, 3) â€” outgoing vectors
+    v1 = points[1:-1] - points[:-2]     # (n-2, 3) — incoming vectors
+    v2 = points[2:]   - points[1:-1]    # (n-2, 3) — outgoing vectors
 
     n1 = np.linalg.norm(v1, axis=1, keepdims=True)
     n2 = np.linalg.norm(v2, axis=1, keepdims=True)
@@ -127,7 +127,7 @@ class _OlpExportDialog(QDialog):
         max_s = int(_SPEED_CURVE['max_mmpm'])
         min_s = int(_SPEED_CURVE['min_mmpm'])
         self._auto_radio    = QRadioButton(
-            f'Auto  ({min_s}â€“{max_s} mm/min)  â€” varies with path curvature')
+            f'Auto  ({min_s}–{max_s} mm/min)  — varies with path curvature')
         self._profile_radio = QRadioButton(
             f'From robot profile  ({int(profile_speed_mmpm)} mm/min)'
             if profile_speed_mmpm else 'From robot profile  (no profile active)')
@@ -234,13 +234,13 @@ class OrientationReportDialog(QDialog):
 
         summary = (
             f"<b>{report['total_exceeded']}</b> waypoint(s) exceed the orientation limit "
-            f"({report['limit_deg']}Â°).  "
-            f"Max deviation: <b>{report['max_deviation_deg']}Â°</b>."
+            f"({report['limit_deg']}°).  "
+            f"Max deviation: <b>{report['max_deviation_deg']}°</b>."
         )
         vl.addWidget(QLabel(summary))
 
         table = QTableWidget(len(report['passes_with_issues']), 4)
-        table.setHorizontalHeaderLabels(['Pass ID', 'Region', 'Exceeded', 'Max Î” (Â°)'])
+        table.setHorizontalHeaderLabels(['Pass ID', 'Region', 'Exceeded', 'Max Δ (°)'])
         table.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
         table.setEditTriggers(QTableWidget.NoEditTriggers)
         for row, (pid, region, count, max_d) in enumerate(report['passes_with_issues']):
@@ -341,21 +341,28 @@ class _LoadWorker(QThread):
             from app.mesh.preprocessor import preprocess
             from app.mesh.regions import classify_regions
             name = os.path.basename(self._filepath)
-            self.progress.emit(f'Reading {name}â€¦')
+            self.progress.emit(f'Reading {name}…')
+            from time import perf_counter
+            started = perf_counter()
             mesh = load_mesh(self._filepath)
-            self.progress.emit(f'Preprocessing {len(mesh.faces):,} facesâ€¦')
+            read_seconds = perf_counter() - started
+            self.progress.emit(f'Preprocessing {len(mesh.faces):,} faces…')
+            started = perf_counter()
             data = preprocess(mesh, self._filepath, up_axis=self._up_axis)
-            self.progress.emit('Classifying regionsâ€¦')
+            preprocess_seconds = perf_counter() - started
+            self.progress.emit('Classifying regions…')
             model = _MM()
             model._data    = data
+            started = perf_counter()
             model._regions = classify_regions(data)
+            print(f"SmartGrid V5 load: {len(mesh.faces):,} triangles; read={read_seconds:.3f}s; preprocess={preprocess_seconds:.3f}s; classify={perf_counter()-started:.3f}s", flush=True)
             self.finished.emit(model)
         except Exception as exc:
             self.error.emit(f'{type(exc).__name__}: {exc}\n{traceback.format_exc()}')
 
 
 class _MeshFlowWorker(QThread):
-    """Mesh Flow (Phase 3) â€” region-local, surface-adaptive raster, fully
+    """Mesh Flow (Phase 3) — region-local, surface-adaptive raster, fully
     parallel to generator.py's generate_route(), never calling into it."""
     finished = Signal(object)
     error    = Signal(str)
@@ -378,35 +385,26 @@ class _MeshFlowWorker(QThread):
     def run(self) -> None:
         try:
             from app.meshflow.region_manager import build_regions
-            from app.meshflow.core_generator import generate_mesh_flow_route
+            from app.meshflow.global_route_planner import generate_global_route
             from app.meshflow.open_decisions import LanePitchStrategy
             from app.path.path_model import RegionConfidence
 
             regions = build_regions(self._mesh_data, self._selected_region_ids)
-            routes = []
-            dropped: list[str] = []
-            for region in regions:
-                if region.confidence is RegionConfidence.REJECTED:
-                    dropped.append(region.region_id)
-                    continue
-                route = generate_mesh_flow_route(
-                    self._mesh_data, region,
-                    lane_pitch_strategy=LanePitchStrategy.EXPLICIT_SETTING,
-                    explicit_pitch_mm=self._spray_mm,
-                    waypoint_spacing_mm=self._waypoint_spacing,
-                    standoff_mm=self._standoff_mm,
-                )
-                if route.total_passes == 0:
-                    dropped.append(region.region_id)
-                    continue
-                routes.append(route)
-            self.finished.emit((routes, dropped))
+            dropped = [r.region_id for r in regions if r.confidence is RegionConfidence.REJECTED]
+            regions = [r for r in regions if r.confidence is not RegionConfidence.REJECTED]
+            if not regions:
+                raise ValueError('Mesh Flow: no eligible exterior regions')
+            route = generate_global_route(
+                self._mesh_data, regions, LanePitchStrategy.EXPLICIT_SETTING,
+                self._spray_mm, self._waypoint_spacing, None, self._standoff_mm)
+            print("Mesh Flow V5 global diagnostics:", route._meshflow_diagnostics, flush=True)
+            self.finished.emit(([route], dropped))
         except Exception as exc:
             self.error.emit(f'{type(exc).__name__}: {exc}\n{traceback.format_exc()}')
 
 
 class _CollisionWorker(QThread):
-    finished = Signal(object)  # tuple[dict[int, str], float]  (collision_ids, suggested_standoff)
+    finished = Signal(object)  # collision IDs, suggested standoff, elapsed seconds
     error    = Signal(str)
 
     def __init__(self, routes, mesh, standoff_mm: float) -> None:
@@ -421,14 +419,18 @@ class _CollisionWorker(QThread):
             from app.robot.robot_profile import get_active_profile as _gap
             _prof = _gap()
             nozzle_r = _prof.nozzle_radius_mm if _prof else 0.0
+            from time import perf_counter
+            started = perf_counter()
             collision_ids, max_depth = detect_collisions(
                 self._routes, self._mesh, self._standoff, nozzle_radius_mm=nozzle_r)
+            elapsed = perf_counter()-started
+            print(f"SmartGrid V5.4 geometry check: {elapsed:.3f}s; flags={len(collision_ids)}", flush=True)
             suggested = 0.0
             if collision_ids:
                 has_hard = max_depth > 0
                 raw = (self._standoff + max_depth + 2.0) if has_hard else (self._standoff * 2.0 + 2.0)
                 suggested = math.ceil(raw / 5.0) * 5.0
-            self.finished.emit((collision_ids, suggested))
+            self.finished.emit((collision_ids, suggested, elapsed))
         except Exception as exc:
             self.error.emit(f'{type(exc).__name__}: {exc}\n{traceback.format_exc()}')
 
@@ -469,7 +471,7 @@ class _UpAxisDialog(QDialog):
 class _ViewerImportWorker(QThread):
     """Warm pyvista/VTK and trimesh in a background thread.
 
-    Imports are pure Python/VTK â€” no Qt objects created â€” so this is
+    Imports are pure Python/VTK — no Qt objects created — so this is
     safe off the main thread. Only QtInteractor instantiation (widget
     creation) must remain on the main thread.
     """
@@ -573,7 +575,7 @@ class MainWindow(QMainWindow):
         vl.addWidget(ribbon_scroll)
 
         # Placeholder shown while heavy imports load in the background
-        self._viewer_placeholder = QLabel('Loading viewerâ€¦')
+        self._viewer_placeholder = QLabel('Loading viewer…')
         self._viewer_placeholder.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self._viewer_placeholder.setStyleSheet(
             'color:#666;font-size:13px;font-family:"Segoe UI",Arial;'
@@ -581,11 +583,11 @@ class MainWindow(QMainWindow):
         self._viewer_vl = vl                  # saved so _init_viewer can splice in
         vl.addWidget(self._viewer_placeholder, stretch=1)
 
-        # Initial state â€” ribbon enabled after viewer is ready
+        # Initial state — ribbon enabled after viewer is ready
         self._ribbon.set_model_loaded(False)
-        self.statusBar().showMessage('Starting upâ€¦')
+        self.statusBar().showMessage('Starting up…')
 
-        # Signals that do not touch the viewer â€” safe to wire now
+        # Signals that do not touch the viewer — safe to wire now
         self._ribbon.open_requested.connect(self._open_file)
         self._ribbon.region_toggled.connect(self._on_region_shortcut)
         self._ribbon.select_mode_changed.connect(self._on_select_mode_changed)
@@ -609,13 +611,13 @@ class MainWindow(QMainWindow):
         self._import_worker.start()
 
     def _create_viewer(self) -> None:
-        """Main-thread only: imports already warm â€” only QtInteractor blocks (~1-2 s)."""
-        from app.ui.viewer import MeshViewer    # instant â€” already in sys.modules
-        from models.mesh_model import MeshModel # instant â€” already in sys.modules
+        """Main-thread only: imports already warm — only QtInteractor blocks (~1-2 s)."""
+        from app.ui.viewer import MeshViewer    # instant — already in sys.modules
+        from models.mesh_model import MeshModel # instant — already in sys.modules
         # Only create a blank model if no file was loaded while viewer was initialising
         if self._model is None:
             self._model = MeshModel()
-        self._viewer = MeshViewer()             # QtInteractor OpenGL init â€” main thread required
+        self._viewer = MeshViewer()             # QtInteractor OpenGL init — main thread required
 
         # Replace placeholder with the real viewer
         idx = self._viewer_vl.indexOf(self._viewer_placeholder)
@@ -634,10 +636,10 @@ class MainWindow(QMainWindow):
         self._on_colors_changed(self._current_colors)
 
         if self._model.data is not None:
-            # File was loaded before the viewer finished initialising â€” apply it now
+            # File was loaded before the viewer finished initialising — apply it now
             self._apply_loaded_model()
         else:
-            self.statusBar().showMessage('Ready â€” open an STL or OBJ file to begin.')
+            self.statusBar().showMessage('Ready — open an STL or OBJ file to begin.')
 
     def _build_menus(self) -> None:
         mb = self.menuBar()
@@ -680,7 +682,7 @@ class MainWindow(QMainWindow):
         export_menu.addAction('Export Mesh...', self._export_mesh)
 
         self._robots_menu = mb.addMenu('Robots')
-        self._robots_menu.addAction('Manage Robotsâ€¦', self._open_robot_manager)
+        self._robots_menu.addAction('Manage Robots…', self._open_robot_manager)
         self._robots_menu.addSeparator()
         self._refresh_robots_menu()
 
@@ -699,7 +701,7 @@ class MainWindow(QMainWindow):
 
     def _refresh_robots_menu(self) -> None:
         """Repopulate the Robots menu with current profiles (called after manager closes)."""
-        # Remove old profile actions (keep 'Manage Robotsâ€¦' + separator = first 2 actions)
+        # Remove old profile actions (keep 'Manage Robots…' + separator = first 2 actions)
         actions = self._robots_menu.actions()
         for act in actions[2:]:
             self._robots_menu.removeAction(act)
@@ -754,9 +756,9 @@ class MainWindow(QMainWindow):
         self._viewer.set_select_mode(active)
         if active:
             self.statusBar().showMessage(
-                'Select Faces â€” click a bounding box face. Camera rotation suspended.')
+                'Select Faces — click a bounding box face. Camera rotation suspended.')
         else:
-            self.statusBar().showMessage('Navigate â€” drag to rotate, scroll to zoom.')
+            self.statusBar().showMessage('Navigate — drag to rotate, scroll to zoom.')
 
     def eventFilter(self, obj, event) -> bool:
         return super().eventFilter(obj, event)
@@ -808,7 +810,7 @@ class MainWindow(QMainWindow):
             self._current_colors = dlg.colors
             self._save_view_settings()
         # On cancel: ViewSettingsDialog emits colors_changed with the original
-        # colors, which _on_colors_changed already handles â€” no extra call needed.
+        # colors, which _on_colors_changed already handles — no extra call needed.
 
     def _on_colors_changed(self, colors: dict[str, str]) -> None:
         if self._viewer is None:
@@ -827,6 +829,8 @@ class MainWindow(QMainWindow):
     # ------------------------------------------------------------------
 
     def _on_sweep_changed(self) -> None:
+        if self._is_mesh_flow_mode():
+            return
         if self._current_routes:
             self._on_generate()
 
@@ -868,6 +872,7 @@ class MainWindow(QMainWindow):
             return
         up_axis = dlg.up_axis()
 
+        self._clear_paths()
         self._selected_regions.clear()
         self._current_routes = []
         # Reset region buttons
@@ -896,7 +901,10 @@ class MainWindow(QMainWindow):
         """Apply self._model to the viewer and ribbon. Both must be ready."""
         model = self._model
         n_faces = len(model.data.trimesh_mesh.faces)
+        from time import perf_counter
+        started = perf_counter()
         self._viewer.load_mesh(model.data)
+        print(f"SmartGrid V5 initial viewer upload: {perf_counter()-started:.3f}s", flush=True)
         self._viewer.enable_bbox_clicking(self._on_bbox_region_clicked)
 
         self._ribbon.set_model_loaded(True)
@@ -920,13 +928,14 @@ class MainWindow(QMainWindow):
         self.statusBar().showMessage(
             f'Loaded: {os.path.basename(model.data.source_path)}'
             f'  |  {n_faces:,} triangles  |  Unit: {detected} (auto-detected)'
-            f'  â€”  click a bounding box face to select a region.'
+            f'  —  click a bounding box face to select a region.'
         )
 
     def _on_load_error(self, message: str) -> None:
         if self._load_worker:
             self._load_worker.deleteLater()
             self._load_worker = None
+        self._ribbon.set_model_loaded(bool(self._model and self._model.is_loaded))
         QMessageBox.critical(self, 'Load error', message)
         self.statusBar().showMessage('Load failed.')
 
@@ -936,14 +945,17 @@ class MainWindow(QMainWindow):
 
     def _auto_set_direction(self) -> None:
         """Set H/V radio without locking (direction locking was Mesh Surface-only)."""
-        self._ribbon.set_direction(self._ribbon.get_direction(), lock=False)
+        self._ribbon.set_direction_enabled(not self._is_mesh_flow_mode())
+        if self._viewer is not None:
+            for region in self._selected_regions:
+                self._viewer.highlight_bbox_region(region, True, negative=self._is_mesh_flow_mode())
 
     def _is_mesh_flow_mode(self) -> bool:
         return self._ribbon.get_path_target() == 'mesh_flow'
 
     def _region_selection_status(self) -> str:
         """Mesh Flow's selection is inverted (clicked = excluded), so the status
-        bar must say so â€” everywhere else it's a normal inclusive selection."""
+        bar must say so — everywhere else it's a normal inclusive selection."""
         n = len(self._selected_regions)
         verb, empty_msg = (
             ('excluded', 'Click a bounding box face to exclude it (e.g. a hanger/mount point).')
@@ -1005,26 +1017,34 @@ class MainWindow(QMainWindow):
         return GenerationParams(
             source_file         = src,
             path_mode           = mode,
-            regions             = sorted(self._selected_regions),
+            regions             = sorted(_ALL_REGIONS - self._selected_regions) if path_target == "mesh_flow" else sorted(self._selected_regions),
             up_axis             = up_labels.get(self._model.data.up_axis, '?'),
             spray_width_mm      = round(spray_mm, 4),
             standoff_mm         = round(self._ribbon.get_standoff_mm(), 4),
             waypoint_spacing_mm = round(self._ribbon.get_waypoint_spacing_mm(), 4),
-            direction           = self._ribbon.get_direction(),
-            sweep               = 'CCW' if self._ribbon.is_direction_flipped() else 'CW',
+            direction           = 'automatic' if path_target == 'mesh_flow' else self._ribbon.get_direction(),
+            sweep               = 'automatic' if path_target == 'mesh_flow' else ('CCW' if self._ribbon.is_direction_flipped() else 'CW'),
             paint_speed_mmpm    = _SPEED_CURVE['max_mmpm'],   # overridden at OLP export time
         )
 
     def _on_generate(self) -> None:
         if self._model is None or not self._model.is_loaded:
             return
-        if self._worker:  # non-None = in flight (running OR results pending delivery)
+        if self._worker or self._load_worker or self._viewer is None:  # no concurrent model replacement
             return
         if self._prog_timer:
             self._prog_timer.stop()
+            self._prog_timer.deleteLater()
             self._prog_timer = None
         spray_mm    = self._ribbon.get_spray_width_mm()
         path_target = self._ribbon.get_path_target()
+        if path_target == 'mesh_flow' and self._ribbon.get_standoff_mm() <= 0:
+            QMessageBox.warning(self, 'Invalid standoff', 'Set a positive Mesh Flow spray standoff.')
+            return
+        if (path_target == 'mesh_flow' and self._selected_regions == _ALL_REGIONS) or (path_target != 'mesh_flow' and not self._selected_regions):
+            QMessageBox.warning(self, 'Nothing to generate', 'Select at least one paintable region.')
+            return
+        self._clear_paths()
         self._last_params = self._build_params(path_target, spray_mm)
         if path_target == 'bbox':
             self._generate_bbox(spray_mm)
@@ -1072,7 +1092,7 @@ class MainWindow(QMainWindow):
         self._on_route_ready(routes)
 
     def _generate_face_grid_flat(self, spray_mm: float) -> None:
-        """Adaptive: HÃ—V intersection-grid passes (background worker)."""
+        """Adaptive: H×V intersection-grid passes (background worker)."""
         if not self._selected_regions:
             QMessageBox.warning(self, 'No selection',
                 'Select a face region first, then generate.')
@@ -1143,7 +1163,7 @@ class MainWindow(QMainWindow):
         worker.error.connect(self._on_route_error)
         self._viewer.show_bbox(False)
         self._ribbon.set_generating(True)
-        self.statusBar().showMessage('Generating adaptive pathsâ€¦')
+        self.statusBar().showMessage('Generating adaptive paths…')
         self._worker = worker
         worker.start()
 
@@ -1193,7 +1213,7 @@ class MainWindow(QMainWindow):
         self._viewer.show_bbox(False)
 
         self._ribbon.set_generating(True)
-        self.statusBar().showMessage('Generating conform pathsâ€¦')
+        self.statusBar().showMessage('Generating conform paths…')
 
         class _ConformWorker(QThread):
             finished = Signal(object)
@@ -1230,26 +1250,24 @@ class MainWindow(QMainWindow):
         worker.start()
 
     def _generate_mesh_flow(self, spray_mm: float) -> None:
-        """Mesh Flow (Phase 3, beta â€” see convertmdfiles' Mesh Flow implementation
+        """Mesh Flow (Phase 3, beta — see convertmdfiles' Mesh Flow implementation
         plan). Selection is INVERTED relative to Boundary Box/Adaptive/Conform: the
         face(s) the user clicks are excluded (e.g. a hanger/mount point), and
-        generation runs on the complement â€” every other region, merged into one
+        generation runs on the complement — every other region, merged into one
         path by _on_route_ready's existing merge_routes call. Regions the region
         manager rejects, or that produce zero passes, are reported by
         _on_mesh_flow_route_ready rather than silently dropped."""
-        if not self._selected_regions:
-            QMessageBox.warning(self, 'No exclusion selected',
-                'Mesh Flow generates on every region except the one(s) you select.\n'
-                'Click a bounding box face to exclude it (e.g. a hanger/mount point), then generate.')
+        if self._ribbon.get_standoff_mm() <= 0:
+            QMessageBox.warning(self, 'Invalid standoff', 'Mesh Flow requires a positive spray standoff. Set it before generating.')
             return
         positive_regions = sorted(_ALL_REGIONS - self._selected_regions)
         if not positive_regions:
             QMessageBox.warning(self, 'Nothing to generate',
-                'All regions are excluded â€” nothing remains to generate a path on.')
+                'All regions are excluded — nothing remains to generate a path on.')
             return
         wpt_mm = self._ribbon.get_waypoint_spacing_mm()
         self._ribbon.set_generating(True)
-        self.statusBar().showMessage('Generating Mesh Flow pathsâ€¦')
+        self.statusBar().showMessage('Generating Mesh Flow paths…')
         worker = _MeshFlowWorker(
             self._model.data, positive_regions, spray_mm,
             waypoint_spacing_mm=wpt_mm,
@@ -1266,9 +1284,9 @@ class MainWindow(QMainWindow):
 
     def _on_mesh_flow_route_ready(self, result: tuple[list[PaintRoute], list[str]]) -> None:
         """Mesh Flow's own completion slot: reports regions the worker dropped
-        (no faces classified, or zero passes generated) â€” invisible to
+        (no faces classified, or zero passes generated) — invisible to
         _on_route_ready's own empty_regions check once merge_routes has already
-        collapsed multiple regions into one â€” then defers to the normal shared
+        collapsed multiple regions into one — then defers to the normal shared
         completion path for everything else (merge/stats/collision)."""
         routes, dropped = result
         if dropped:
@@ -1305,14 +1323,14 @@ class MainWindow(QMainWindow):
             )
             total_conns = sum(len(r.connections) for r in routes)
             self.statusBar().showMessage(
-                f'Path generation complete  â€”  {total} passes, {total_conns} connections.'
-                + ('' if is_face_grid else '  Checking collisionsâ€¦'))
+                f'Path generation complete  —  {total} passes, {total_conns} connections.'
+                + ('' if is_face_grid else '  Checking collisions…'))
             return
         partial = self._truncate_routes(routes, self._prog_idx)
         self._viewer.show_route(partial, show_arrows=False,
                                 show_waypoints=False, collision_ids={})
         self.statusBar().showMessage(
-            f'Generatingâ€¦ pass {self._prog_idx} / {total}')
+            f'Generating… pass {self._prog_idx} / {total}')
         self._prog_idx += 1
 
     def _on_route_ready(self, routes: list[PaintRoute]) -> None:
@@ -1330,21 +1348,27 @@ class MainWindow(QMainWindow):
             routes = [_bbox_gen.merge_routes(routes)]
         self._current_routes  = routes
         from app.path.collision import detect_overlaps, check_orientation
-        self._collision_ids   = detect_overlaps(routes)
+        is_mf = any(getattr(r, "_meshflow_pass_faces", None) is not None for r in routes)
+        self._collision_ids = {} if is_mf else detect_overlaps(routes)
         profile = get_active_profile()
         if profile:
             self._collision_ids.update(check_orientation(routes, profile))
+        if is_mf:
+            self.statusBar().showMessage("Mesh Flow preview: full robot validation pending.")
 
-        # Progressive pass-by-pass display via QTimer
-        total_for_prog = sum(r.total_passes for r in routes)
-        self._prog_idx = 1
+        # Render complete route once; no repeated empty scene frames.
         if self._prog_timer:
             self._prog_timer.stop()
-        self._prog_timer = QTimer(self)
-        self._prog_timer.setInterval(50)
-        self._prog_timer.timeout.connect(
-            lambda: self._prog_tick(routes, total_for_prog, is_face_grid))
-        self._prog_timer.start()
+            self._prog_timer.deleteLater()
+            self._prog_timer = None
+        from time import perf_counter
+        render_start = perf_counter()
+        self._viewer.show_route(routes, show_arrows=self._ribbon.is_show_arrows(),
+                                show_waypoints=self._ribbon.is_show_waypoints(),
+                                collision_ids=self._collision_ids)
+        render_seconds = perf_counter()-render_start
+        print(f"SmartGrid V5.4 route display: {render_seconds:.3f}s", flush=True)
+        self.statusBar().showMessage(f'Path complete: {sum(len(r.passes) for r in routes)} passes; {len(self._collision_ids)} validation flags.')
         self._ribbon.update_route_stats(routes, self._ribbon.current_unit)
         self._ribbon.set_path_exists(bool(routes))
         from app.path.path_model import UNIT_TO_MM
@@ -1376,25 +1400,34 @@ class MainWindow(QMainWindow):
                         self._last_params.path_mode in ('Adaptive', 'Conform'))
         # final status message emitted by _prog_tick when animation finishes
         self._update_grid()
+        if is_mf:
+            diag = getattr(routes[0], '_meshflow_diagnostics', {})
+            elapsed = diag.get('total_seconds', 0.0)
+            rejected = diag.get('rejected_intervals', 0)
+            self.statusBar().showMessage(f"Mesh Flow preview: {elapsed:.2f}s planning, {render_seconds:.2f}s display; {rejected} rejected intervals; geometry check pending.")
 
-        # Spawn background collision check (skip for face grid â€” standoff is built-in)
+        # Spawn background collision check (skip for face grid — standoff is built-in)
         if self._model and self._model.data and not is_face_grid:
             if self._coll_worker:
                 try:
                     self._coll_worker.finished.disconnect()
+                    self._coll_worker.error.disconnect()
                 except RuntimeError:
                     pass
                 self._zombie_workers.append(self._coll_worker)  # keep alive until thread finishes
                 self._coll_worker = None
             self._coll_worker = _CollisionWorker(
-                routes, self._model.data.trimesh_mesh, self._ribbon.get_standoff_mm())
+                routes, self._model.data.trimesh_mesh,
+                float(getattr(routes[0], '_meshflow_nominal_standoff', self._ribbon.get_standoff_mm())))
             self._coll_worker.finished.connect(self._on_collision_ready)
             self._coll_worker.error.connect(self._on_collision_error)
             self._coll_worker.start()
 
     def _on_collision_ready(self, result) -> None:
+        if self.sender() is not getattr(self, "_coll_worker", None):
+            return
         self._zombie_workers = [w for w in self._zombie_workers if w.isRunning()]
-        collision_ids, suggested = result
+        collision_ids, suggested, collision_seconds = result
         if self._coll_worker:
             self._coll_worker.deleteLater()
             self._coll_worker = None
@@ -1411,15 +1444,23 @@ class MainWindow(QMainWindow):
         n_near = sum(1 for v in collision_ids.values() if v == 'near_miss')
         total_passes = sum(r.total_passes for r in self._current_routes)
         total_conns  = sum(len(r.connections) for r in self._current_routes)
+        is_mf = any(getattr(r,'_meshflow_diagnostics',None) is not None for r in self._current_routes)
         if n_coll or n_near:
-            coll_suffix = (f'  âš  {n_coll} collision(s), {n_near} near-miss(es)'
-                           f' â€” shown red/orange  |  Suggested standoff: {suggested:.0f} mm')
+            coll_suffix = f'  ⚠ {n_coll} collision flag(s), {n_near} near-miss flag(s)'
+            if not is_mf:
+                coll_suffix += f' | Suggested standoff: {suggested:.0f} mm'
         else:
-            coll_suffix = '  âœ“ No collisions'
+            coll_suffix = '  Geometry check found no flags (not robot validation)'
+        diag = getattr(self._current_routes[0], '_meshflow_diagnostics', {}) if self._current_routes else {}
+        timing = (f" | Plan {diag.get('total_seconds', 0.0):.2f}s; rejected intervals: {diag.get('rejected_intervals', 0)}"
+                  if diag else '')
         self.statusBar().showMessage(
-            f'Path generation complete  â€”  {total_passes} passes, {total_conns} connections.{coll_suffix}')
+            f'Path generation complete: {total_passes} passes, {total_conns} connections.{coll_suffix}'
+            + f' | Check {collision_seconds:.2f}s | Flags: {len(self._collision_ids)}' + timing)
 
     def _on_collision_error(self, msg: str) -> None:
+        if self.sender() is not getattr(self, "_coll_worker", None):
+            return
         self._zombie_workers = [w for w in self._zombie_workers if w.isRunning()]
         if self._coll_worker:
             self._coll_worker.deleteLater()
@@ -1427,10 +1468,11 @@ class MainWindow(QMainWindow):
         total_passes = sum(r.total_passes for r in self._current_routes) if self._current_routes else 0
         total_conns  = sum(len(r.connections) for r in self._current_routes) if self._current_routes else 0
         self.statusBar().showMessage(
-            f'Path generation complete  â€”  {total_passes} passes, {total_conns} connections.'
-            '  âš  Collision check failed (see details).')
+            f'Path generation complete  —  {total_passes} passes, {total_conns} connections.'
+            '  ⚠ Collision check failed (see details).')
+        print(f'SmartGrid V5.4 collision check failed: {msg}', flush=True)
         QMessageBox.warning(self, 'Collision check failed',
-            'The collision check could not complete â€” the path has been generated '
+            'The collision check could not complete — the path has been generated '
             'but collisions have not been verified.\n\n'
             f'Reason: {msg.splitlines()[0]}')
 
@@ -1447,7 +1489,7 @@ class MainWindow(QMainWindow):
             )
         )
         if needs_normals and self._norm_worker is None:
-            self.statusBar().showMessage('Computing orientationsâ€¦')
+            self.statusBar().showMessage('Computing orientations…')
             self._norm_worker = _NormalsWorker(
                 self._current_routes, self._model.data.trimesh_mesh)
             self._norm_worker.done.connect(self._on_normals_ready)
@@ -1461,6 +1503,8 @@ class MainWindow(QMainWindow):
         )
 
     def _on_normals_ready(self) -> None:
+        if self.sender() is not getattr(self, "_norm_worker", None):
+            return
         if self._norm_worker:
             self._norm_worker.deleteLater()
             self._norm_worker = None
@@ -1480,26 +1524,43 @@ class MainWindow(QMainWindow):
         if self._coll_worker:
             try:
                 self._coll_worker.finished.disconnect()
+                self._coll_worker.error.disconnect()
             except RuntimeError:
                 pass
             self._zombie_workers.append(self._coll_worker)
             self._coll_worker = None
+        self._ribbon.set_path_exists(bool(self._current_routes))
         QMessageBox.critical(self, 'Generation error', message)
         self.statusBar().showMessage('Generation failed.')
 
     def _clear_paths(self) -> None:
+        if self._worker or self._load_worker:
+            return
         if self._prog_timer:
             self._prog_timer.stop()
+            self._prog_timer.deleteLater()
             self._prog_timer = None
         self._face_grid_planes_cache = None
         self._adaptive_grid_cache    = None
         if self._coll_worker:
             try:
                 self._coll_worker.finished.disconnect()
+                self._coll_worker.error.disconnect()
             except RuntimeError:
                 pass
             self._zombie_workers.append(self._coll_worker)
             self._coll_worker = None
+        if self._norm_worker:
+            try:
+                self._norm_worker.done.disconnect()
+            except RuntimeError:
+                pass
+            self._zombie_workers.append(self._norm_worker)
+            self._norm_worker = None
+        self._zombie_workers = [w for w in self._zombie_workers if w.isRunning()]
+        self._current_routes = []
+        self._collision_ids = {}
+        self._last_params = None
         if self._viewer is None:
             return
         self._viewer.clear_route()
@@ -1569,51 +1630,51 @@ class MainWindow(QMainWindow):
         tb.setOpenExternalLinks(True)
         tb.setStyleSheet('font-family:"Segoe UI",Arial;font-size:12px;')
         tb.setHtml('''
-<h2 style="margin-top:0">SmartGrid â€” Quick Start</h2>
+<h2 style="margin-top:0">SmartGrid — Quick Start</h2>
 
-<h3>1 Â· Open a mesh</h3>
+<h3>1 · Open a mesh</h3>
 <p>Drag an <b>STL / OBJ / STEP</b> file onto the window, or use
-<b>File â€º Open STL / OBJ / STEPâ€¦</b> (Ctrl+O).<br>
+<b>File › Open STL / OBJ / STEP…</b> (Ctrl+O).<br>
 When prompted, pick the axis that points <em>up</em> in your file (Z is the
 most common default).</p>
 
-<h3>2 Â· Select a region</h3>
+<h3>2 · Select a region</h3>
 <p>After loading, a transparent bounding-box cage appears around the mesh.
 <b>Click any face of the cage</b> to select that surface region
 (Top, Bottom, Front, Rear, Left, Right). You can also toggle regions using the
 checkboxes in the ribbon. Multiple regions may be selected simultaneously.</p>
 
-<h3>3 Â· Choose a path mode</h3>
+<h3>3 · Choose a path mode</h3>
 <ul>
-  <li><b>Boundary Box</b> â€“ flat parallel passes projected from the bounding box.
+  <li><b>Boundary Box</b> – flat parallel passes projected from the bounding box.
       Fast, useful for roughly flat surfaces.</li>
-  <li><b>Adaptive</b> â€“ a single HÃ—V grid fitted to the actual surface geometry.
+  <li><b>Adaptive</b> – a single H×V grid fitted to the actual surface geometry.
       Best for curved or multi-face selections.</li>
-  <li><b>Conform</b> â€“ tilted cutting planes follow the surface normal; paths
+  <li><b>Conform</b> – tilted cutting planes follow the surface normal; paths
       hug the mesh. Use with a standoff distance.</li>
-  <li><b>Mesh Flow (beta)</b> â€“ selection is <em>inverted</em>: the region(s) you
+  <li><b>Mesh Flow (beta)</b> – selection is <em>inverted</em>: the region(s) you
       click are excluded (e.g. a hanger/jig mount); every other region is painted
       as one route. Interior faces are filtered automatically; lane spacing adapts
       to surface curvature; all panels share a consistent sweep angle.
-      See <b>Help â€º Path Generation Formulasâ€¦</b> for the full algorithm.</li>
+      See <b>Help › Path Generation Formulas…</b> for the full algorithm.</li>
 </ul>
 
-<h3>4 Â· Tune parameters</h3>
+<h3>4 · Tune parameters</h3>
 <p>Adjust <b>Spray Width</b>, <b>Standoff</b>, <b>Direction</b> (H / V / Both), and
 <b>Sweep</b> direction in the ribbon. Press <b>Generate</b> (Ctrl+G / F5) to compute
 the toolpath.</p>
 <p><b>Waypoint spacing:</b> by default every pass is resampled at
-<code>spray_width / 5</code> â€” evenly-spaced waypoints scaled to the current pitch.
+<code>spray_width / 5</code> — evenly-spaced waypoints scaled to the current pitch.
 Tick <b>Custom</b> and enter an explicit interval (mm) to override. Set to 0 to keep
 the raw mesh-intersection point spacing.</p>
 
-<h3>5 Â· Inspect the result</h3>
+<h3>5 · Inspect the result</h3>
 <p><b>Blue</b> passes = forward; <b>Green</b> passes = reverse;
 <b>Red</b> = collision with mesh; <b>Orange</b> = near-miss.<br>
 Toggle <b>Show Grid</b>, <b>Arrows</b>, and <b>Waypoints</b> in the ribbon for
 additional visual feedback.</p>
 
-<h3>6 Â· Export</h3>
+<h3>6 · Export</h3>
 <p>Use the <b>Export</b> menu (or ribbon buttons) to save the toolpath as
 <b>JSON</b>, <b>CSV</b>, or one of the supported OLP formats
 (RoboDK, Visual Components, DELMIA APT, G-code).</p>
@@ -1645,7 +1706,7 @@ For updates and full documentation visit the
         tb.setOpenExternalLinks(True)
         tb.setStyleSheet('font-family:"Segoe UI",Arial;font-size:12px;')
         tb.setHtml('''
-<h2 style="margin-top:0">Path Generation â€” Formulas &amp; Logic</h2>
+<h2 style="margin-top:0">Path Generation — Formulas &amp; Logic</h2>
 <p style="color:#555">Per-mode algorithm summary. Full derivations and code excerpts are in
 <code>README.md</code> &rarr; <b>Path Generation</b>.</p>
 
@@ -1667,11 +1728,11 @@ Stitcher builds a graph: endpoints are quantized to a 0.1&nbsp;&micro;m grid (to
 are open endpoints (chain starts); degree-2 nodes are interior; degree-0 or empty graph returns
 <code>[]</code> immediately (degenerate plane, no crash). A depth-first walk visits every edge once
 and collects ordered polylines. Multiple chains per plane (holes, disconnected panels) are all
-returned â€” <code>_significant_polylines</code> then keeps every chain &ge; 10% of the longest.</p>
+returned — <code>_significant_polylines</code> then keeps every chain &ge; 10% of the longest.</p>
 
 <h3>Boundary Box</h3>
 <p>Flat plane fixed at <code>bbox_max[face_axis] + standoff_mm</code>. Pass positions evenly
-spaced <code>step_min + pitch/2 â€¦ step_max</code> at interval <code>pitch</code>; passes
+spaced <code>step_min + pitch/2 … step_max</code> at interval <code>pitch</code>; passes
 alternate direction (boustrophedon, even index = forward).</p>
 
 <h3>Adaptive</h3>
@@ -1685,21 +1746,21 @@ H&times;V grid intersections.</p>
 <h3>Conform</h3>
 <p>Same <code>mean_n</code>/<code>pass_vec</code>/<code>step_vec</code> basis as Adaptive, but
 cutting planes (<code>plane_normal = step_vec</code>) are intersected against the actual mesh
-via <code>trimesh.intersections.mesh_plane</code> â€” paths lie exactly on the surface. Segments
+via <code>trimesh.intersections.mesh_plane</code> — paths lie exactly on the surface. Segments
 pass a forward-hemisphere filter (<code>face_normals &middot; mean_n &ge; 0</code>, not the
 region classifier) so boundary/transition faces are included, then are stitched into polylines
 and RDP-simplified (&epsilon; = 0.3&nbsp;mm). Standoff is a uniform shift
 <code>pts += standoff_mm &times; mean_n</code>.</p>
 
 <h3>Mesh Flow (beta)</h3>
-<p>A fully parallel pipeline (not a variant of the other three). <b>Selection is inverted</b> â€”
+<p>A fully parallel pipeline (not a variant of the other three). <b>Selection is inverted</b> —
 clicked region(s) are excluded; everything else is painted as one route.</p>
 <ol>
 <li><b>Region membership.</b> Each face scored by normal alignment (60%) + bbox-side position
 (40%). Restricted to every connected surface patch whose area is &ge; 2% of the region's largest
-patch â€” real panels survive, decoy slivers are dropped.</li>
+patch — real panels survive, decoy slivers are dropped.</li>
 <li><b>Outward-hemisphere filter.</b> Faces with
-<code>face_normal &middot; spray_normal &lt; &minus;0.5</code> are dropped â€” interior cavity walls
+<code>face_normal &middot; spray_normal &lt; &minus;0.5</code> are dropped — interior cavity walls
 and underside panels are excluded. <code>spray_normal</code> is derived from the largest component
 only (never all region faces) so interior faces cannot contaminate and flip the reference.</li>
 <li><b>Scan direction &amp; unified frame (F06/F07).</b> Scan frame derived from the largest
@@ -1708,7 +1769,7 @@ component: <code>n0</code> = mean normal; <code>d0</code> = PCA principal axis o
 <code>d&prime; = d0 &minus; (d0&middot;n0)n0</code>,
 <code>d_hat = normalize(d&prime;)</code>,
 <code>s_hat = normalize(n0 &times; d_hat)</code>.
-All components in the region share this frame â€” parallel passes, consistent angle. Per-component
+All components in the region share this frame — parallel passes, consistent angle. Per-component
 frames caused visible angle drift and have been removed.</li>
 <li><b>Curvature-adaptive lane pitch (F11/F12).</b> Lane spacing adapts to local curvature:
 <code>pitch(s) = base_pitch &times; |s_hat &times; n(s)| = base_pitch &times; sin(&phi;)</code>
@@ -1836,7 +1897,7 @@ with JSON / CSV / OLP export.</p>
     _OLP_FORMATS = {
         'ABB RAPID (.mod)':          ('abb_rapid', 'ABB RAPID (*.mod)',      '.mod'),
         'Fanuc TP / Karel (.LS)':    ('fanuc_ls',  'Fanuc LS (*.ls)',        '.ls'),
-        'DÃ¼rr EcoScreen (.tid/.tip)': ('durr',      'DÃ¼rr EcoScreen (*.tid)', '.tid'),
+        'Dürr EcoScreen (.tid/.tip)': ('durr',      'Dürr EcoScreen (*.tid)', '.tid'),
         'CAD 3D Curve (.dxf)':        ('cad_dxf',   'AutoCAD DXF (*.dxf)',    '.dxf'),
         'RoboDK (6-col curve CSV)':  ('robodk',    'CSV (*.csv)',            '.csv'),
         'Visual Components (CSV)':   ('vc',        'CSV (*.csv)',            '.csv'),
@@ -1845,6 +1906,11 @@ with JSON / CSV / OLP export.</p>
     }
 
     def _export_olp(self) -> None:
+        if self._worker or self._load_worker or self._coll_worker:
+            QMessageBox.warning(self, 'Export unavailable', 'Wait until processing finishes.')
+            return
+        if any(getattr(r, '_meshflow_diagnostics', None) is not None for r in self._current_routes):
+            return self._export_olp_mesh_flow()
         if not self._current_routes:
             QMessageBox.warning(self, 'Nothing to export', 'Generate a path first.')
             return
@@ -1871,7 +1937,7 @@ with JSON / CSV / OLP export.</p>
         if not path.lower().endswith(ext):
             path += ext
 
-        # Build per-pass speeds map (auto) or None (custom â†’ fixed)
+        # Build per-pass speeds map (auto) or None (custom → fixed)
         if speed_mode == 'auto':
             speeds_map: dict[int, np.ndarray] = {
                 p.id: _compute_dynamic_speeds(p.points)
@@ -1879,7 +1945,7 @@ with JSON / CSV / OLP export.</p>
                 for p in route.passes
             }
         else:
-            speeds_map = None   # fixed speed â€” resolved per-pass in exporters via params
+            speeds_map = None   # fixed speed — resolved per-pass in exporters via params
 
         # Params with correct fixed speed for metadata / custom mode
         params = self._last_params
@@ -1911,10 +1977,10 @@ with JSON / CSV / OLP export.</p>
             self.statusBar().showMessage('Export failed.')
 
     def _export_olp_mesh_flow(self) -> None:
-        """Mesh Flow (beta) export â€” a sibling to _export_olp; Mesh Surface's
+        """Mesh Flow (beta) export — a sibling to _export_olp; Mesh Surface's
         export path above is untouched. Every Mesh Flow route must pass
         app.meshflow.export_gate.enforce_export_gate before any exporter
-        function is called â€” there is no code path from a mesh_flow route to
+        function is called — there is no code path from a mesh_flow route to
         a written robot-executable file that skips this gate."""
         if not self._current_routes:
             QMessageBox.warning(self, 'Nothing to export', 'Generate a Mesh Flow path first.')
@@ -1931,6 +1997,9 @@ with JSON / CSV / OLP export.</p>
         fmt_label, speed_mode, custom_speed = dlg.values()
         fmt_key, file_filter, ext = self._OLP_FORMATS[fmt_label]
         export_kind = _FORMAT_EXPORT_KIND[fmt_key]
+        if any(getattr(r, '_meshflow_pass_faces', None) is not None for r in self._current_routes) and fmt_key != 'cad_dxf':
+            QMessageBox.warning(self, 'Export blocked', 'Global Mesh Flow is preview-only until mixed-region tool and robot validation are certified.')
+            return
 
         controller_by_format = {'abb_rapid': 'ABB', 'fanuc_ls': 'FANUC', 'durr': 'DURR'}
         if fmt_key in controller_by_format:
@@ -1940,7 +2009,7 @@ with JSON / CSV / OLP export.</p>
                 QMessageBox.warning(self, 'Export blocked', str(exc))
                 return
         else:
-            # No defined controller for this format (generic/CAD) â€” unverified
+            # No defined controller for this format (generic/CAD) — unverified
             # by construction; only matters for ROBOT_EXECUTABLE formats.
             convention = ToolAxisConvention(controller=fmt_key.upper(), verified=False)
 

@@ -12,6 +12,8 @@ class LaneSlicer:
         tri=np.asarray(mesh.triangles,float) if geom is None else geom.tri
         self.eps=max(EPS,float(np.ptp(mesh.bounds,axis=0).max())*1e-9)
         self.numeric_seams_merged=0
+        self._pilot_cache={}
+        self._pair_indices={}
         self.seam_tol=.025 if getattr(region,'_meshflow_named_region',False) else self.eps
         self.selected=np.zeros(len(tri),dtype=bool); self.selected[np.asarray(region.face_indices,int)]=True
         self.coords=np.stack([np.einsum('ijk,k->ij',tri,v) for v in (direction,spacing,outward)],axis=-1)
@@ -43,7 +45,21 @@ class LaneSlicer:
             seg=np.concatenate([seg,edges],axis=0); out_ids=np.concatenate([out_ids,np.tile(ids[coplanar],3)])
         return seg,out_ids
 
+    def remember_pilot(self,pos):
+        """Cache only pilot lanes, including their diagnostic seam counts."""
+        pos=float(pos)
+        before=self.numeric_seams_merged
+        chains=self.chains(pos)
+        self._pilot_cache[pos]=(chains,self.numeric_seams_merged-before)
+        return chains
+
     def chains(self,pos):
+        pos=float(pos)
+        cached=self._pilot_cache.get(pos)
+        if cached is not None:
+            chains,seams=cached
+            self.numeric_seams_merged+=seams
+            return chains
         seg,ids=self.slice_segments(pos); eps=self.eps
         if not len(seg):return []
         x=seg[:,:,0].copy(); z=seg[:,:,1].copy()
@@ -71,22 +87,56 @@ class LaneSlicer:
             while ei<len(ends) and x[ends[ei],1]<mid:
                 active.discard(int(ends[ei]));ei+=1
             if not active:flush("empty");continue
-            aidx=np.fromiter(sorted(active),dtype=int)
-            # Exact upper envelope: active straight lines can change order at crossings.
+            # Common mesh slices have one or two active segments. Avoid tiny
+            # temporary arrays and pair loops in those cases. Preserve the
+            # original upper-envelope and tie/selection rules exactly.
+            active_ids=sorted(active)
             cuts=[l,r]
-            for i,k in enumerate(aidx):
-                other=aidx[i+1:]; den=m[k]-m[other]; good=np.abs(den)>1e-12
-                cross=(b[other[good]]-b[k])/den[good]
-                cuts.extend(cross[(cross>l+eps)&(cross<r-eps)].tolist())
-            cuts=sorted(set(cuts))
+            if len(active_ids)==2:
+                i,j=active_ids
+                den=m[i]-m[j]
+                if abs(den)>1e-12:
+                    cross=(b[j]-b[i])/den
+                    if l+eps<cross<r-eps:cuts=[l,cross,r]
+            elif len(active_ids)>2:
+                aidx=np.asarray(active_ids,dtype=int)
+                if len(aidx)<=32:
+                    # Batch the exact same pair intersections for ordinary
+                    # layered shells. Limit temporary quadratic storage.
+                    count=len(aidx)
+                    pairs=self._pair_indices.get(count)
+                    if pairs is None:
+                        pairs=np.triu_indices(count,1)
+                        self._pair_indices[count]=pairs
+                    ii,jj=aidx[pairs[0]],aidx[pairs[1]]
+                    den=m[ii]-m[jj]; good=np.abs(den)>1e-12
+                    cross=(b[jj[good]]-b[ii[good]])/den[good]
+                    cuts.extend(cross[(cross>l+eps)&(cross<r-eps)].tolist())
+                else:
+                    for i,k in enumerate(aidx[:-1]):
+                        other=aidx[i+1:]; den=m[k]-m[other]; good=np.abs(den)>1e-12
+                        cross=(b[other[good]]-b[k])/den[good]
+                        cuts.extend(cross[(cross>l+eps)&(cross<r-eps)].tolist())
+                cuts=sorted(set(cuts))
             for a,c in zip(cuts[:-1],cuts[1:]):
                 if c-a<=eps:continue
-                h=m[aidx]*(a+c)*.5+b[aidx]; high=h.max(); top=aidx[np.abs(h-high)<=eps]
-                # Coincident duplicate triangles do not create a false gap if
-                # a selected triangle represents exactly the same surface.
-                good=top[selected[top]]
-                if not len(good):flush("excluded");continue
-                k=int(good[np.argmax(m[good]*(a+c)*.5+b[good])])
+                if len(active_ids)==1:
+                    k=active_ids[0]
+                    if not selected[k]:flush("excluded");continue
+                elif len(active_ids)==2:
+                    i,j=active_ids
+                    hi=m[i]*(a+c)*.5+b[i]; hj=m[j]*(a+c)*.5+b[j]
+                    high=max(hi,hj)
+                    si_ok=selected[i] and abs(hi-high)<=eps
+                    sj_ok=selected[j] and abs(hj-high)<=eps
+                    if not (si_ok or sj_ok):flush("excluded");continue
+                    k=i if si_ok and (not sj_ok or hi>=hj) else j
+                else:
+                    h=m[aidx]*(a+c)*.5+b[aidx]; high=h.max(); top=aidx[np.abs(h-high)<=eps]
+                    # Coincident duplicate triangles can represent the same surface.
+                    good=top[selected[top]]
+                    if not len(good):flush("excluded");continue
+                    k=int(good[np.argmax(m[good]*(a+c)*.5+b[good])])
                 p=np.array([a,pos,m[k]*a+b[k]]); q=np.array([c,pos,m[k]*c+b[k]])
                 if chain and np.linalg.norm(chain[-1]-p)>eps*8:
                     if abs(chain[-1][0]-p[0])<=eps*8 and abs(chain[-1][2]-p[2])<=self.seam_tol:
@@ -118,6 +168,10 @@ def intersect_region(mesh,region,plane_normal,plane_origin):
 
 def clip_chains_to_side(chain,n,floor,eps):
     """Clip a piecewise-linear visible chain to the named side half-space."""
+    if len(chain)>=2 and np.all(chain@n>=floor+eps*8):
+        delta=np.diff(chain,axis=0)
+        if np.all(np.linalg.norm(delta,axis=1)>eps*8):
+            return [np.asarray(chain).copy()]
     out=[];current=[]
     for a,b in zip(chain[:-1],chain[1:]):
         ha=float(a@n-floor);hb=float(b@n-floor)

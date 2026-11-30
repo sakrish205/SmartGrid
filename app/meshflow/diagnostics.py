@@ -46,13 +46,13 @@ def estimate_sampled_reach(mesh,ids,passes,n,d,s,pitch,geom):
     if total<=0:return {'status':'unavailable'}
     count=min(128,len(ids));cum=np.cumsum(weights)
     samples=np.searchsorted(cum,(np.arange(count)+.5)*total/count).clip(0,len(ids)-1)
-    selected=set(ids.tolist());faces=ids[samples];centers=mesh.triangles_center[faces]
+    selected=np.zeros(len(mesh.faces),dtype=bool);selected[ids]=True;faces=ids[samples];centers=mesh.triangles_center[faces]
     segments=np.concatenate([np.stack([p.points[:-1],p.points[1:]],axis=1) for p in passes])
     a=np.stack([segments[:,0]@d,segments[:,0]@s],axis=1);b=np.stack([segments[:,1]@d,segments[:,1]@s],axis=1)
     v=b-a;vv=np.sum(v*v,axis=1);visible=reach=0;top=geom.upper_bound(n)+1.
     for face,p in zip(faces,centers):
         h=top-p@n;hit=geom.first_hit(p+n*h,-n)
-        if hit is None or hit[1] not in selected or abs(hit[0]-h)>geom.eps*20:continue
+        if hit is None or not selected[hit[1]] or abs(hit[0]-h)>geom.eps*20:continue
         visible+=1
         q=np.array([p@d,p@s]);f=np.clip(np.divide(np.sum((q-a)*v,axis=1),vv,out=np.zeros_like(vv),where=vv>0),0,1)
         dist=np.linalg.norm(q-a-f[:,None]*v,axis=1)

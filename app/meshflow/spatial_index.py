@@ -19,7 +19,10 @@ class SpatialIndex:
         out=[]; stack=[0]
         while stack:
             k=stack.pop(); lo,hi,l,r,ids=self.nodes[k]
-            if np.any(hi<low) or np.any(lo>high): continue
+            # Scalar comparisons avoid allocating two 3-element arrays at
+            # every visited BVH node. Same inclusive AABB predicate.
+            if (hi[0]<low[0] or hi[1]<low[1] or hi[2]<low[2] or
+                lo[0]>high[0] or lo[1]>high[1] or lo[2]>high[2]): continue
             if ids is None: stack.extend((l,r))
             else:
                 keep=np.all(self.hi[ids]>=low,axis=1)&np.all(self.lo[ids]<=high,axis=1)

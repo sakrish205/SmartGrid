@@ -1,4 +1,4 @@
-"""Mesh Flow V4: selected-side lane-first linear planner.
+"""Mesh Flow V5: selected-side lane-first linear planner.
 The host PaintPass, Connection, PaintRoute and entry signature are unchanged.
 All geometry operates in the host's already-normalized millimetre coordinates.
 """
@@ -43,7 +43,7 @@ def _select_pattern(region,mesh,geom,user_direction,pitch):
         sample=np.unique(np.linspace(0,len(planes)-1,min(5,len(planes)),dtype=int))
         count=0;length=0.;nonempty=0
         for i in sample:
-            _,o,_=planes[i];chains=slicer.chains(float(o@s))
+            _,o,_=planes[i];chains=slicer.remember_pilot(float(o@s))
             nonempty+=bool(chains);count+=len(chains)
             length+=sum(float((c[-1]-c[0])@d) for c in chains)
         # Prefer more covered projected area, then fewer fragmentation events,
@@ -66,9 +66,27 @@ def generate_mesh_flow_route(mesh_data: MeshData,region: MeshFlowRegion,
 
 
 def _generate(mesh_data,region,lane_pitch_strategy,explicit_pitch_mm,waypoint_spacing_mm=0.,user_direction=None,standoff_mm=0.,geometry=None):
+    # Reuse the original mesh index across a bounded second direction attempt.
+    geom=geometry if geometry is not None else Geometry(mesh_data.trimesh_mesh)
+    try:
+        return _generate_once(mesh_data,region,lane_pitch_strategy,explicit_pitch_mm,waypoint_spacing_mm,user_direction,standoff_mm,geom)
+    except ValueError as first:
+        if user_direction is not None or not any(x in str(first) for x in ('connector','no exterior painting passes','painting intersection')):
+            raise
+        geom.checkpoint(f"{region.region_id}: alternate direction after {first}")
+        d,s=direction_estimator.local_scan_frame(region,mesh_data.trimesh_mesh,None)
+        # Try the alternate to the frame actually selected by the failed run.
+        alternate=s if region.primary_direction is None or abs(np.dot(region.primary_direction,d))>.9 else d
+        try:
+            return _generate_once(mesh_data,region,lane_pitch_strategy,explicit_pitch_mm,waypoint_spacing_mm,alternate,standoff_mm,geom)
+        except ValueError as second:
+            raise ValueError(f'Mesh Flow V5: both raster attempts failed: {first}; alternate: {second}') from second
+
+
+def _generate_once(mesh_data,region,lane_pitch_strategy,explicit_pitch_mm,waypoint_spacing_mm=0.,user_direction=None,standoff_mm=0.,geometry=None):
     start=perf_counter();mesh=mesh_data.trimesh_mesh
     if not np.isfinite(standoff_mm) or standoff_mm<=0:
-        raise ValueError('Mesh Flow V4 requires positive configured spray standoff (mm)')
+        raise ValueError('Mesh Flow V5 requires positive configured spray standoff (mm)')
     if not np.isfinite(waypoint_spacing_mm) or waypoint_spacing_mm<0:raise ValueError('Mesh Flow: invalid waypoint spacing')
     ids=np.asarray(region.face_indices,dtype=int)
     if ids.ndim!=1 or not len(ids) or ids.min()<0 or ids.max()>=len(mesh.faces):raise ValueError(f'Mesh Flow: {region.region_id}: empty or invalid selected-face mask')
@@ -83,6 +101,7 @@ def _generate(mesh_data,region,lane_pitch_strategy,explicit_pitch_mm,waypoint_sp
     diag=GenerationDiagnostics(str(region.region_id),len(mesh.faces),len(ids),pitch,float(standoff_mm))
     geom=geometry if geometry is not None else Geometry(mesh);diag.timings['index']=perf_counter()-start
     t=perf_counter()
+    geom.checkpoint(f"{region.region_id}: selecting raster direction")
     d,s,n,planes,slicer=_select_pattern(region,mesh,geom,user_direction,pitch)
     region.primary_direction=d;region.spacing_direction=s
     actual_pitch=float(planes[1][2]-planes[0][2]) if len(planes)>1 else pitch
@@ -95,7 +114,9 @@ def _generate(mesh_data,region,lane_pitch_strategy,explicit_pitch_mm,waypoint_sp
     clearance=max(geom.eps*10,min(.5,standoff_mm*.05))
     diag.fit_tolerance=fit_tol;diag.clearance=clearance
     passes=[];lane_groups=[]; t=perf_counter();fit_time=0.
+    geom.checkpoint(f"{region.region_id}: slicing and fitting {len(planes)} lanes")
     for _,origin,position in planes:
+        geom.checkpoint()
         chains=slicer.chains(float(origin@s))
         if not chains:diag.empty_lanes+=1;continue
         diag.visible_lanes+=1;diag.visible_intervals+=len(chains)
@@ -127,7 +148,7 @@ def _generate(mesh_data,region,lane_pitch_strategy,explicit_pitch_mm,waypoint_sp
     diag.timings['slice_and_fit']=perf_counter()-t;diag.timings['fit_subset']=fit_time
     diag.numeric_seams_merged=slicer.numeric_seams_merged
     if not lane_groups:
-        raise ValueError(f'Mesh Flow V4: {region.region_id}: no exterior painting passes; selected={len(ids)}, lanes={len(planes)}, visible={diag.visible_lanes}, rejected={diag.rejected_intervals}, scan_normal={np.round(n,4).tolist()}. Check selected face mask and standoff. {diag.rejection_examples[:2]}')
+        raise ValueError(f'Mesh Flow V5: {region.region_id}: no exterior painting passes; selected={len(ids)}, lanes={len(planes)}, visible={diag.visible_lanes}, rejected={diag.rejected_intervals}, scan_normal={np.round(n,4).tolist()}. Check selected face mask and standoff. {diag.rejection_examples[:2]}')
     # Compare the ordinary serpentine against island-aware sequencing and
     # use the shorter endpoint-travel estimate. Preserve all accepted strokes.
     def serpentine(initial):
@@ -139,6 +160,7 @@ def _generate(mesh_data,region,lane_pitch_strategy,explicit_pitch_mm,waypoint_sp
         return out
     def travel(order):
         return sum(float(np.linalg.norm(a[3][-1]-b[3][0])) for a,b in zip(order[:-1],order[1:]))
+    geom.checkpoint(f"{region.region_id}: ordering {sum(len(group) for _,group in lane_groups)} strokes")
     simple=serpentine(True)
     if user_direction is None:simple=min((simple,serpentine(False)),key=travel)
     # Bound combinatorial island ordering on extremely fragmented inputs.
@@ -147,39 +169,65 @@ def _generate(mesh_data,region,lane_pitch_strategy,explicit_pitch_mm,waypoint_sp
     diag.sequence_policy='island_raster' if ordered is improved and improved is not simple else 'serpentine'
     diag.direct_air_distance_baseline=travel(simple)
     diag.direct_air_distance_selected=travel(ordered)
-    # Remove only genuinely duplicate 3D strokes, never nearby parallel lanes
-    # that may provide necessary coverage. Keep the first execution occurrence.
-    from .overlap_resolver import unique_strokes
-    ordered,removed=unique_strokes(ordered,geom.eps)
-    for position,sub,fwd,pts in ordered:
-        normals=np.repeat(n[None,:],len(pts),axis=0)
-        frame_points=pts[0]+np.arange(len(pts))[:,None]*d
-        tangent=_local_normals.build_tcp_frames(frame_points,normals)
-        passes.append(PaintPass(id=len(passes),region_id=region.region_id,direction='mesh_flow',points=pts,
-            is_forward=fwd,sub_index=sub,slice_position=position,normals=normals,tangent=tangent,
-            process_state=ProcessState(gun_on=True)))
-    t=perf_counter()
-    connections=transition_planner.plan_transitions(passes,mesh,region,spray_width_mm=pitch,
-        waypoint_spacing_mm=0.0,geometry=geom,clearance=clearance)
+    # Try a bounded set of raster-consistent traversal orders when a connector
+    # fails. All accepted strokes are preserved; no unsafe fallback.
+    from .overlap_resolver import unique_strokes, find_conflict
+    alternatives=[ordered, simple]
+    if user_direction is None:
+        alternatives.extend([serpentine(True),serpentine(False)])
+    t=perf_counter();errors=[];seen_orders=set()
+    for trial in alternatives:
+        key=tuple((float(pos),int(sub),bool(fwd)) for pos,sub,fwd,_ in trial)
+        if key in seen_orders:continue
+        seen_orders.add(key)
+        trial,removed=unique_strokes(trial,geom.eps)
+        passes=[]
+        for position,sub,fwd,pts in trial:
+            normals=np.repeat(n[None,:],len(pts),axis=0)
+            frame_points=pts[0]+np.arange(len(pts))[:,None]*d
+            tangent=_local_normals.build_tcp_frames(frame_points,normals)
+            passes.append(PaintPass(id=len(passes),region_id=region.region_id,direction='mesh_flow',points=pts,
+                is_forward=fwd,sub_index=sub,slice_position=position,normals=normals,tangent=tangent,
+                process_state=ProcessState(gun_on=True)))
+        # All traversal alternatives contain the same geometric strokes.
+        # Check each trial, since quantized duplicate suppression can retain
+        # different representatives depending on traversal order.
+        geom.checkpoint(f"{region.region_id}: raster attempt {len(seen_orders)}; intersection check ({len(passes)} passes)")
+        conflict=find_conflict(passes, checkpoint=geom.checkpoint)
+        if conflict is not None:raise ValueError(f'Mesh Flow V5: painting intersection between passes {conflict}')
+        geom.checkpoint(f"{region.region_id}: raster attempt {len(seen_orders)}; connectors")
+        try:
+            connections=transition_planner.plan_transitions(passes,mesh,region,spray_width_mm=pitch,
+                waypoint_spacing_mm=0.0,geometry=geom,clearance=clearance)
+        except ValueError as exc:
+            print(f"Mesh Flow V5.2: {region.region_id}: connector attempt failed: {exc}",flush=True)
+            errors.append(str(exc));continue
+        diag.direct_air_distance_selected=travel(trial)
+        if len(seen_orders)>1:diag.sequence_policy='connector_recovery_raster'
+        break
+    else:
+        raise ValueError(f'Mesh Flow V5: no certified connector sequence in {len(seen_orders)} raster orders: {errors[:3]}')
     diag.timings['connectors']=perf_counter()-t
     # Final independent pass over ordered motion, using the ORIGINAL mesh and
     # directional exterior constraint. Never return a known-unsafe segment.
     t=perf_counter()
+    geom.checkpoint(f"{region.region_id}: final regional clearance validation")
     for p in [*passes,*connections]:
         floor=getattr(region,'_meshflow_side_floor',None)
         if floor is not None and np.min(p.points@n)<floor-geom.eps:
-            raise ValueError(f'Mesh Flow V4: segment record {p.id} leaves selected-side half-space')
+            raise ValueError(f'Mesh Flow V5: segment record {p.id} leaves selected-side half-space')
         if not all(geom.exterior_segment(a,b,n,clearance) for a,b in zip(p.points[:-1],p.points[1:])):
-            raise ValueError(f'Mesh Flow V4: final exterior/clearance validation failed for segment record {p.id}')
+            raise ValueError(f'Mesh Flow V5: final exterior/clearance validation failed for segment record {p.id}')
     for c in connections:
         if not np.allclose(c.points[0],passes[c.from_pass_id].points[-1],rtol=0,atol=geom.eps) or not np.allclose(c.points[-1],passes[c.to_pass_id].points[0],rtol=0,atol=geom.eps):
-            raise ValueError('Mesh Flow V4: connector execution order mismatch')
+            raise ValueError('Mesh Flow V5: connector execution order mismatch')
     diag.timings['final_geometry']=perf_counter()-t
     paint_len=sum(_arc_length(p.points) for p in passes);air_len=sum(_arc_length(c.points) for c in connections)
     diag.paint_passes=len(passes);diag.paint_waypoints=sum(len(p.points) for p in passes)
     diag.connectors=len(connections);diag.connector_waypoints=sum(len(c.points) for c in connections)
     diag.paint_distance=paint_len;diag.air_distance=air_len
     t=perf_counter()
+    geom.checkpoint(f"{region.region_id}: sampled coverage estimate")
     diag.sampled_reach=estimate_sampled_reach(mesh,ids,passes,n,d,s,actual_pitch,geom)
     diag.timings['reach_estimate']=perf_counter()-t
     diag.timings['total']=perf_counter()-start
@@ -188,11 +236,11 @@ def _generate(mesh_data,region,lane_pitch_strategy,explicit_pitch_mm,waypoint_sp
     route._meshflow_selected_faces=ids.copy()
     route._meshflow_nominal_standoff=float(standoff_mm)
     route._meshflow_diagnostics=diag.as_dict()
-    route._meshflow_diagnostics.update(version=4,duplicate_strokes_removed=removed,
+    route._meshflow_diagnostics.update(version=5,duplicate_strokes_removed=removed,
         exclusive_region_ownership=bool(getattr(region,'_meshflow_exclusive_ownership',False)))
     route._meshflow_global_start=passes[0].points[0].copy()
     route._meshflow_global_end=passes[-1].points[-1].copy()
     route._meshflow_v3_directional_only=not geom._watertight
     route._meshflow_side_floor=getattr(region,'_meshflow_side_floor',None)
-    log.warning('Mesh Flow V4 preview diagnostics: %s',route._meshflow_diagnostics)
+    log.warning('Mesh Flow V5 preview diagnostics: %s',route._meshflow_diagnostics)
     return route

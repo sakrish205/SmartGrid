@@ -3,55 +3,73 @@ No home positions or robot configuration are invented. Transfers are certified
 relative to at least one outward direction along each complete segment.
 """
 from dataclasses import replace
-from itertools import product
 import numpy as np
 from app.path.path_model import PaintRoute, Connection, MotionSegmentKind, ProcessState
 from .geometry import Geometry, unit
 from .core_generator import _generate, _arc_length
-from .overlap_resolver import unique_strokes
+from .overlap_resolver import unique_strokes, find_conflict
 
 
 def _transfer(a,b,n,m,g,c):
-    normals=[unit(n),unit(m),*np.eye(3),*-np.eye(3)]
-    def certificate(p,q):
-        if np.linalg.norm(q-p)<=g.eps:return None
-        for v in normals:
-            if g.exterior_segment(p,q,v,c):return np.array(v)
-        return None
-    v=certificate(a,b)
-    if v is not None:return np.array([a,b]),[v]
-    # Escape along the two already validated painting-side normals, then use
-    # the expanded box surface. Every segment still needs its own certificate.
-    margin=max(1.,2*c)
-    u=a+n*max(0.,g.upper_bound(n)+margin-a@n)
-    w=b+m*max(0.,g.upper_bound(m)+margin-b@m)
-    lo,hi=g.mesh.bounds;lo=lo-margin;hi=hi+margin
-    corners=[np.array(x) for x in product(*zip(lo,hi))]
-    nodes=[u,w,*corners]; edges=[[] for _ in nodes]
-    for i,p in enumerate(nodes):
-        for j in range(i+1,len(nodes)):
-            q=nodes[j];v=certificate(p,q)
-            if v is not None:
-                cost=float(np.linalg.norm(q-p));edges[i].append((j,cost));edges[j].append((i,cost))
-    import heapq
-    heap=[(0.,0,[0])];seen=set();path=None
-    while heap:
-        cost,i,seq=heapq.heappop(heap)
-        if i in seen:continue
-        seen.add(i)
-        if i==1:path=seq;break
-        for j,d in edges[i]:
-            if j not in seen:heapq.heappush(heap,(cost+d,j,seq+[j]))
-    if path is None:raise ValueError('Mesh Flow V4: no certified inter-region transfer')
-    pts=[a]
-    for p in [*(nodes[i] for i in path),b]:
-        if np.linalg.norm(p-pts[-1])>g.eps:pts.append(p)
-    i=1
-    while i<len(pts)-1:
-        if certificate(pts[i-1],pts[i+1]) is not None:pts.pop(i)
-        else:i+=1
-    cert=[certificate(p,q) for p,q in zip(pts[:-1],pts[1:])]
-    if any(v is None for v in cert):raise ValueError('Mesh Flow V4: transfer failed final exterior check')
+    """Bounded exterior-box routing, not an all-pairs visibility graph.
+
+    Every emitted segment uses the existing full-mesh exterior predicate.
+    Long direct diagonals are deliberately not searched: their broad-phase
+    bounding boxes can span most of a dense workpiece.
+    """
+    a,b=np.asarray(a,float),np.asarray(b,float)
+    n,m=unit(n),unit(m)
+    lo,hi=np.asarray(g.mesh.bounds,float)
+    margin=max(1.,2*c,16*g.eps)
+    low,high=lo-margin,hi+margin
+    def check(p,q,v):
+        g.checkpoint()
+        return g.exterior_segment(p,q,v,c)
+    # Only short direct moves, or moves sharing an exterior support plane.
+    if np.linalg.norm(b-a)<=max(margin,0.25*np.linalg.norm(hi-lo)):
+        for v in (n,m):
+            if check(a,b,v):return np.array([a,b]),[v]
+    def escape(p,v):
+        axis=int(np.argmax(np.abs(v))); sign=1. if v[axis]>0 else -1.
+        target=high[axis] if sign>0 else low[axis]
+        distance=max(0.,(target-p[axis])/v[axis])
+        q=p+distance*v
+        # Only correct roundoff at the chosen support plane, outward.
+        if sign*(q[axis]-target)<0:q[axis]=target
+        normal=np.eye(3)[axis]*sign
+        if np.linalg.norm(q-p)>g.eps and not check(p,q,v):
+            raise ValueError('Mesh Flow V5.4: endpoint escape failed exterior validation')
+        return q,axis,sign,normal
+    u,i,si,ni=escape(a,n); w,j,sj,nj=escape(b,m)
+    pts=[a]; cert=[]
+    def append(q,v):
+        if np.linalg.norm(q-pts[-1])<=g.eps:return
+        if not check(pts[-1],q,v):
+            raise ValueError('Mesh Flow V5.4: exterior-box segment failed validation')
+        pts.append(np.array(q));cert.append(np.array(v))
+    append(u,n)
+    if i==j and si==sj:
+        append(w,ni)
+    elif i!=j:
+        # Intersection of two exterior half-spaces. Both legs stay outside
+        # the entire mesh in one coordinate; no diagonal through the box.
+        corner=u.copy();corner[j]=w[j]
+        append(corner,ni);append(w,nj)
+    else:
+        # Opposite faces: use the closest of four perpendicular support
+        # planes. The middle leg is entirely outside that plane.
+        options=[(k,t) for k in range(3) if k!=i for t in (-1.,1.)]
+        k,t=min(options,key=lambda kt:abs(u[kt[0]]-(high[kt[0]] if kt[1]>0 else low[kt[0]]))+abs(w[kt[0]]-(high[kt[0]] if kt[1]>0 else low[kt[0]])))
+        plane=high[k] if t>0 else low[k]
+        x=u.copy();y=w.copy();x[k]=plane;y[k]=plane
+        append(x,ni);append(y,np.eye(3)[k]*t);append(w,nj)
+    append(b,m)
+    # If the last point was within numerical epsilon, retain exact endpoint
+    # rather than silently returning a different endpoint.
+    if not np.array_equal(pts[-1],b):
+        if len(pts)<2 or not check(pts[-2],b,cert[-1]):
+            raise ValueError('Mesh Flow V5.4: exact endpoint validation failed')
+        pts[-1]=b.copy()
     return np.asarray(pts),cert
 
 
@@ -61,34 +79,63 @@ def generate_global_route(mesh_data,regions,lane_pitch_strategy,explicit_pitch_m
     user_direction can be a dict keyed by region ID or a shared vector.
     Preview route only: mixed-normal exporter integration is not certified.
     """
-    if not regions:raise ValueError('Mesh Flow V4: no selected regions')
+    if not regions:raise ValueError('Mesh Flow V5: no selected regions')
+    from time import perf_counter
+    start=perf_counter()
+    import os
+    timeout=float(os.environ.get('SMARTGRID_MESH_FLOW_TIMEOUT_S','180'))
+    if not np.isfinite(timeout) or timeout<0:
+        raise ValueError('SMARTGRID_MESH_FLOW_TIMEOUT_S must be a finite nonnegative number')
+    print(f'Mesh Flow V5.4: building shared index for {len(mesh_data.trimesh_mesh.faces):,} triangles; regions={[r.region_id for r in regions]}; budget={timeout:g}s (0=unlimited)',flush=True)
     geom=Geometry(mesh_data.trimesh_mesh)
+    geom.deadline=start+timeout if timeout else None
+    geom.checkpoint('shared geometry ready')
     # Reject externally assembled overlapping masks rather than quietly
     # deleting requested coverage. build_regions resolves named overlaps.
-    seen=set()
+    seen=np.zeros(len(geom.mesh.faces),dtype=bool)
     for region in regions:
-        ids=set(map(int,region.face_indices))
-        if seen&ids:raise ValueError('Mesh Flow V4: overlapping region face masks; build selected regions together')
-        seen.update(ids)
+        ids=np.asarray(region.face_indices,dtype=int)
+        if seen[ids].any():raise ValueError("Mesh Flow V5: overlapping region face masks; build selected regions together")
+        seen[ids]=True
     routes=[]
-    for r in regions:
+    for i,r in enumerate(regions,1):
+        geom.checkpoint(f"region {i}/{len(regions)} {r.region_id}: {len(r.face_indices):,} selected faces")
         d=user_direction.get(r.region_id) if isinstance(user_direction,dict) else user_direction
         routes.append(_generate(mesh_data,r,lane_pitch_strategy,explicit_pitch_mm,waypoint_spacing_mm,d,standoff_mm,geometry=geom))
     # Preserve regional raster order, select nearest next region by its
     # existing entry point. Never reverse a pass without its frame metadata.
+    geom.checkpoint("regional planning complete; inter-region transfers")
+    clearance=max(r._meshflow_diagnostics['clearance'] for r in routes)
     order=[routes.pop(0)]
+    transfers=[]
     while routes:
-        last=order[-1].passes[-1].points[-1]
-        k=min(range(len(routes)),key=lambda i:np.linalg.norm(routes[i].passes[0].points[0]-last))
-        order.append(routes.pop(k))
+        prev=order[-1].passes[-1];last=prev.points[-1]
+        candidates=sorted(range(len(routes)),key=lambda i:np.linalg.norm(routes[i].passes[0].points[0]-last))
+        accepted=None
+        for k in candidates:
+            entry=routes[k].passes[0]
+            transfer_start=perf_counter()
+            geom.checkpoint(f"transfer {order[-1].region_id} -> {routes[k].region_id}")
+            try:
+                if np.linalg.norm(last-entry.points[0])<=geom.eps:
+                    transfer=None
+                else:
+                    transfer=_transfer(last,entry.points[0],unit(prev.normals[-1]),unit(entry.normals[0]),geom,clearance)
+            except ValueError as exc:
+                print(f"Mesh Flow V5.4: transfer rejected after {perf_counter()-transfer_start:.2f}s: {exc}",flush=True)
+                continue
+            print(f"Mesh Flow V5.4: transfer accepted in {perf_counter()-transfer_start:.2f}s",flush=True)
+            accepted=(k,transfer);break
+        if accepted is None:raise ValueError('Mesh Flow V5: no safe transfer to any remaining region')
+        k,transfer=accepted;transfers.append(transfer);order.append(routes.pop(k))
     passes=[];connections=[];certificates={};selected={};clearance=max(r._meshflow_diagnostics['clearance'] for r in order)
-    for r in order:
+    for ri,r in enumerate(order):
         # retain local pass IDs only for local lookup, reassign globally.
         offset=len(passes)
         if passes:
             a=passes[-1]; b=r.passes[0]
             if np.linalg.norm(a.points[-1]-b.points[0])>geom.eps:
-                pts,cert=_transfer(a.points[-1],b.points[0],unit(a.normals[-1]),unit(b.normals[0]),geom,clearance)
+                pts,cert=transfers[ri-1]
                 c=Connection(len(connections),a.id,offset,pts,True,MotionSegmentKind.REGION_TRANSIT,ProcessState(gun_on=False))
                 certificates[c.id]=cert;connections.append(c)
         for p in r.passes:
@@ -97,18 +144,23 @@ def generate_global_route(mesh_data,regions,lane_pitch_strategy,explicit_pitch_m
             c=replace(c,id=len(connections),from_pass_id=offset+c.from_pass_id,to_pass_id=offset+c.to_pass_id)
             certificates[c.id]=[r.spray_normal]*(len(c.points)-1);connections.append(c)
     records=[(0,i,True,p.points) for i,p in enumerate(passes)]
-    if unique_strokes(records,geom.eps)[1]:raise ValueError('Mesh Flow V4: duplicate stroke across regions; review selection')
+    if unique_strokes(records,geom.eps)[1]:raise ValueError('Mesh Flow V5: duplicate stroke across regions; review selection')
+    geom.checkpoint("global painting intersection check")
+    conflict=find_conflict(passes, checkpoint=geom.checkpoint)
+    if conflict is not None:raise ValueError(f"Mesh Flow V5: cross-region painting intersection {conflict}; route rejected rather than dropping coverage")
+    geom.checkpoint("global continuity and clearance validation")
     by_pair={(c.from_pass_id,c.to_pass_id):c for c in connections}
     for p,q in zip(passes[:-1],passes[1:]):
         c=by_pair.get((p.id,q.id))
         if c is None:
-            if np.linalg.norm(p.points[-1]-q.points[0])>geom.eps:raise ValueError('Mesh Flow V4: disconnected global sequence')
+            if np.linalg.norm(p.points[-1]-q.points[0])>geom.eps:raise ValueError('Mesh Flow V5: disconnected global sequence')
         else:
-            if not np.allclose(c.points[0],p.points[-1],atol=geom.eps,rtol=0) or not np.allclose(c.points[-1],q.points[0],atol=geom.eps,rtol=0):raise ValueError('Mesh Flow V4: invalid global endpoints')
-            if not all(geom.exterior_segment(a,b,n,clearance) for a,b,n in zip(c.points[:-1],c.points[1:],certificates[c.id])):raise ValueError('Mesh Flow V4: global connector failed validation')
+            if not np.allclose(c.points[0],p.points[-1],atol=geom.eps,rtol=0) or not np.allclose(c.points[-1],q.points[0],atol=geom.eps,rtol=0):raise ValueError('Mesh Flow V5: invalid global endpoints')
+            if not all(geom.exterior_segment(a,b,n,clearance) for a,b,n in zip(c.points[:-1],c.points[1:],certificates[c.id])):raise ValueError('Mesh Flow V5: global connector failed validation')
     route=PaintRoute('MESH_FLOW_GLOBAL',passes,connections,'mm',float(min(r.spacing_mm for r in order)),len(passes),sum(_arc_length(p.points) for p in [*passes,*connections]),order[0].spray_normal)
     route._meshflow_global_start=passes[0].points[0].copy();route._meshflow_global_end=passes[-1].points[-1].copy()
-    route._meshflow_selected_faces=np.array(sorted(seen));route._meshflow_nominal_standoff=standoff_mm
+    route._meshflow_selected_faces=np.flatnonzero(seen);route._meshflow_nominal_standoff=standoff_mm
     route._meshflow_pass_faces=selected;route._meshflow_connector_normals=certificates
-    route._meshflow_diagnostics={'version':4,'global_preview_only':True,'region_order':[r.region_id for r in order],'rejected_intervals':sum(r._meshflow_diagnostics['rejected_intervals'] for r in order),'clearance':clearance,'paint_passes':len(passes),'connectors':len(connections)}
+    route._meshflow_diagnostics={'version':5,'revision':'5.4','cache_hits':geom.cache_hits,'cache_misses':geom.cache_misses,'global_preview_only':True,'region_order':[r.region_id for r in order],'rejected_intervals':sum(r._meshflow_diagnostics['rejected_intervals'] for r in order),'clearance':clearance,'paint_passes':len(passes),'connectors':len(connections),'regional_diagnostics':[r._meshflow_diagnostics for r in order],'total_seconds':perf_counter()-start}
+    geom.checkpoint(f"complete: {len(passes)} passes, {len(connections)} connectors, {perf_counter()-start:.2f}s, reused checks={geom.cache_hits}")
     return route

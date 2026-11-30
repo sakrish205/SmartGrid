@@ -21,6 +21,128 @@ from app.path.path_model import PaintRoute
 _log = logging.getLogger(__name__)
 
 
+
+class _RobustDistances:
+    """Full-mesh distance query with collapsed faces retained as obstacles.
+
+    Nearest referenced vertex supplies a conservative candidate radius. For
+    poorly conditioned triangles, distance to edges minus the altitude is a
+    conservative lower bound, not an exact penetration-depth measurement.
+    No global monkey-patching of Trimesh or warning suppression.
+    """
+    def __init__(self, mesh, geometry=None):
+        from scipy.spatial import cKDTree
+        from app.meshflow.geometry import Geometry
+        self.g = geometry if geometry is not None else Geometry(mesh)
+        vertices = np.asarray(mesh.vertices, float)[np.unique(mesh.faces)]
+        if not len(vertices) or not np.isfinite(vertices).all():
+            raise ValueError('Collision check: invalid referenced vertices')
+        self.tree = cKDTree(vertices)
+
+    def query(self, points):
+        points = np.asarray(points, float)
+        if points.ndim != 2 or points.shape[1] != 3 or not np.isfinite(points).all():
+            raise ValueError('Collision check: non-finite or invalid waypoints')
+        radii = self.tree.query(points)[0]
+        result = np.empty(len(points))
+        for k,(p,r) in enumerate(zip(points,radii)):
+            r = float(r) + self.g.eps*4
+            if not np.isfinite(r):
+                raise ValueError('Collision check: invalid vertex-distance bound')
+            ids = self.g.index.box(p-r,p+r)
+            if not len(ids):
+                raise ValueError('Collision check: no distance candidates')
+            tri = self.g.tri[ids]
+            e1,e2 = tri[:,1]-tri[:,0],tri[:,2]-tri[:,0]
+            normal = np.cross(e1,e2)
+            area2 = np.linalg.norm(normal,axis=1)
+            longest = np.sqrt(np.maximum.reduce([np.sum(e1*e1,axis=1),
+                np.sum(e2*e2,axis=1),np.sum((e2-e1)**2,axis=1)]))
+            regular = (longest>0)&(area2>1e-10*longest**2)
+            edge_sq = np.minimum.reduce([self.g._point_segment_sq(p,tri[:,i],tri[:,j])
+                                         for i,j in ((0,1),(1,2),(2,0))])
+            altitude = np.divide(area2,longest,out=np.zeros_like(area2),where=longest>0)
+            dist = np.maximum(0.,np.sqrt(edge_sq)-np.where(regular,0.,altitude))
+            if regular.any():
+                tr = tri[regular]; nn = normal[regular]/area2[regular,None]
+                h = np.einsum('ij,ij->i',p-tr[:,0],nn)
+                q = p-h[:,None]*nn
+                inside = np.ones(len(tr),dtype=bool)
+                for i,j in ((0,1),(1,2),(2,0)):
+                    edge = tr[:,j]-tr[:,i]
+                    side = np.einsum('ij,ij->i',np.cross(edge,q-tr[:,i]),nn)
+                    inside &= side >= -self.g.eps*np.linalg.norm(edge,axis=1)
+                dist[regular] = np.minimum(dist[regular],np.where(inside,np.abs(h),np.inf))
+            if not np.isfinite(dist).all():
+                raise ValueError('Collision check: non-finite triangle distance')
+            result[k] = dist.min()
+        return result
+
+
+def _meshflow_geometry_check(routes, mesh, standoff_mm, nozzle_radius_mm):
+    """Continuous center-line/clearance check for the Mesh Flow preview.
+
+    The planner's directional exterior certificate is separate. Open shells
+    do not support solid inside/outside classification. This is not robot
+    link, tool-envelope, orientation, reachability or controller validation.
+    Connector warnings are attributed to their preceding pass, as the host
+    warning dictionary is keyed by pass ID.
+    """
+    from app.meshflow.geometry import Geometry
+    g = Geometry(mesh)
+    flagged = {}; max_depth = 0.; distances = None
+    # Legacy process near-miss is a strict less-than test. Do not flag a
+    # nominally exact standoff merely because the segment predicate is
+    # inclusive. Never reduce the physical nozzle-radius threshold.
+    paint_clearance = max(0., standoff_mm-nozzle_radius_mm-g.eps, nozzle_radius_mm)
+    def point_dist(pts):
+        nonlocal distances
+        if distances is None:
+            distances = _RobustDistances(mesh,g)
+        return distances.query(pts)
+    def mark(pid, kind):
+        if flagged.get(pid) != 'collision':
+            flagged[pid] = kind
+    for route in routes:
+        for record in [*route.passes,*route.connections]:
+            connector = hasattr(record,'from_pass_id')
+            pid = record.from_pass_id if connector else record.id
+            pts = np.asarray(record.points,float)
+            if pts.ndim!=2 or pts.shape[1]!=3 or not len(pts) or not np.isfinite(pts).all():
+                raise ValueError('Collision check: invalid motion points')
+            threshold = nozzle_radius_mm if connector else paint_clearance
+            # With a closed mesh, a polyline can be entirely inside without
+            # crossing a face. Once the start is outside, continuous segment
+            # checks catch any later penetration. Ambiguity fails closed.
+            if g._watertight:
+                inside = g.inside(pts[0])
+                if inside is None:
+                    raise ValueError('Collision check: ambiguous inside/outside classification')
+                if inside:
+                    mark(pid,'collision')
+                    max_depth=max(max_depth,float(point_dist(pts[:1])[0]))
+            if len(pts)==1:
+                distance = float(point_dist(pts)[0])
+                if distance<=g.eps: mark(pid,'collision')
+                elif threshold>0 and distance<=threshold: mark(pid,'near_miss')
+            for a,b in zip(pts[:-1],pts[1:]):
+                length = float(np.linalg.norm(b-a))
+                if length<=g.eps:
+                    distance=float(point_dist(np.asarray([a,b])).min())
+                    # Account conservatively for the short segment interior.
+                    distance=max(0.,distance-length)
+                    if distance<=g.eps: mark(pid,'collision')
+                    elif threshold>0 and distance<=threshold: mark(pid,'near_miss')
+                    continue
+                if g.segment_clear(a,b,threshold):
+                    continue
+                if threshold<=g.eps or not g.segment_clear(a,b,0.):
+                    mark(pid,'collision')
+                else:
+                    mark(pid,'near_miss')
+    return flagged,max_depth
+
+
 def detect_collisions(
     routes: list[PaintRoute],
     mesh: Trimesh,
@@ -34,7 +156,29 @@ def detect_collisions(
     Near-miss threshold = standoff_mm - nozzle_radius_mm (sphere model).
     Hard collision uses mesh.contains — only valid on watertight meshes.
     Open meshes fall back to closest_point-only with the same threshold.
+    Mesh Flow previews additionally use continuous segment checks, including
+    connectors; other modes retain the legacy waypoint check.
     """
+    if not np.isfinite([standoff_mm,nozzle_radius_mm]).all() or min(standoff_mm,nozzle_radius_mm)<0:
+        raise ValueError('Collision check: invalid standoff or nozzle radius')
+    if any(getattr(r,'_meshflow_diagnostics',None) is not None for r in routes):
+        return _meshflow_geometry_check(routes,mesh,standoff_mm,nozzle_radius_mm)
+
+    # Preserve the existing waypoint-based check for other modes. Switch to
+    # the robust full-mesh query if the normal Trimesh query becomes unstable.
+    robust = None
+    def distance_query(points):
+        nonlocal robust
+        if robust is None:
+            try:
+                with np.errstate(divide='raise',invalid='raise',over='raise'):
+                    _, distances, _ = _prox.closest_point(mesh,points)
+                if np.isfinite(distances).all(): return distances
+            except (FloatingPointError,RuntimeWarning):
+                pass
+            robust = _RobustDistances(mesh)
+        return robust.query(points)
+
     flagged: dict[int, str] = {}
     max_depth = 0.0
 
@@ -50,7 +194,9 @@ def detect_collisions(
 
     for route in routes:
         for p in route.passes:
-            pts = p.points
+            pts = np.asarray(p.points,float)
+            if not np.isfinite(pts).all():
+                raise ValueError('Collision check: non-finite waypoints')
             if len(pts) == 0:
                 continue
 
@@ -63,7 +209,7 @@ def detect_collisions(
                     in_pts = pts[inside]
                     _d_arr = np.empty(len(in_pts))
                     for _s in range(0, len(in_pts), _CHUNK):
-                        _, _d_arr[_s:_s + _CHUNK], _ = _prox.closest_point(mesh, in_pts[_s:_s + _CHUNK])
+                        _d_arr[_s:_s + _CHUNK] = distance_query(in_pts[_s:_s + _CHUNK])
                     depth = float(_d_arr.max())
                     if depth > 0.5:   # ignore surface-grazing false positives
                         flagged[p.id] = 'collision'
@@ -73,7 +219,7 @@ def detect_collisions(
             if effective_min > 0:
                 dists = np.empty(len(pts))
                 for _s in range(0, len(pts), _CHUNK):
-                    _, dists[_s:_s + _CHUNK], _ = _prox.closest_point(mesh, pts[_s:_s + _CHUNK])
+                    dists[_s:_s + _CHUNK] = distance_query(pts[_s:_s + _CHUNK])
                 if (dists < effective_min).any():
                     if p.id not in flagged:
                         flagged[p.id] = 'near_miss'
