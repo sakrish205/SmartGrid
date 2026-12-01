@@ -46,3 +46,5 @@ graphify-out/
 /3d-mesh-paint-path-crystalline-falcon.md
 /build_installer.py
 /settings.json
+
+*.zip
