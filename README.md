@@ -12,7 +12,7 @@ SmartGrid is an offline Windows desktop application for planning spray-paint tra
 [![PySide6](https://img.shields.io/badge/GUI-PySide6-green)](https://pypi.org/project/PySide6/)
 [![Mesh Flow](https://img.shields.io/badge/Mesh%20Flow-V5.4-blue)]()
 
-**Development checkpoint:** Mesh Flow V5.4 stabilization. This label identifies the Mesh Flow release series, not a change to the application's independent version numbering. The application is a geometric planning tool, not a certified robot controller.
+**Development checkpoint:** V5.7 issue-only patch, retaining the Mesh Flow V5.4 painting raster and geometric orientation validation. SmartGrid is a geometric planning tool, not a certified robot controller.
 
 ## Features
 
@@ -22,6 +22,8 @@ SmartGrid is an offline Windows desktop application for planning spray-paint tra
 - Configurable pitch, standoff, speed and waypoint spacing.
 - Robot process profiles and surface-normal-based tool orientation.
 - 3D mesh, painting paths, air transfers, waypoints and orientation visualization.
+- Display-only Show Connectors control across all path modes.
+- On-demand exporter and workpiece-library imports to reduce startup overhead.
 - Background generation and geometry validation, with batched route rendering.
 - JSON, CSV, OLP and path-only STL export, subject to applicable validation gates.
 
@@ -34,7 +36,7 @@ python -m pip install -r requirements.txt
 python main.py
 ```
 
-Alternatively, launch `run.bat`. A local virtual environment is recommended. No cloud service or GPU compute dependency is required.
+Alternatively, launch `run.bat`. A local virtual environment is recommended. No cloud service or GPU compute dependency is required. On first use, mesh-reading libraries initialize in the load worker; the first model may take longer to open. Startup stage timings are recorded in the local `smartgrid.log`.
 
 ## Workflow
 
@@ -74,7 +76,7 @@ The Boundary Box, Adaptive and Conform mathematical generators were retained thr
 
 ### Visualization
 
-Mesh Flow uses blue and red painting passes, pink air transfers and yellow waypoints. Review validation warnings separately from direction colours. The proposed Show/Hide Connectors control is future work; hiding travel must never remove it from the trajectory or its validation.
+Mesh Flow uses blue and red painting passes, pink air transfers and yellow waypoints. Review validation warnings separately from direction colours. Uncheck **Display > Show Connectors** to hide travel lines in any mode. This is a visualization-only setting: waypoints (including existing connector dots), painting passes, trajectory data, statistics, validation and exports remain unchanged. The setting survives redraw and regeneration within the current session.
 
 ## Robot settings and orientation
 
@@ -106,11 +108,9 @@ From the project root:
 
 ```powershell
 python -m compileall app
-python verify_smartgrid_v5.py
-python verify_smartgrid_v54.py
 ```
 
-Additional regression tests are in `tests/` and can be run with `python -m pytest`. The complete test suite has not been re-run for this documentation update. `benchmark_smartgrid_v5.py` provides a local benchmark harness.
+Repository tests are in `tests/` and can be run with `python -m pytest`. Release-specific verification and benchmark scripts are maintained separately in the local ignored archive or release package. V5.5 focused headless tests verify connector actor visibility, route-data preservation and lazy exporter dispatch; Windows GUI and startup timings require local verification.
 
 V5.4 focused and original V5 synthetic preflight tests passed on the user's Windows installation. The user reported successful application testing with no issues at this checkpoint. Controlled development tests reported matching geometry for 226 tested lanes and a dense-plate generation time of 1.981 s versus 2.477 s for V5.3; these are not guaranteed real-workpiece timings. Large complex workpieces, exact coating coverage and physical robot safety remain separate validation tasks.
 
@@ -131,11 +131,7 @@ SmartGrid/
 │   ├── export/        # trajectory and mesh exporters
 │   └── ui/            # ribbon, viewer, display settings and icons
 ├── models/            # application mesh model source
-├── tests/             # regression tests and fixtures
-├── verify_smartgrid_v4.py
-├── verify_smartgrid_v5.py
-├── verify_smartgrid_v54.py
-└── benchmark_smartgrid_v5.py
+└── tests/             # regression tests and fixtures
 ```
 
 ## Technology stack
@@ -144,11 +140,19 @@ Python 3.12, PySide6, PyVista/VTK, Trimesh, NumPy, SciPy, gmsh and pytest. See `
 
 ## Next development priorities
 
-- Display-only connector visibility toggle for all modes.
-- Robot profile and TCP orientation review.
-- Reduce unnecessary air travel, stroke fragmentation and redundant waypoints.
-- Continue profiling large industrial workpieces and verifying exporter behavior.
+- Adaptive and Conform region, trajectory and performance optimization.
+- Robot profile and calibrated TCP/tool-frame verification.
+- Subsequent review of CSV, JSON, mesh and OLP exports.
+- Continue profiling large industrial workpieces.
 
 ## License
 
 Apache 2.0 — © 2026 Saketha Krishna B S (as stated in the previous README). A LICENSE file was not present in the audited tracked-file list; add or verify the intended license text before redistribution.
+
+## V5.6 stabilization
+
+Mesh dependencies preload in a background worker after viewer readiness; opening immediately can still wait for imports. Mesh read, preprocessing, classification and viewer upload are logged separately. The no-profile standoff control stays editable when a model is loaded. Clearing or deleting the active robot profile no longer retains a stale active name. Orientation warnings now include within-pass full geometric TCP rotation (including roll) in addition to normal changes. This does not change the planned orientations, connector geometry, export formats or controller calibration. Help, formulas and About reflect the current Mesh Flow implementation. Cold-start targets and physical TCP calibration remain unverified; the Qt font warning has not been reproduced.
+
+## V5.7 issue-only patch
+
+The painting raster and TCP orientation calculations are unchanged. Arrows now also displays in-plane travel arrowheads based on ordered path points, including reverse passes. Existing orientation ticks remain. A failed regional connector can try up to eight short endpoint retrace/approach combinations with spray OFF, using the original directional exterior and clearance predicates and final route validation. Failure remains a failure; no unsafe or disconnected executable route is emitted. Generation errors are shortened in the dialog and logged in full. The reported 150 MB STL was not available for reproduction; this is a candidate recovery, not a confirmed fix for that workpiece. Existing robot profiles and exports are unchanged.

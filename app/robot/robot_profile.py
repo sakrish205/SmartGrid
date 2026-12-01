@@ -43,22 +43,29 @@ def load_profiles() -> tuple[list[RobotProfile], str | None]:
     try:
         data = json.loads(PROFILES_PATH.read_text(encoding='utf-8'))
         profiles = [RobotProfile(**p) for p in data.get('profiles', [])]
-        return profiles, data.get('active')
+        active = data.get('active')
+        return profiles, active if any(p.name == active for p in profiles) else None
     except Exception:
         return [], None
 
 
-def save_profiles(profiles: list[RobotProfile], active_name: str | None = None) -> None:
+_KEEP_ACTIVE = object()
+
+
+def save_profiles(profiles: list[RobotProfile], active_name: str | None | object = _KEEP_ACTIVE) -> None:
     PROFILES_PATH.parent.mkdir(parents=True, exist_ok=True)
     existing_active = None
     try:
         existing_active = json.loads(PROFILES_PATH.read_text(encoding='utf-8')).get('active')
     except Exception:
         pass
+    selected = existing_active if active_name is _KEEP_ACTIVE else active_name
+    if not any(p.name == selected for p in profiles):
+        selected = None
     PROFILES_PATH.write_text(
         json.dumps({
             'profiles': [asdict(p) for p in profiles],
-            'active': active_name if active_name is not None else existing_active,
+            'active': selected,
         }, indent=2),
         encoding='utf-8',
     )

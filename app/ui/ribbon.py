@@ -320,6 +320,7 @@ class SmartRibbon(QWidget):
     open_requested      = Signal()
     grid_changed        = Signal()
     arrows_changed      = Signal()
+    connectors_changed  = Signal(bool)
     spacing_changed     = Signal()      # Pt Interval changed (not auto-connected; apply on Generate)
     pitch_changed       = Signal()      # Spray pitch changed (not auto-connected; apply on Generate)
     region_toggled      = Signal(str, bool)
@@ -648,13 +649,17 @@ class SmartRibbon(QWidget):
 
         self._grid_check   = QCheckBox('Grid')
         self._arrows_check = QCheckBox('Arrows')
+        self._connectors_check = QCheckBox('Show Connectors')
+        self._connectors_check.setChecked(True)
+        self._connectors_check.setToolTip('Show or hide travel lines only; waypoints, validation and exports are unchanged')
         self._grid_check.setToolTip('Show the spray-pitch reference grid on the selected face plane')
         self._arrows_check.setToolTip('Show travel-direction chevrons along each pass')
-        for c in (self._grid_check, self._arrows_check):
+        for c in (self._grid_check, self._arrows_check, self._connectors_check):
             c.setStyleSheet(_CHK_CSS)
 
         vl.addWidget(self._grid_check)
         vl.addWidget(self._arrows_check)
+        vl.addWidget(self._connectors_check)
         g.add_layout(vl)
         return g
 
@@ -729,6 +734,7 @@ class SmartRibbon(QWidget):
         self._open_btn.clicked.connect(self.open_requested)
         self._grid_check.toggled.connect(lambda _: self.grid_changed.emit())
         self._arrows_check.toggled.connect(lambda _: self.arrows_changed.emit())
+        self._connectors_check.toggled.connect(self.connectors_changed.emit)
         self._custom_check.toggled.connect(self._on_custom_toggled)
         self._wpt_interval_spin.valueChanged.connect(self._on_spacing_changed)
 
@@ -915,6 +921,9 @@ class SmartRibbon(QWidget):
     def is_show_arrows(self) -> bool:
         return self._arrows_check.isChecked()
 
+    def is_show_connectors(self) -> bool:
+        return self._connectors_check.isChecked()
+
     def is_show_waypoints(self) -> bool:
         """True when custom interval is active → show all intermediate dots."""
         return self._custom_check.isChecked()
@@ -946,7 +955,7 @@ class SmartRibbon(QWidget):
         # Interval spinner only active when Custom is checked
         self._wpt_interval_spin.setEnabled(loaded and self._custom_check.isChecked())
         # Standoff spin: enabled only when Custom is checked (profile controls it otherwise)
-        self._standoff_spin.setEnabled(loaded and self._standoff_custom_check.isChecked())
+        self._standoff_spin.setEnabled(loaded and (self._standoff_custom_check.isChecked() or getattr(self, "_active_profile", None) is None))
         # Path-specific controls always start disabled on (re)load; set_path_exists enables them
         self._clear_btn.setEnabled(False)
         self._exp_json_btn.setEnabled(False)
@@ -970,7 +979,7 @@ class SmartRibbon(QWidget):
                   self._clear_btn):
             w.setEnabled(enabled)
         self.set_direction_enabled(enabled and self.get_path_target() != "mesh_flow")
-        self._standoff_spin.setEnabled(enabled and self._standoff_custom_check.isChecked())
+        self._standoff_spin.setEnabled(enabled and (self._standoff_custom_check.isChecked() or getattr(self, "_active_profile", None) is None))
         if generating:  # lock exports during generation; set_path_exists re-enables on finish
             for w in (self._exp_json_btn, self._exp_csv_btn, self._exp_olp_btn, self._exp_mesh_btn):
                 w.setEnabled(False)

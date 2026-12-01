@@ -1,6 +1,6 @@
 """PyVista QtInteractor wrapper. Owns ALL VTK actors — never let them go out of scope."""
 from __future__ import annotations
-from typing import Callable, Optional
+from typing import Callable, Optional, TYPE_CHECKING
 
 import numpy as np
 import pyvista as pv
@@ -14,8 +14,9 @@ try:
 except ImportError:
     from vtk import vtkCellPicker   # older installs
 
-from app.mesh.preprocessor import MeshData
-from app.path.path_model import PaintRoute
+if TYPE_CHECKING:
+    from app.mesh.preprocessor import MeshData
+    from app.path.path_model import PaintRoute
 from app.ui.view_settings_dialog import DEFAULTS as _COLOR_DEFAULTS
 
 
@@ -60,6 +61,7 @@ class MeshViewer(QWidget):
         layout.addWidget(self.plotter)
 
         self._actors: dict[str, object] = {}
+        self._show_connectors = True
         self._mesh_data: Optional[MeshData] = None
         self._bbox_solid_mesh: Optional[pv.PolyData] = None
         self._picking_mode: str = 'none'
@@ -606,6 +608,7 @@ class MeshViewer(QWidget):
             fwd_color  = self._colors['pass_forward']
             rev_color  = self._colors['pass_reverse']
             buckets: dict[str, list[np.ndarray]] = {}
+            direction_buckets: dict[str, list[np.ndarray]] = {}
             end_pts_list: list[np.ndarray] = []
             mid_pts_list: list[np.ndarray] = []
 
@@ -629,6 +632,8 @@ class MeshViewer(QWidget):
                     mid_pts_list.append(paint_pass.points[1:-1])
 
                 if show_arrows:
+                    direction_buckets.setdefault(color, []).extend(_travel_arrow_segments(
+                        paint_pass.points, paint_pass.normals, route.spray_normal, arrow_len))
                     _chev_idx = (np.arange(len(paint_pass.points))
                                  if show_waypoints else None)
                     _add_pass_chevrons(
@@ -643,6 +648,17 @@ class MeshViewer(QWidget):
                         normals=paint_pass.normals,
                         spacing_mm=route.spacing_mm,
                     )
+
+            for color, heads in direction_buckets.items():
+                if not heads:continue
+                actor = self.plotter.add_mesh(
+                    _make_multiline(heads), color=color,
+                    line_width=max(2.,float(self._colors.get('arrow_line_width','4.0'))),
+                    lighting=False, reset_camera=False, render=False,
+                )
+                actor.GetMapper().SetResolveCoincidentTopologyToPolygonOffset()
+                actor.GetMapper().SetRelativeCoincidentTopologyLineOffsetParameters(-2,-2)
+                self._actors[f'arr_direction_{ri}_{color}']=actor
 
             for color, pt_list in buckets.items():
                 actor = self.plotter.add_mesh(
@@ -681,6 +697,7 @@ class MeshViewer(QWidget):
                 actor.GetMapper().SetResolveCoincidentTopologyToPolygonOffset()
                 actor.GetMapper().SetRelativeCoincidentTopologyLineOffsetParameters(-1, -1)
                 self._actors[f'conn_{ri}'] = actor
+                actor.SetVisibility(self._show_connectors)
 
             conn_wpt_segs = [c.points for c in route.connections
                              if show_waypoints and len(c.points) > 2]
@@ -693,6 +710,17 @@ class MeshViewer(QWidget):
                 self._actors[f'wpt_conn_{ri}'] = actor
 
         self.plotter.render()
+
+    def set_connectors_visible(self, visible: bool) -> None:
+        """Toggle only travel-line actors, not route data or waypoint dots."""
+        self._show_connectors = bool(visible)
+        changed = False
+        for key, actor in self._actors.items():
+            if key.startswith('conn_') and bool(actor.GetVisibility()) != self._show_connectors:
+                actor.SetVisibility(self._show_connectors)
+                changed = True
+        if changed:
+            self.plotter.render()
 
     def apply_colors(self, colors: dict[str, str]) -> None:
         """Apply a colour dict live — updates all existing actors immediately."""
@@ -992,6 +1020,38 @@ def _region_face_normal(region_id: str, up_axis: int) -> np.ndarray:
     n = np.zeros(3)
     n[axis] = float(sign)
     return n
+
+
+def _travel_arrow_segments(points, normals, face_normal, arrow_len):
+    """Surface-plane arrowheads follow actual ordered points, never TCP X.
+    Mid-segment arc samples avoid ambiguous tangent at a vertex. Pure geometry
+    for display only; no changes to path or orientation arrays.
+    """
+    pts=np.asarray(points,float)
+    if len(pts)<2:return []
+    delta=np.diff(pts,axis=0); lengths=np.linalg.norm(delta,axis=1)
+    total=float(lengths.sum())
+    if not np.isfinite(total) or total<=1e-9:return []
+    cumulative=np.r_[0.,np.cumsum(lengths)]
+    count=max(1,min(100,int(np.ceil(total/max(150.,arrow_len*2)))))
+    result=[]
+    for distance in (np.arange(count)+.5)*total/count:
+        i=min(len(lengths)-1,int(np.searchsorted(cumulative,distance,side='right')-1))
+        if lengths[i]<=1e-9:continue
+        t=delta[i]/lengths[i]; f=(distance-cumulative[i])/lengths[i]
+        center=pts[i]+f*delta[i]
+        n=np.asarray(face_normal if face_normal is not None else [0.,0.,1.],float)
+        if normals is not None and len(normals)==len(pts):
+            n=(1-f)*normals[i]+f*normals[i+1]
+        side=np.cross(n,t); norm=np.linalg.norm(side)
+        if not np.isfinite(norm) or norm<1e-9:
+            axis=np.eye(3)[int(np.argmin(np.abs(t)))];side=np.cross(axis,t);norm=np.linalg.norm(side)
+        side=side/norm
+        # Limit to the path/sample spacing, not tessellation knot spacing.
+        size=min(arrow_len*.40,total/count*.35)
+        tip=center+t*size*.5; base=center-t*size*.5
+        result.append(np.array([base+side*size*.45,tip,base-side*size*.45]))
+    return result
 
 
 def _add_pass_chevrons(

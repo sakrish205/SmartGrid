@@ -1,6 +1,13 @@
 """Top-level window — ribbon layout, no sidebar."""
 from __future__ import annotations
 import json
+import logging
+from threading import Lock
+from time import perf_counter as _startup_clock
+
+_STARTUP_BEGIN = _startup_clock()
+_STARTUP_LOG = logging.getLogger("smartgrid.startup")
+_STARTUP_LOG.setLevel(logging.INFO)
 import math
 import os
 import pathlib
@@ -21,19 +28,23 @@ from PySide6.QtWidgets import (
 from PySide6.QtCore import Qt, QThread, Signal, QEvent, QTimer, QUrl
 from PySide6.QtGui import QAction, QDragEnterEvent, QDropEvent, QDesktopServices
 
-# Heavy imports (trimesh, pyvista, pyvistaqt) are deferred to first use
-# so the window appears before the 2-3 s cold-start load completes.
+# Keep optional exporters and mesh imports off the initial UI import path.
 from app.path.path_model import PaintRoute, GenerationParams
 from app.ui.ribbon import SmartRibbon
-from app.export.json_export import export_route_json
 from app.robot.robot_profile import get_active_profile, load_profiles
-from app.export.csv_export import export_route_csv
-from app.export.mesh_export import export_route_mesh
-from app.export.olp_export import (
-    export_robodk, export_vc, export_delmia_apt, export_gcode,
-    export_abb_rapid, export_fanuc_ls, export_durr, export_cad_dxf,
-)
 from app.ui.view_settings_dialog import ViewSettingsDialog, DEFAULTS as _COLOR_DEFAULTS
+
+
+def _olp_exporter(fmt_key):
+    """Resolve the existing exporter only on an approved export request."""
+    from app.export import olp_export
+    names = {
+        'abb_rapid': 'export_abb_rapid', 'fanuc_ls': 'export_fanuc_ls',
+        'durr': 'export_durr', 'cad_dxf': 'export_cad_dxf',
+        'robodk': 'export_robodk', 'vc': 'export_vc',
+        'delmia': 'export_delmia_apt', 'gcode': 'export_gcode',
+    }
+    return getattr(olp_export, names[fmt_key])
 
 
 _SIDE_REGIONS = frozenset({'FRONT', 'REAR', 'LEFT', 'RIGHT'})
@@ -191,20 +202,14 @@ class _OlpExportDialog(QDialog):
 
 def _build_orientation_report(routes: list, robot_profile) -> dict:
     """Return orientation issue summary for pre-export validation."""
-    total_wpt = 0
-    total_exceeded = 0
+    from app.path.collision import orientation_changes_deg
+    total_wpt = total_exceeded = 0
     max_dev_deg = 0.0
     passes_with_issues = []
-
     for route in routes:
         for p in route.passes:
-            if p.normals is None or len(p.normals) < 2:
-                total_wpt += len(p.points)
-                continue
             total_wpt += len(p.points)
-            dots = np.einsum('ij,ij->i', p.normals[:-1], p.normals[1:])
-            dots = np.clip(dots, -1.0, 1.0)
-            degs = np.degrees(np.arccos(dots))
+            degs = orientation_changes_deg(route, p)
             exceeded = degs > robot_profile.max_orientation_change_deg
             count = int(exceeded.sum())
             if count:
@@ -212,14 +217,9 @@ def _build_orientation_report(routes: list, robot_profile) -> dict:
                 max_dev_deg = max(max_dev_deg, max_d)
                 total_exceeded += count
                 passes_with_issues.append((p.id, p.region_id, count, round(max_d, 1)))
-
-    return {
-        'total_waypoints': total_wpt,
-        'total_exceeded': total_exceeded,
-        'max_deviation_deg': round(max_dev_deg, 1),
-        'passes_with_issues': passes_with_issues,
-        'limit_deg': robot_profile.max_orientation_change_deg,
-    }
+    return dict(total_waypoints=total_wpt, total_exceeded=total_exceeded,
+                max_deviation_deg=round(max_dev_deg, 1), passes_with_issues=passes_with_issues,
+                limit_deg=robot_profile.max_orientation_change_deg)
 
 
 class OrientationReportDialog(QDialog):
@@ -324,6 +324,30 @@ def _offset_route_by_standoff(route: 'PaintRoute', mesh, standoff_mm: float) -> 
 # Background workers
 # ---------------------------------------------------------------------------
 
+_MESH_IMPORT_LOCK = Lock()
+
+
+def _mesh_dependencies():
+    # Both callers are background workers; serialize the import chain, not file I/O.
+    with _MESH_IMPORT_LOCK:
+        from models.mesh_model import MeshModel
+        from app.mesh.loader import load_mesh
+        from app.mesh.preprocessor import preprocess
+        from app.mesh.regions import classify_regions
+        return MeshModel, load_mesh, preprocess, classify_regions
+
+
+class _MeshPreloadWorker(QThread):
+    def run(self):
+        started = _startup_clock()
+        try:
+            _mesh_dependencies()
+        except Exception:
+            _STARTUP_LOG.exception('Mesh preload failed; file loader will retry')
+        else:
+            _STARTUP_LOG.info('Background mesh preload: %.3fs', _startup_clock() - started)
+
+
 class _LoadWorker(QThread):
     finished = Signal(object)
     progress = Signal(str)
@@ -336,10 +360,10 @@ class _LoadWorker(QThread):
 
     def run(self) -> None:
         try:
-            from models.mesh_model import MeshModel as _MM
-            from app.mesh.loader import load_mesh
-            from app.mesh.preprocessor import preprocess
-            from app.mesh.regions import classify_regions
+            self.progress.emit('Preparing mesh libraries…')
+            import_started = _startup_clock()
+            _MM, load_mesh, preprocess, classify_regions = _mesh_dependencies()
+            _STARTUP_LOG.info('Mesh loading imports: %.3fs', _startup_clock() - import_started)
             name = os.path.basename(self._filepath)
             self.progress.emit(f'Reading {name}…')
             from time import perf_counter
@@ -355,6 +379,7 @@ class _LoadWorker(QThread):
             model._data    = data
             started = perf_counter()
             model._regions = classify_regions(data)
+            _STARTUP_LOG.info("Mesh stages: read=%.3fs preprocess=%.3fs classify=%.3fs", read_seconds, preprocess_seconds, perf_counter()-started)
             print(f"SmartGrid V5 load: {len(mesh.faces):,} triangles; read={read_seconds:.3f}s; preprocess={preprocess_seconds:.3f}s; classify={perf_counter()-started:.3f}s", flush=True)
             self.finished.emit(model)
         except Exception as exc:
@@ -469,17 +494,19 @@ class _UpAxisDialog(QDialog):
 # ---------------------------------------------------------------------------
 
 class _ViewerImportWorker(QThread):
-    """Warm pyvista/VTK and trimesh in a background thread.
-
-    Imports are pure Python/VTK — no Qt objects created — so this is
-    safe off the main thread. Only QtInteractor instantiation (widget
-    creation) must remain on the main thread.
-    """
+    """Warm viewer imports only; Qt widget creation stays on the GUI thread."""
     done = Signal()
+    error = Signal(str)
 
     def run(self) -> None:
-        import app.ui.viewer      # pyvista/VTK cold-load (~1-3 s)
-        import models.mesh_model  # trimesh cold-load (~0.5-1 s)
+        started = _startup_clock()
+        try:
+            import app.ui.viewer
+        except Exception as exc:
+            _STARTUP_LOG.exception('Viewer import failed')
+            self.error.emit(f'{type(exc).__name__}: {exc}')
+            return
+        _STARTUP_LOG.info('Viewer imports: %.3fs', _startup_clock() - started)
         self.done.emit()
 
 
@@ -539,6 +566,7 @@ class MainWindow(QMainWindow):
         self._coll_worker:   Optional[QThread] = None
         self._norm_worker:   Optional[QThread] = None
         self._import_worker: Optional[QThread] = None
+        self._preload_worker: Optional[QThread] = None
         self._zombie_workers: list = []  # coll workers dropped while still running
         self._current_colors: dict[str, str]  = self._load_view_settings()
         self._face_grid_planes_cache: tuple | None = None
@@ -548,6 +576,8 @@ class MainWindow(QMainWindow):
 
         self._build_ui()
         self._build_menus()
+        _STARTUP_LOG.info('Window constructed: %.3fs since main_window import began',
+                          _startup_clock() - _STARTUP_BEGIN)
 
     # ------------------------------------------------------------------
     # UI construction
@@ -600,24 +630,41 @@ class MainWindow(QMainWindow):
         self._ribbon.export_mesh.connect(self._export_mesh)
         self._ribbon.view_settings_req.connect(self._open_view_settings)
         self._ribbon.path_mode_changed.connect(self._auto_set_direction)
+        self._ribbon.connectors_changed.connect(self._on_connectors_changed)
 
-        # Defer heavy imports (trimesh, pyvista, pyvistaqt) to after first paint
+        # Schedule viewer imports after the window is constructed. Mesh readers
+        # are preloaded in a worker after viewer readiness.
         QTimer.singleShot(0, self._init_viewer)
 
     def _init_viewer(self) -> None:
         """Kick off background import worker; main thread stays live throughout."""
         self._import_worker = _ViewerImportWorker()
         self._import_worker.done.connect(self._create_viewer)
+        self._import_worker.error.connect(self._on_viewer_import_error)
         self._import_worker.start()
 
+    def _on_viewer_import_error(self, message: str) -> None:
+        self._viewer_placeholder.setText('Viewer initialization failed.')
+        self.statusBar().showMessage('Viewer initialization failed.')
+        QMessageBox.critical(self, 'Viewer initialization error', message)
+
+    def _on_connectors_changed(self, visible: bool) -> None:
+        if self._viewer is not None:
+            self._viewer.set_connectors_visible(visible)
+
     def _create_viewer(self) -> None:
-        """Main-thread only: imports already warm — only QtInteractor blocks (~1-2 s)."""
-        from app.ui.viewer import MeshViewer    # instant — already in sys.modules
-        from models.mesh_model import MeshModel # instant — already in sys.modules
-        # Only create a blank model if no file was loaded while viewer was initialising
-        if self._model is None:
-            self._model = MeshModel()
-        self._viewer = MeshViewer()             # QtInteractor OpenGL init — main thread required
+        """Main-thread only: construct the Qt/VTK widget using warmed imports."""
+        from app.ui.viewer import MeshViewer
+        started = _startup_clock()
+        # No empty MeshModel is needed. The load worker creates the model.
+        try:
+            self._viewer = MeshViewer()
+        except Exception as exc:
+            _STARTUP_LOG.exception('Viewer construction failed')
+            self._on_viewer_import_error(f'{type(exc).__name__}: {exc}')
+            return
+        _STARTUP_LOG.info('Viewer construction: %.3fs', _startup_clock() - started)
+        self._viewer.set_connectors_visible(self._ribbon.is_show_connectors())
 
         # Replace placeholder with the real viewer
         idx = self._viewer_vl.indexOf(self._viewer_placeholder)
@@ -635,7 +682,12 @@ class MainWindow(QMainWindow):
         # Apply persisted view colours to the now-ready viewer
         self._on_colors_changed(self._current_colors)
 
-        if self._model.data is not None:
+        _STARTUP_LOG.info('Viewer ready: %.3fs since main_window import began',
+                          _startup_clock() - _STARTUP_BEGIN)
+        if self._load_worker is None and self._model is None:
+            self._preload_worker = _MeshPreloadWorker(self)
+            self._preload_worker.start()
+        if self._model is not None and self._model.data is not None:
             # File was loaded before the viewer finished initialising — apply it now
             self._apply_loaded_model()
         else:
@@ -793,7 +845,7 @@ class MainWindow(QMainWindow):
         # its run() is still executing (causes "QThread: Destroyed while thread is
         # still running" and can crash if the thread touches a since-freed widget).
         workers = [self._worker, self._load_worker, self._coll_worker,
-                   self._norm_worker, self._import_worker, *self._zombie_workers]
+                   self._norm_worker, self._import_worker, self._preload_worker, *self._zombie_workers]
         for worker in workers:
             if worker is not None and worker.isRunning():
                 worker.wait()
@@ -904,6 +956,7 @@ class MainWindow(QMainWindow):
         from time import perf_counter
         started = perf_counter()
         self._viewer.load_mesh(model.data)
+        _STARTUP_LOG.info("Mesh viewer upload: %.3fs", perf_counter()-started)
         print(f"SmartGrid V5 initial viewer upload: {perf_counter()-started:.3f}s", flush=True)
         self._viewer.enable_bbox_clicking(self._on_bbox_region_clicked)
 
@@ -1530,7 +1583,15 @@ class MainWindow(QMainWindow):
             self._zombie_workers.append(self._coll_worker)
             self._coll_worker = None
         self._ribbon.set_path_exists(bool(self._current_routes))
-        QMessageBox.critical(self, 'Generation error', message)
+        _STARTUP_LOG.error('Generation failed: %s', message)
+        summary=message.split('\nTraceback',1)[0]
+        if 'no certified connector sequence' in summary:
+            summary=('Mesh Flow could not find a connector that satisfies exterior and clearance checks. '
+                     'No complete route was produced. Review the selected sides, standoff and pitch. '
+                     'Full diagnostic details are in smartgrid.log.')
+        elif len(summary)>1000:
+            summary=summary[:1000]+'… See smartgrid.log for full details.'
+        QMessageBox.critical(self, 'Generation error', summary)
         self.statusBar().showMessage('Generation failed.')
 
     def _clear_paths(self) -> None:
@@ -1638,47 +1699,17 @@ class MainWindow(QMainWindow):
 When prompted, pick the axis that points <em>up</em> in your file (Z is the
 most common default).</p>
 
-<h3>2 · Select a region</h3>
-<p>After loading, a transparent bounding-box cage appears around the mesh.
-<b>Click any face of the cage</b> to select that surface region
-(Top, Bottom, Front, Rear, Left, Right). You can also toggle regions using the
-checkboxes in the ribbon. Multiple regions may be selected simultaneously.</p>
-
-<h3>3 · Choose a path mode</h3>
-<ul>
-  <li><b>Boundary Box</b> – flat parallel passes projected from the bounding box.
-      Fast, useful for roughly flat surfaces.</li>
-  <li><b>Adaptive</b> – a single H×V grid fitted to the actual surface geometry.
-      Best for curved or multi-face selections.</li>
-  <li><b>Conform</b> – tilted cutting planes follow the surface normal; paths
-      hug the mesh. Use with a standoff distance.</li>
-  <li><b>Mesh Flow (beta)</b> – selection is <em>inverted</em>: the region(s) you
-      click are excluded (e.g. a hanger/jig mount); every other region is painted
-      as one route. Interior faces are filtered automatically; lane spacing adapts
-      to surface curvature; all panels share a consistent sweep angle.
-      See <b>Help › Path Generation Formulas…</b> for the full algorithm.</li>
-</ul>
-
-<h3>4 · Tune parameters</h3>
-<p>Adjust <b>Spray Width</b>, <b>Standoff</b>, <b>Direction</b> (H / V / Both), and
-<b>Sweep</b> direction in the ribbon. Press <b>Generate</b> (Ctrl+G / F5) to compute
-the toolpath.</p>
-<p><b>Waypoint spacing:</b> by default every pass is resampled at
-<code>spray_width / 5</code> — evenly-spaced waypoints scaled to the current pitch.
-Tick <b>Custom</b> and enter an explicit interval (mm) to override. Set to 0 to keep
-the raw mesh-intersection point spacing.</p>
-
-<h3>5 · Inspect the result</h3>
-<p><b>Blue</b> passes = forward; <b>Green</b> passes = reverse;
-<b>Red</b> = collision with mesh; <b>Orange</b> = near-miss.<br>
-Toggle <b>Show Grid</b>, <b>Arrows</b>, and <b>Waypoints</b> in the ribbon for
-additional visual feedback.</p>
-
-<h3>6 · Export</h3>
-<p>Use the <b>Export</b> menu (or ribbon buttons) to save the toolpath as
-<b>JSON</b>, <b>CSV</b>, or one of the supported OLP formats
-(RoboDK, Visual Components, DELMIA APT, G-code).</p>
-
+<h3>2 · Select mode and regions</h3>
+<p>Click the bounding-box faces or ribbon region controls. Boundary Box, Adaptive and Conform include selected sides. Mesh Flow excludes checked sides: None requests all eligible sides; All excludes all sides.</p>
+<ul><li>Boundary Box: axis-aligned raster.</li><li>Adaptive: surface-adapted straight raster.</li><li>Conform: surface-following raster.</li><li>Mesh Flow: automatic regional raster direction, exterior envelope and validated linear strokes, combined into one global sequence.</li></ul>
+<h3>3 · Robot settings and parameters</h3>
+<p>Choose a robot profile in Robots. The profile supplies optimal standoff unless Custom is checked. Without a profile, standoff is editable. Confirm model units, pitch (lane centre spacing), and positive Mesh Flow standoff. Pitch is not a calibrated spray footprint. Mesh Flow selects direction automatically and uses fitted knots rather than uniform waypoint resampling. Other modes retain their existing spacing controls.</p>
+<h3>4 · Generate and inspect</h3>
+<p>Generate the path. In Mesh Flow, blue/red indicate forward/reverse painting, pink air travel and yellow waypoints. Other modes retain their existing colours. Review validation flags separately. Arrows shows travel arrowheads along the ordered painting path and the existing outward orientation ticks. Display &gt; Show Connectors hides only travel lines; waypoints, trajectory, collision checks and exports are unchanged.</p>
+<h3>5 · Export and validate</h3>
+<p>Use Export for JSON, CSV, path STL and available OLP formats. Global Mesh Flow OLP export remains preview-only. Resolve hard validation findings and review orientation warnings. TCP rotation checks are geometric, within each painting pass; they do not establish robot reachability, connector orientation, physical calibration or swept-volume safety. Validate in the target cell before execution.</p>
+<h3>6 · Startup</h3>
+<p>Mesh libraries preload after viewer readiness. Opening a file immediately may still wait for initialization. Optional exporters load on demand. See smartgrid.log for startup and mesh stage timings.</p>
 <hr>
 <p style="color:#555;font-size:11px">
 For updates and full documentation visit the
@@ -1707,20 +1738,10 @@ For updates and full documentation visit the
         tb.setStyleSheet('font-family:"Segoe UI",Arial;font-size:12px;')
         tb.setHtml('''
 <h2 style="margin-top:0">Path Generation — Formulas &amp; Logic</h2>
-<p style="color:#555">Per-mode algorithm summary. Full derivations and code excerpts are in
-<code>README.md</code> &rarr; <b>Path Generation</b>.</p>
+<p style="color:#555">Per-mode algorithm summary; see README.md for workflow and limitations.</p>
 
-<h3>Standoff &amp; TCP Frame (all modes)</h3>
-<p>Every waypoint P on the mesh surface is offset outward:<br>
-<code>P&prime; = P + standoff_mm &times; n&#x0302;</code><br>
-where <code>n&#x0302;</code> is the relevant outward normal (region mean for BBox/Adaptive/Conform;
-per-point interpolated surface normal for Mesh Flow).</p>
-<p>The robot tool frame at each waypoint follows the Noether <code>createTransform</code> convention:<br>
-<code>Z = &minus;n&#x0302;</code> &nbsp;(gun approach direction, into surface)<br>
-<code>X = normalize(v<sub>travel</sub> &minus; (v<sub>travel</sub>&middot;Z)Z)</code> &nbsp;(travel direction projected onto surface plane)<br>
-<code>Y = Z &times; X</code> &nbsp;(right-hand rule)<br>
-These map to <code>NX/NY/NZ</code> (Z-axis) and <code>TX/TY/TZ</code> (X-axis) in all exports.</p>
-
+<h3>Standoff &amp; TCP frame</h3>
+<p>Geometric convention: outward normal n; tool Z = -n, X = projected tangent, Y = Z × X. Rotation columns form a right-handed frame. Mesh Flow uses a regional outward direction and a common raster tangent, including reverse passes. Other modes retain their existing geometry and tangent sources. Neutral normal fields are not universally tool Z. Within-pass rotation is measured using acos(clamp((trace(RiᵀRj)-1)/2,-1,1)); normal-angle checks are retained. Controller conventions require separate calibration.</p>
 <h3>Segment Stitching (all surface modes)</h3>
 <p>Raw plane-intersection output is a bag of unordered <code>(N, 2, 3)</code> segments.
 Stitcher builds a graph: endpoints are quantized to a 0.1&nbsp;&micro;m grid (tolerance
@@ -1752,48 +1773,17 @@ region classifier) so boundary/transition faces are included, then are stitched 
 and RDP-simplified (&epsilon; = 0.3&nbsp;mm). Standoff is a uniform shift
 <code>pts += standoff_mm &times; mean_n</code>.</p>
 
-<h3>Mesh Flow (beta)</h3>
-<p>A fully parallel pipeline (not a variant of the other three). <b>Selection is inverted</b> —
-clicked region(s) are excluded; everything else is painted as one route.</p>
-<ol>
-<li><b>Region membership.</b> Each face scored by normal alignment (60%) + bbox-side position
-(40%). Restricted to every connected surface patch whose area is &ge; 2% of the region's largest
-patch — real panels survive, decoy slivers are dropped.</li>
-<li><b>Outward-hemisphere filter.</b> Faces with
-<code>face_normal &middot; spray_normal &lt; &minus;0.5</code> are dropped — interior cavity walls
-and underside panels are excluded. <code>spray_normal</code> is derived from the largest component
-only (never all region faces) so interior faces cannot contaminate and flip the reference.</li>
-<li><b>Scan direction &amp; unified frame (F06/F07).</b> Scan frame derived from the largest
-component: <code>n0</code> = mean normal; <code>d0</code> = PCA principal axis of face centroids
-(or user direction). Project out the normal component:
-<code>d&prime; = d0 &minus; (d0&middot;n0)n0</code>,
-<code>d_hat = normalize(d&prime;)</code>,
-<code>s_hat = normalize(n0 &times; d_hat)</code>.
-All components in the region share this frame — parallel passes, consistent angle. Per-component
-frames caused visible angle drift and have been removed.</li>
-<li><b>Curvature-adaptive lane pitch (F11/F12).</b> Lane spacing adapts to local curvature:
-<code>pitch(s) = base_pitch &times; |s_hat &times; n(s)| = base_pitch &times; sin(&phi;)</code>
-where <code>&phi;</code> is the angle between the spacing direction and the local surface normal.
-F12 floor is preserved: <code>n_min = max(1, floor(span/pitch) + 1)</code>.</li>
-<li><b>Intersection.</b> Strict region-face-membership plane cut, segments stitched into
-polylines. Every chain &ge; 10% of that plane's own longest chain is kept (not just the longest)
-so a plane crossing two real panels covers both.</li>
-<li><b>Alternation (F41).</b> Same <code>visible_count</code>-parity boustrophedon rule as every
-other mode. Passes are reordered by greedy nearest-neighbour walk before connector planning.</li>
-<li><b>Standoff (F59/C1).</b> Each point offset along its own interpolated normal, looked up
-against a submesh of just this region's own faces (never the full mesh), then self-corrected
-via a local signed-distance test against its nearest triangle.</li>
-<li><b>Pre-export validation.</b> Mandatory hard gates, in order: target-surface membership
-(F56), inside/outside (F57), segment penetration (F58), standoff range (F59), orientation jump
-(F45), collision (F47). Any hard finding blocks export.</li>
-</ol>
-<p style="color:#555">Beta: lane pitch from spray width/reference and region boundary policies
-beyond explicit face selection are still open decisions.</p>
-
+<h3>Mesh Flow V5.4 raster geometry (V5.7 connector recovery)</h3>
+<ol><li>Exclusive named-region ownership: score = 0.75 |normal axis| + 0.25 clipped normalized side position, subject to eligibility.</li>
+<li>Area-weighted PCA estimates a direction; project into the scan plane: d = normalize(u - (u·n)n), s = normalize(n × d). Compare two orthogonal candidate frames using pilot lanes.</li>
+<li>Lane count N = max(1, ceil(span/pitch)); actual step = span/N. Sample centred lanes.</li>
+<li>Intersect triangles with each plane. Select the outermost directional envelope of all intersecting segments, retaining selected-region intervals only.</li>
+<li>Fit exterior linear support segments to the directional offset surface. Tolerance = min(5 mm, 0.1 × standoff). Shift least-squares fit outward; subdivide if tolerance or exterior checks fail.</li>
+<li>Alternate painting direction, compare bounded ordering candidates and validate exterior connectors. Combine regions into one global sequence. Reject unresolved intersections, partial overlaps and unsafe geometry.</li></ol>
+<p>Directional standoff is not exact nearest-surface distance. Rejected intervals may leave incomplete coverage. No physical robot or coating guarantee.</p>
 <hr>
 <p style="color:#555;font-size:11px">
-See <code>README.md</code> for full derivations, code excerpts, and references (Choset 2000
-boustrophedon decomposition; Ramer-Douglas-Peucker simplification; Trimesh plane intersection).
+See README.md for workflow, limitations and release notes.
 </p>
 ''')
         vl.addWidget(tb)
@@ -1818,10 +1808,10 @@ boustrophedon decomposition; Ramer-Douglas-Peucker simplification; Trimesh plane
         tb.setFrameShape(QFrame.Shape.NoFrame)
         tb.setStyleSheet('font-family:"Segoe UI",Arial;font-size:12px;background:transparent;')
         tb.setHtml('''
-<h2 style="margin:0 0 4px 0">SmartGrid  <span style="font-weight:normal;font-size:13px;color:#555">v1.11</span></h2>
+<h2 style="margin:0 0 4px 0">SmartGrid  <span style="font-weight:normal;font-size:13px;color:#555">v1.11 · checkpoint V5.7</span></h2>
 <p style="margin:0 0 12px 0;color:#555">3D Surface Grid &amp; Pitch Mapper</p>
 <p>Robotic spray-paint toolpath planner for STL, OBJ and STEP meshes.<br>
-Supports Boundary Box, Adaptive, Conform and Mesh Flow (beta) path modes
+Supports Boundary Box, Adaptive, Conform and Mesh Flow path modes
 with JSON / CSV / OLP export.</p>
 <p><a href="https://github.com/sakrish205/SmartGrid">github.com/sakrish205/SmartGrid</a></p>
 ''')
@@ -1848,6 +1838,7 @@ with JSON / CSV / OLP export.</p>
             path += '.json'
         self.statusBar().showMessage('Exporting toolpath...')
         try:
+            from app.export.json_export import export_route_json
             export_route_json(
                 self._current_routes, path,
                 params=self._last_params,
@@ -1868,6 +1859,7 @@ with JSON / CSV / OLP export.</p>
             path += '.csv'
         self.statusBar().showMessage('Exporting toolpath...')
         try:
+            from app.export.csv_export import export_route_csv
             export_route_csv(
                 self._current_routes, path,
                 params=self._last_params,
@@ -1888,6 +1880,7 @@ with JSON / CSV / OLP export.</p>
             path += '.stl'
         self.statusBar().showMessage('Exporting toolpath...')
         try:
+            from app.export.mesh_export import export_route_mesh
             export_route_mesh(self._current_routes, path)
             self.statusBar().showMessage(f'Exported: {path}')
         except Exception as exc:
@@ -1960,16 +1953,7 @@ with JSON / CSV / OLP export.</p>
 
         self.statusBar().showMessage('Exporting OLP...')
         try:
-            fn = {
-                'abb_rapid': export_abb_rapid,
-                'fanuc_ls':  export_fanuc_ls,
-                'durr':      export_durr,
-                'cad_dxf':   export_cad_dxf,
-                'robodk':    export_robodk,
-                'vc':        export_vc,
-                'delmia':    export_delmia_apt,
-                'gcode':     export_gcode,
-            }[fmt_key]
+            fn = _olp_exporter(fmt_key)
             fn(self._current_routes, path, params=params, speeds_map=speeds_map)
             self.statusBar().showMessage(f'Exported: {path}')
         except Exception as exc:
@@ -1977,7 +1961,7 @@ with JSON / CSV / OLP export.</p>
             self.statusBar().showMessage('Export failed.')
 
     def _export_olp_mesh_flow(self) -> None:
-        """Mesh Flow (beta) export — a sibling to _export_olp; Mesh Surface's
+        """Mesh Flow export — a sibling to _export_olp; Mesh Surface's
         export path above is untouched. Every Mesh Flow route must pass
         app.meshflow.export_gate.enforce_export_gate before any exporter
         function is called — there is no code path from a mesh_flow route to
@@ -2035,12 +2019,8 @@ with JSON / CSV / OLP export.</p>
             path += ext
 
         params = self._last_params
-        fn = {
-            'abb_rapid': export_abb_rapid, 'fanuc_ls': export_fanuc_ls, 'durr': export_durr,
-            'cad_dxf': export_cad_dxf, 'robodk': export_robodk, 'vc': export_vc,
-            'delmia': export_delmia_apt, 'gcode': export_gcode,
-        }[fmt_key]
         try:
+            fn = _olp_exporter(fmt_key)
             fn(self._current_routes, path, params=params, speeds_map=None)
             self.statusBar().showMessage(f'Exported: {path}')
         except Exception as exc:

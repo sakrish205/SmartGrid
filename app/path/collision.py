@@ -227,26 +227,57 @@ def detect_collisions(
     return flagged, max_depth
 
 
-def check_orientation(
-    routes: list[PaintRoute],
-    robot_profile,          # RobotProfile — imported locally to avoid circular dep
-) -> dict[int, str]:
-    """Return {pass_id: 'orientation_exceeded'} for passes where consecutive
-    surface-normal angle change exceeds robot_profile.max_orientation_change_deg.
+def orientation_changes_deg(route, p) -> np.ndarray:
+    """Within-pass geometric rotation using the current OLP frame convention.
 
-    Only applies to passes with normals (geodesic mode); others are skipped.
+    Preserve the normal-only check as well. Invalid frames are flagged, not
+    silently accepted. No trajectory coordinates or stored tangents are changed.
     """
-    flagged: dict[int, str] = {}
-    cos_limit = float(np.cos(np.radians(robot_profile.max_orientation_change_deg)))
-    for route in routes:
-        for p in route.passes:
-            if p.normals is None or len(p.normals) < 2:
-                continue
-            dots = np.einsum('ij,ij->i', p.normals[:-1], p.normals[1:])
-            dots = np.clip(dots, -1.0, 1.0)
-            if (dots < cos_limit).any():
-                flagged[p.id] = 'orientation_exceeded'
-    return flagged
+    pts = np.asarray(p.points, dtype=float)
+    count = len(pts)
+    if count < 2:
+        return np.empty(0)
+    normals = np.tile(np.asarray(route.spray_normal, dtype=float), (count, 1))
+    if p.normals is not None:
+        supplied = np.asarray(p.normals, dtype=float)
+        normals[:min(count, len(supplied))] = supplied[:count]
+    lengths = np.linalg.norm(normals, axis=1)
+    invalid = ~np.isfinite(normals).all(axis=1) | (lengths <= 1e-9)
+    normals[invalid] = [0., 0., 1.]
+    z = -normals / np.linalg.norm(normals, axis=1)[:, None]
+    diffs = np.diff(pts, axis=0)
+    x = np.vstack((diffs, diffs[-1]))
+    if p.tangent is not None:
+        t = np.asarray(p.tangent, dtype=float)[:count]
+        good = np.isfinite(t).all(axis=1) & (np.linalg.norm(t, axis=1) > 1e-6)
+        x[np.flatnonzero(good)] = t[good]
+    invalid |= ~np.isfinite(x).all(axis=1)
+    x[~np.isfinite(x).all(axis=1)] = 0.
+    lens = np.linalg.norm(x, axis=1)
+    missing = lens <= 1e-6
+    ref = np.tile([0., 0., 1.], (count, 1))
+    ref[np.abs(z[:, 2]) >= .9] = [1., 0., 0.]
+    x[missing] = np.cross(z[missing], ref[missing])
+    x /= np.linalg.norm(x, axis=1)[:, None]
+    x -= np.sum(x*z, axis=1)[:, None]*z
+    parallel = np.linalg.norm(x, axis=1) < 1e-6
+    ref[:] = [0., 1., 0.]
+    ref[np.abs(z[:, 1]) >= .9] = [1., 0., 0.]
+    x[parallel] = np.cross(z[parallel], ref[parallel])
+    x /= np.linalg.norm(x, axis=1)[:, None]
+    y = np.cross(z, x)
+    trace = sum(np.sum(axis[:-1]*axis[1:], axis=1) for axis in (x, y, z))
+    full = np.degrees(np.arccos(np.clip((trace-1.)/2., -1., 1.)))
+    normal = np.degrees(np.arccos(np.clip(np.sum(z[:-1]*z[1:], axis=1), -1., 1.)))
+    result = np.maximum(full, normal)
+    result[invalid[:-1] | invalid[1:]] = 180.
+    return result
+
+
+def check_orientation(routes: list[PaintRoute], robot_profile) -> dict[int, str]:
+    """Flag within-pass geometric TCP rotation above the configured limit."""
+    return {p.id: 'orientation_exceeded' for route in routes for p in route.passes
+            if (orientation_changes_deg(route, p) > robot_profile.max_orientation_change_deg).any()}
 
 
 def detect_overlaps(routes: list[PaintRoute]) -> dict[int, str]:
