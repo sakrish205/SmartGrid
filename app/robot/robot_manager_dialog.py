@@ -2,12 +2,12 @@
 from __future__ import annotations
 from PySide6.QtWidgets import (
     QDialog, QVBoxLayout, QGroupBox,
-    QDialogButtonBox, QFormLayout, QDoubleSpinBox,
-    QMessageBox,
+    QDialogButtonBox, QFormLayout, QDoubleSpinBox, QSpinBox,
+    QMessageBox, QPushButton,
 )
 
 from dataclasses import replace
-from app.robot.robot_profile import RobotProfile, get_active_profile, save_single_settings
+from app.robot.robot_profile import RobotProfile, get_active_profile, save_single_settings, DEFAULT_WAYPOINT_SPACING_MM, normalize_waypoint_spacing
 
 _DIALOG_CSS = (
     'QDialog{background:#ffffff;}'
@@ -25,7 +25,7 @@ _DIALOG_CSS = (
     'QLineEdit{background:#ffffff;color:#252525;border:1px solid #d2d0ce;'
     '  border-radius:2px;padding:3px 6px;}'
     'QLineEdit:focus{border-color:#0078d4;}'
-    'QDoubleSpinBox{background:#ffffff;color:#252525;border:1px solid #d2d0ce;'
+    'QDoubleSpinBox,QSpinBox{background:#ffffff;color:#252525;border:1px solid #d2d0ce;'
     '  border-radius:2px;padding:2px 4px;}'
     'QFormLayout QLabel{color:#252525;}'
 )
@@ -48,6 +48,9 @@ class RobotSettingsDialog(QDialog):
                 ('max_orientation_change_deg', 'Max orientation change', 0.001, 90, '°'),
                 ('approach_speed_mmps', 'Approach speed', 0.001, 5000, 'mm/s'),
             ]),
+            ('Waypoints', [
+                ('default_waypoint_spacing_mm', 'Default waypoint spacing', 1, 10000, 'mm'),
+            ]),
             ('Standoff', [
                 ('standoff_optimal_mm', 'Optimal standoff', 0.001, 2000, 'mm'),
                 ('standoff_min_mm', 'Minimum standoff', 0.001, 2000, 'mm'),
@@ -61,17 +64,33 @@ class RobotSettingsDialog(QDialog):
             group = QGroupBox(section)
             form = QFormLayout(group)
             for key, label, lo, hi, unit in fields:
-                w = QDoubleSpinBox()
-                w.setDecimals(3)
                 original = getattr(self._original, key)
-                # Avoid silently clamping a valid legacy value on migration.
-                w.setRange(lo, max(hi, original))
-                w.setValue(original)
+                if key == 'default_waypoint_spacing_mm':
+                    w = QSpinBox()
+                    w.setRange(1, 10000)
+                    w.setSingleStep(5)
+                    w.setValue(normalize_waypoint_spacing(original))
+                else:
+                    w = QDoubleSpinBox()
+                    w.setDecimals(3)
+                    # Avoid silently clamping a valid legacy value on migration.
+                    w.setRange(lo, max(hi, original))
+                    w.setValue(original)
                 w.setSuffix('  ' + unit)
+                if key == 'default_waypoint_spacing_mm':
+                    w.setReadOnly(False)
+                    w.lineEdit().setReadOnly(False)
+                    w.setEnabled(True)
+                    w.setKeyboardTracking(False)
+                    w.setToolTip('Editable whole-number default in mm; ribbon Custom overrides it. Mesh Flow retains fitted knots.')
                 if key == 'approach_speed_mmps':
                     w.setToolTip('Saved for future export integration; current exporters do not use this value.')
                 form.addRow(label, w)
                 self._fields[key] = w
+                if key == 'default_waypoint_spacing_mm':
+                    reset = QPushButton('Reset waypoint spacing to 50 mm')
+                    reset.clicked.connect(lambda _checked=False, spin=w: spin.setValue(DEFAULT_WAYPOINT_SPACING_MM))
+                    form.addRow(reset)
             layout.addWidget(group)
         buttons = QDialogButtonBox(QDialogButtonBox.Save | QDialogButtonBox.Cancel)
         buttons.accepted.connect(self._save)
@@ -79,6 +98,8 @@ class RobotSettingsDialog(QDialog):
         layout.addWidget(buttons)
 
     def _save(self):
+        for w in self._fields.values():
+            w.interpretText()
         values = {k: w.value() for k, w in self._fields.items()}
         try:
             profile = replace(self._original, name='Robot Settings', **values)

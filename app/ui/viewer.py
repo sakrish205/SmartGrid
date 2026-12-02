@@ -18,6 +18,7 @@ if TYPE_CHECKING:
     from app.mesh.preprocessor import MeshData
     from app.path.path_model import PaintRoute
 from app.ui.view_settings_dialog import DEFAULTS as _COLOR_DEFAULTS
+from app.ui.mesh_display_helpers import apply_mesh_style, adaptive_marker_points
 
 
 def _hex_to_rgb(hex_color: str) -> tuple:
@@ -119,6 +120,33 @@ class MeshViewer(QWidget):
     # Mesh loading
     # ------------------------------------------------------------------
 
+    def clear_coverage(self):
+        actor = self._actors.pop('coverage_preview', None)
+        if actor is None:
+            return
+        self.plotter.remove_actor(actor, render=False)
+        base = self._actors.get('base_mesh')
+        if base is not None:
+            base.SetVisibility(getattr(self, '_coverage_base_visibility', True))
+        self.plotter.render()
+
+    def show_coverage(self, mesh, states):
+        self.clear_coverage()
+        faces = np.column_stack((np.full(len(mesh.faces),3),mesh.faces)).ravel()
+        surface = pv.PolyData(np.asarray(mesh.vertices),faces)
+        palette = np.array([[160,160,160],[220,55,55],[235,174,45],[45,168,82]],dtype=np.uint8)
+        surface.cell_data['coverage_rgb'] = palette[np.asarray(states,dtype=int)]
+        actor = self.plotter.add_mesh(surface, scalars='coverage_rgb', rgb=True,
+                                     preference='cell', reset_camera=False, render=False)
+        actor.SetPickable(False)
+        apply_mesh_style(actor, self._colors.get('mesh_display', 'solid'))
+        self._actors['coverage_preview'] = actor
+        base = self._actors.get('base_mesh')
+        if base is not None:
+            self._coverage_base_visibility = base.GetVisibility()
+            base.SetVisibility(False)
+        self.plotter.render()
+
     def load_mesh(self, mesh_data: MeshData) -> None:
         """Display mesh + tight green wireframe box + invisible picking box + axes."""
         self._remove_vtk_observers()
@@ -139,6 +167,7 @@ class MeshViewer(QWidget):
         )
         self._actors['base_mesh'] = actor_mesh
         actor_mesh.SetPickable(False)
+        apply_mesh_style(actor_mesh, self._colors.get('mesh_display', 'solid'))
 
         # Wireframe bbox cage — proper rectangular box, not mesh outline
         bounds = mesh_data.pyvista_mesh.bounds
@@ -327,10 +356,13 @@ class MeshViewer(QWidget):
         show_grid: bool = False,
         clear: bool = True,
         suffix: str = '',
+        route_points: np.ndarray | None = None,
     ) -> None:
         """Adaptive mode: blue ref plane + curved red intersection-grid lines.
 
-        grid_pts shape (n_h, n_v, 3) — H×V intersection waypoints.
+        grid_pts shape (n_h, n_v, 3) — H×V intersection samples.
+        Improved Adaptive supplies route_points so rejected samples are not
+        represented as actual spray waypoints; Original retains its display.
         Red flat plane is replaced by H-direction + V-direction polylines
         through their sampled 3D depths (visible only when show_grid=True).
         """
@@ -346,29 +378,22 @@ class MeshViewer(QWidget):
             self._actors[f'face_grid_ref_edge{suffix}'] = pair_ref[1]
 
         if grid_pts is not None and grid_pts.size > 0:
-            # Grid intersection dots — always visible (like edge waypoints).
-            wpt_color = self._colors.get('waypoint', '#FFD700')
-            wpt_size  = float(self._colors.get('waypoint_size', '8.0'))
-            act_wpt = self.plotter.add_mesh(
-                pv.PolyData(grid_pts.reshape(-1, 3).astype(float)),
-                color=wpt_color, point_size=wpt_size,
-                render_points_as_spheres=True, lighting=False, reset_camera=False,
-            )
-            self._actors[f'face_grid_adaptive_wpts{suffix}'] = act_wpt
-
+            valid = adaptive_marker_points(grid_pts, route_points)
+            if len(valid):
+                self._actors[f'face_grid_adaptive_wpts{suffix}'] = self.plotter.add_mesh(
+                    pv.PolyData(valid), color=self._colors.get('waypoint','#FFD700'),
+                    point_size=float(self._colors.get('waypoint_size','8.0')),
+                    render_points_as_spheres=True, lighting=False, reset_camera=False)
             if show_grid:
-                n_h, n_v = grid_pts.shape[:2]
-                lines: list[np.ndarray] = []
-                if n_v >= 2:
-                    lines += [grid_pts[i] for i in range(n_h)]   # H-direction lines
-                if n_h >= 2:
-                    lines += [grid_pts[:, j] for j in range(n_v)]  # V-direction lines
+                lines=[]
+                for lane in list(grid_pts) + list(grid_pts.transpose(1,0,2)):
+                    good=np.isfinite(lane).all(axis=1)
+                    lines.extend(run for run in np.split(lane,np.flatnonzero(good[1:]!=good[:-1])+1)
+                                 if len(run)>=2 and np.isfinite(run).all())
                 if lines:
-                    act = self.plotter.add_mesh(
+                    self._actors[f'face_grid_adaptive_grid{suffix}'] = self.plotter.add_mesh(
                         _make_multiline(lines), color=self._SPRAY_PLANE_COLOR,
-                        opacity=0.85, line_width=1.5, lighting=False, reset_camera=False,
-                    )
-                    self._actors[f'face_grid_adaptive_grid{suffix}'] = act
+                        opacity=.85,line_width=1.5,lighting=False,reset_camera=False)
 
         self.plotter.render()
 
@@ -566,6 +591,7 @@ class MeshViewer(QWidget):
             )
             self._actors['sel_mesh'] = actor_sel
             actor_sel.SetPickable(False)
+            apply_mesh_style(actor_sel, self._colors.get('mesh_display', 'solid'))
 
         self.plotter.render()
 
@@ -736,17 +762,9 @@ class MeshViewer(QWidget):
         if 'base_mesh' in self._actors:
             prop = self._actors['base_mesh'].GetProperty()
             prop.SetColor(*_hex_to_rgb(colors['mesh']))
-            mode = colors.get('mesh_display', 'solid')
-            if mode == 'wireframe':
-                prop.SetRepresentationToWireframe()
-                prop.EdgeVisibilityOff()
-            elif mode == 'edges':
-                prop.SetRepresentationToSurface()
-                prop.EdgeVisibilityOn()
-                prop.SetEdgeColor(*_hex_to_rgb('#455a64'))
-            else:  # solid
-                prop.SetRepresentationToSurface()
-                prop.EdgeVisibilityOff()
+        for key in ('base_mesh', 'coverage_preview', 'sel_mesh'):
+            if key in self._actors:
+                apply_mesh_style(self._actors[key], colors.get('mesh_display', 'solid'))
 
         if 'bbox_wire' in self._actors:
             self._actors['bbox_wire'].GetProperty().SetColor(
@@ -766,6 +784,9 @@ class MeshViewer(QWidget):
                 actor.GetProperty().SetColor(*_hex_to_rgb(colors['orientation_marker']))
             elif key.startswith('conn_'):
                 actor.GetProperty().SetColor(*(_hex_to_rgb("#FF69B4") if getattr(self,"_meshflow_colors",False) else con_rgb))
+            elif key.startswith('face_grid_adaptive_wpts'):
+                actor.GetProperty().SetColor(*wpt_rgb)
+                actor.GetProperty().SetPointSize(wpt_size)
             elif key.startswith('wpt_'):
                 actor.GetProperty().SetColor(*(_hex_to_rgb("#FFD700") if getattr(self,"_meshflow_colors",False) else wpt_rgb))
                 actor.GetProperty().SetPointSize(wpt_size)

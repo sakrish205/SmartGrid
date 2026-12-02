@@ -1,0 +1,89 @@
+"""Temporary, sampled geometric footprint comparison; not paint simulation."""
+from __future__ import annotations
+import numpy as np
+from scipy.spatial import cKDTree
+
+
+def estimate_coverage(mesh, selected, routes, width, standoff, *, use_stored_normals=True):
+    """Area-weighted seven-point triangle sampling against spray target tracks.
+
+    Checks nearby target samples with compatible normals. Occlusion, material
+    deposition and robot reachability are not modeled; coarse faces can hide gaps.
+    """
+    if not np.isfinite(width) or width <= 0:
+        raise ValueError('Effective footprint width must be positive.')
+    ids = np.unique(np.asarray(selected, dtype=np.int64))
+    ids = ids[mesh.area_faces[ids] > 1e-12]
+    radius = width / 2
+    tracks, normals = [], []
+    count = 0
+    for route in routes:
+        for p in route.passes:
+            xyz = np.asarray(p.points, float)
+            if len(xyz) < 2:
+                continue
+            n = p.normals if use_stored_normals and p.normals is not None else np.broadcast_to(route.spray_normal, xyz.shape)
+            n = np.asarray(n, float)
+            n = n / np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-12)
+            target = xyz - standoff * n
+            for j, (a, b) in enumerate(zip(target[:-1], target[1:])):
+                num = max(1, int(np.ceil(np.linalg.norm(b-a) / (width/12))))
+                if count + num > 2000000:
+                    raise ValueError('Coverage sampling limit reached; use a larger footprint or smaller selection.')
+                f = np.arange(num)[:,None] / num
+                tracks.append(a + f*(b-a))
+                normals.append(n[j] + f*(n[j+1]-n[j]))
+                count += num
+            tracks.append(target[-1:]); normals.append(n[-1:]); count += 1
+    # A normal-compatible nearest target sample is only a footprint proximity proxy.
+    tree = cKDTree(np.concatenate(tracks)) if tracks else None
+    ns = np.concatenate(normals) if tracks else None
+    bary = np.array([[1/3,1/3,1/3],[.8,.1,.1],[.1,.8,.1],[.1,.1,.8],[.45,.45,.1],[.45,.1,.45],[.1,.45,.45]])
+    fractions = np.zeros(len(ids)); state = np.zeros(len(mesh.faces),dtype=np.int8)
+    for start in range(0,len(ids),4096):
+        block = ids[start:start+4096]
+        pts = np.einsum('ij,fjk->fik',bary,mesh.triangles[block]).reshape(-1,3)
+        hit = np.zeros(len(pts),dtype=bool)
+        if tree is not None:
+            dist, index = tree.query(pts,k=min(12,tree.n),distance_upper_bound=radius)
+            dist,index = dist.reshape(len(pts),-1),index.reshape(len(pts),-1)
+            safe=np.minimum(index,tree.n-1)
+            facing=np.einsum('ijk,ik->ij',ns[safe],np.repeat(mesh.face_normals[block],len(bary),axis=0)) > .5
+            hit=np.any(np.isfinite(dist)&facing,axis=1)
+        fraction=hit.reshape(-1,len(bary)).mean(axis=1)
+        fractions[start:start+len(block)]=fraction
+        state[block]=np.where(fraction==0,1,np.where(fraction==1,3,2))
+    area=mesh.area_faces[ids]; total=float(area.sum())
+    return {'states':state,'percent':float(100*np.dot(area,fractions)/total) if total else 0.,
+            'selected_area':total,'missed_faces':int(np.count_nonzero(state==1)),
+            'partial_faces':int(np.count_nonzero(state==2)), 'width':float(width),
+            'sample_count':int(len(ids)*len(bary))}
+
+
+def estimate_visible_adaptive_coverage(mesh, original_ids, regions, up_axis, routes,
+                                       width, standoff, *, use_stored_normals=True):
+    """Use a common eligible-face reference for Original and Improved Adaptive.
+
+    The reference is the union of the original and refined region assignments.
+    Eligibility is approximated by whole-mesh ray visibility at each face centroid
+    and the conservative open-shell side rule; this is not a full area visibility
+    analysis. Excluded area is reported explicitly, never credited as covered.
+    """
+    from app.path.adaptive_refinement import classify_adaptive_regions, visible_coverage_faces
+    classified = classify_adaptive_regions(mesh, up_axis)
+    pairs = [(name, classified[name]) for name in regions]
+    eligible = visible_coverage_faces(mesh, pairs, up_axis)
+    all_ids = np.unique(np.concatenate([np.asarray(original_ids,dtype=int)] +
+                                       [ids for _, ids in pairs]))
+    all_ids = all_ids[mesh.area_faces[all_ids] > 1e-12]
+    excluded = np.setdiff1d(all_ids, eligible)
+    result = estimate_coverage(mesh, eligible, routes, width, standoff,
+                               use_stored_normals=use_stored_normals)
+    reference_area = float(mesh.area_faces[all_ids].sum())
+    eligible_area = result['selected_area']
+    excluded_area = float(mesh.area_faces[excluded].sum())
+    result.update(reference_area=reference_area, excluded_area=excluded_area,
+                  eligible_faces=len(eligible), excluded_faces=len(excluded),
+                  reference_percent=(result['percent']*eligible_area/reference_area if reference_area else 0.),
+                  scope='estimated visible eligible area')
+    return result

@@ -19,9 +19,9 @@ Alternatively, launch `run.bat`. A virtual environment is recommended. SmartGrid
 
 ## Workflow
 
-1. Open a workpiece and confirm its model units and up-axis.
+1. Open a workpiece and confirm its up-axis. Original model import and display-unit behavior is retained; no automatic coordinate scaling or source-unit dialog is added. The existing size-based display-unit suggestion is unchanged.
 2. Select a path mode and painting sides. Mesh Flow uses exclusion selection; the other modes use inclusion selection.
-3. Set nominal pitch and standoff. In the Waypoints & Standoff ribbon group, the two rows are stacked, with independent Custom checkboxes and aligned inputs. Waypoints Custom controls the requested resampling interval in supported modes. Standoff Custom overrides saved settings. Before saving Robot Settings, manual standoff remains editable with a model loaded.
+3. Set nominal pitch and standoff. The ribbon shows Standoff by default. Enable Show Custom Waypoint Controls in View Settings to reveal the optional waypoint row. Robot Settings supplies the editable whole-mm default waypoint spacing (initially 50 mm, independent of pitch). Waypoints Custom overrides it; both waypoint fields stay in mm, even when the ribbon display unit changes. Improved Adaptive uses this interval along each accepted spray pass, with extra points only where needed to retain its sampled shape. The other path generators remain unchanged. Standoff Custom overrides saved settings. Before saving Robot Settings, manual standoff remains editable with a model loaded.
 4. Choose CW or CCW sweep where supported, then generate the path. Inspect travel arrowheads, orientation markers, paint passes, connectors and validation findings. Regenerate after changing geometric settings.
 5. Use the compact two-row Export ribbon (JSON, CSV, OLP and Mesh) or the Export menu. Export only for the appropriate downstream purpose and validate the actual controller, tool and workcell independently before execution.
 
@@ -30,13 +30,19 @@ Alternatively, launch `run.bat`. A virtual environment is recommended. SmartGrid
 | Mode | Implemented geometry | Standoff | Selection / direction |
 |---|---|---|---|
 | Boundary Box | Axis-aligned raster, actual step 0.85 × nominal pitch | Ignored; pinned to bounding-box face | Include / H or V |
-| Adaptive | Surface depth sampled on a two-dimensional grid, alternating polylines | Regional normal offset from sampled depth | Include / H or V |
+| Adaptive | Original sampled-depth grid or Improved visible-surface grid with recovered lane intervals | Regional directional offset | Include / H or V |
 | Conform | Mesh-plane intersections, stitched and simplified chains | Uniform regional normal offset | Include / H or V |
 | Mesh Flow | Exterior directional envelope, piecewise-linear fits, regional and global sequencing | Positive directional spray-axis offset; not nearest-surface distance | Exclude / automatic |
 
-Mesh Flow interprets None as no exclusions and All as excluding all sides. Its lane count uses ceil(span/pitch) and centred lanes; Adaptive and Conform use round(span/pitch), at least one lane. Actual spacing depends on mode and extent. Pitch is not a calibrated spray footprint or overlap guarantee. Mesh Flow uses fitted knots instead of uniform waypoint resampling. The detailed implemented equations and limitations are in Help → Path Generation Formulas.
+Mesh Flow interprets None as no exclusions and All as excluding all sides. Its lane count uses ceil(span/pitch) and centred lanes; Original Adaptive and Conform use round(span/pitch), at least one lane; Improved Adaptive uses ceil(span/pitch) for cross-lane count. Actual spacing depends on mode and extent. Pitch is not a calibrated spray footprint or overlap guarantee. Mesh Flow uses fitted knots instead of uniform waypoint resampling. Improved Adaptive uses a uniform arc-length schedule across each continuous spray interval rather than resampling each internal probe segment. Additional sampled knots are retained when directional depth error would exceed min(0.5 mm, 1% of waypoint spacing, 5% of standoff), with a numerical floor of 1e-8 mm. Endpoints, gaps, and connector construction are retained. This is a sampled approximation, not a collision or paint-quality guarantee. The detailed implemented equations and limitations are in Help → Path Generation Formulas.
 
 Mesh Flow uses shared geometry queries, regional ownership, pilot-lane direction selection, exterior linear fits and bounded connector recovery. Failed exterior checks, unresolved intersections or disconnected sequences reject the route rather than bypassing safety checks. Rejected intervals may leave incomplete coverage. Connector recovery does not guarantee every workpiece will succeed.
+
+## Temporary Adaptive comparison
+
+Original retains the baseline sampled-depth grid. Improved retains the regional H × V grid, serpentine ordering and straight connector construction, with forward-facing region eligibility, whole-mesh first-hit ray checks and an open-shell selected-half restriction. Visible surface targets receive a regional directional standoff. Local lane samples recover continuous eligible intervals without bridging known openings as spray passes. The open-shell heuristic may exclude legitimate deep surfaces; exact curved-surface pitch and complete coverage are not guaranteed. Conform uses its original implementation in both comparison states.
+
+Show Coverage, Report and Width provide sampled geometric footprint estimates. Green means covered, yellow partial, red missed and grey excluded or unselected. The common Adaptive reference uses centroid-visible eligible faces and reports excluded/uncertain area separately. These estimates do not establish coating thickness, full occlusion or robot safety. Compare with identical settings and inspect actual spray and connector geometry.
 
 ## Robot Settings
 
@@ -47,12 +53,13 @@ Open the menu-bar Robot Settings action. There is one configuration, not multipl
 | Motion | Spray speed (mm/s) | OLP profile-speed option, converted to mm/min |
 | Motion | Max orientation change (degrees) | Within-pass geometric orientation warning threshold |
 | Motion | Approach speed (mm/s) | Saved only; not yet consumed by exporters |
+| Waypoints | Default waypoint spacing (mm) | Editable fixed interval; initially 50 mm; ribbon Custom overrides |
 | Standoff | Optimal standoff (mm) | Default ribbon offset, where applicable |
 | Standoff | Minimum standoff (mm) | Lower saved-setting ribbon range |
 | Standoff | Maximum standoff (mm) | Upper saved-setting ribbon range |
 | Collision | Nozzle radius (mm) | Geometric collision/near-miss approximation |
 
-Save persists the active configuration and migrates legacy profiles with hidden values retained. Cancel leaves the saved settings untouched. Minimum ≤ optimal ≤ maximum is required. Custom standoff overrides the saved range; a custom value is not a safety authorization. Example settings are not calibrated process recommendations. Help → Robot Settings Help explains each field.
+The waypoint field is always editable in Robot Settings. Reset waypoint spacing to 50 mm restores only this field. Previously saved automatic zero values migrate to 50 mm; positive whole-mm values are retained and fractional values are rounded to the nearest whole mm (minimum 1 mm). Enable Show Custom Waypoint Controls in View Settings, then check Waypoints Custom to edit an override. Hiding the controls or unchecking Custom uses the saved default again. Regenerate to apply. Save persists the active configuration and migrates legacy profiles with hidden values retained. Cancel leaves the saved settings untouched. Minimum ≤ optimal ≤ maximum is required. Custom standoff overrides the saved range; a custom value is not a safety authorization. Example settings are not calibrated process recommendations. Help → Robot Settings Help explains each field.
 
 ## View Settings
 
@@ -63,7 +70,7 @@ The View menu contains only View Settings. The dialog is resizable and supports 
 | Model & Environment | Background, mesh surface, bounding box, grid lines |
 | Path & Connectors | Forward and reverse pass colours, connector colour, pass thickness |
 | Direction & Orientation | Travel arrow colour, tool orientation marker colour, arrow thickness |
-| Waypoints | Colour and size |
+| Waypoints | Colour, size and optional Custom waypoint ribbon controls (off by default) |
 | Face Selection | Selected and excluded face colours |
 | Mesh Display | Solid, Solid + Edges, Wireframe |
 
@@ -89,7 +96,7 @@ python -m compileall app
 python -m pytest tests -q -rs
 ```
 
-Latest reported full Windows regression run: **147 passed, 2 failed, 6 skipped, 29 warnings, zero setup errors** (6.01 seconds). The two known Conform failures remain tracked without weakening their assertions. Six reference tests are skipped because `olp review details/` is absent locally. They require the original authorized ABB `Exercise_2.mod`, FANUC `S1_100.LS` and Dürr `Aleta_Ptras` and `xpos_test` reference programs. Do not commit client data or substitute invented reference fixtures. Warnings include VTK/NumPy shape deprecation and an intentionally degenerate Trimesh fixture. See `REGRESSION_AUDIT.md` for test history and rationale. Run the full suite and manual UI checks after changes.
+Latest reported full Windows regression run: **194 passed, 2 failed, 6 skipped, 29 warnings** (6.72 seconds, before the latest settings correction). The two known Conform failures remain tracked without weakening their assertions. Six reference tests are skipped because `olp review details/` is absent locally. They require the original authorized ABB `Exercise_2.mod`, FANUC `S1_100.LS` and Dürr `Aleta_Ptras` and `xpos_test` reference programs. Do not commit client data or substitute invented reference fixtures. Warnings include VTK/NumPy shape deprecation and an intentionally degenerate Trimesh fixture. Run the full suite and manual UI checks after changes.
 
 Reported manual acceptance passed startup, immediate import, all four modes, generation on a 150 MB workpiece, single robot settings and persistence, independent marker colours, and the final UI layout including maximized startup, short sweep labels and default expanded categories. The two Conform test failures, missing reference programs and full export/industrial validation remain open.
 
