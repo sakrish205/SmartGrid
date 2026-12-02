@@ -48,3 +48,6 @@ graphify-out/
 /settings.json
 
 *.zip
+
+
+/REGRESSION_AUDIT.md

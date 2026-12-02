@@ -31,7 +31,7 @@ from PySide6.QtGui import QAction, QDragEnterEvent, QDropEvent, QDesktopServices
 # Keep optional exporters and mesh imports off the initial UI import path.
 from app.path.path_model import PaintRoute, GenerationParams
 from app.ui.ribbon import SmartRibbon
-from app.robot.robot_profile import get_active_profile, load_profiles
+from app.robot.robot_profile import get_active_profile
 from app.ui.view_settings_dialog import ViewSettingsDialog, DEFAULTS as _COLOR_DEFAULTS
 
 
@@ -140,8 +140,8 @@ class _OlpExportDialog(QDialog):
         self._auto_radio    = QRadioButton(
             f'Auto  ({min_s}–{max_s} mm/min)  — varies with path curvature')
         self._profile_radio = QRadioButton(
-            f'From robot profile  ({int(profile_speed_mmpm)} mm/min)'
-            if profile_speed_mmpm else 'From robot profile  (no profile active)')
+            f'From Robot Settings  ({int(profile_speed_mmpm)} mm/min)'
+            if profile_speed_mmpm else 'From Robot Settings  (not saved)')
         self._custom_radio  = QRadioButton('Custom')
 
         self._profile_radio.setEnabled(profile_speed_mmpm is not None)
@@ -380,7 +380,7 @@ class _LoadWorker(QThread):
             started = perf_counter()
             model._regions = classify_regions(data)
             _STARTUP_LOG.info("Mesh stages: read=%.3fs preprocess=%.3fs classify=%.3fs", read_seconds, preprocess_seconds, perf_counter()-started)
-            print(f"SmartGrid V5 load: {len(mesh.faces):,} triangles; read={read_seconds:.3f}s; preprocess={preprocess_seconds:.3f}s; classify={perf_counter()-started:.3f}s", flush=True)
+            print(f"SmartGrid load: {len(mesh.faces):,} triangles; read={read_seconds:.3f}s; preprocess={preprocess_seconds:.3f}s; classify={perf_counter()-started:.3f}s", flush=True)
             self.finished.emit(model)
         except Exception as exc:
             self.error.emit(f'{type(exc).__name__}: {exc}\n{traceback.format_exc()}')
@@ -422,7 +422,7 @@ class _MeshFlowWorker(QThread):
             route = generate_global_route(
                 self._mesh_data, regions, LanePitchStrategy.EXPLICIT_SETTING,
                 self._spray_mm, self._waypoint_spacing, None, self._standoff_mm)
-            print("Mesh Flow V5 global diagnostics:", route._meshflow_diagnostics, flush=True)
+            print("Mesh Flow global diagnostics:", route._meshflow_diagnostics, flush=True)
             self.finished.emit(([route], dropped))
         except Exception as exc:
             self.error.emit(f'{type(exc).__name__}: {exc}\n{traceback.format_exc()}')
@@ -449,7 +449,7 @@ class _CollisionWorker(QThread):
             collision_ids, max_depth = detect_collisions(
                 self._routes, self._mesh, self._standoff, nozzle_radius_mm=nozzle_r)
             elapsed = perf_counter()-started
-            print(f"SmartGrid V5.4 geometry check: {elapsed:.3f}s; flags={len(collision_ids)}", flush=True)
+            print(f"SmartGrid geometry check: {elapsed:.3f}s; flags={len(collision_ids)}", flush=True)
             suggested = 0.0
             if collision_ids:
                 has_hard = max_depth > 0
@@ -576,6 +576,8 @@ class MainWindow(QMainWindow):
 
         self._build_ui()
         self._build_menus()
+        # Start maximized while preserving normal window restore geometry.
+        self.setWindowState(self.windowState() | Qt.WindowState.WindowMaximized)
         _STARTUP_LOG.info('Window constructed: %.3fs since main_window import began',
                           _startup_clock() - _STARTUP_BEGIN)
 
@@ -595,11 +597,18 @@ class MainWindow(QMainWindow):
         self._ribbon = SmartRibbon()
         self._ribbon.set_standoff_from_profile(get_active_profile())
         ribbon_scroll = QScrollArea()
+        self._ribbon_scroll = ribbon_scroll
         ribbon_scroll.setWidget(self._ribbon)
-        ribbon_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        ribbon_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
         ribbon_scroll.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         ribbon_scroll.setWidgetResizable(True)
-        ribbon_scroll.setFixedHeight(RIBBON_H + 4)
+        # Keep the existing content height even when a narrow window needs scrolling.
+        scrollbar = ribbon_scroll.horizontalScrollBar()
+        def adjust_ribbon_height(low, high):
+            extra = scrollbar.sizeHint().height() if high > low else 0
+            ribbon_scroll.setFixedHeight(RIBBON_H + 4 + extra)
+        scrollbar.rangeChanged.connect(adjust_ribbon_height)
+        adjust_ribbon_height(scrollbar.minimum(), scrollbar.maximum())
         ribbon_scroll.setFrameShape(QFrame.Shape.NoFrame)
         ribbon_scroll.setStyleSheet('QScrollArea{background:transparent;border:none;}')
         vl.addWidget(ribbon_scroll)
@@ -705,18 +714,21 @@ class MainWindow(QMainWindow):
         file_menu.addAction('Exit', self.close)
 
         view_menu = mb.addMenu('View')
-        view_menu.addAction('Fit All\tCtrl+Home', lambda: self._viewer and self._viewer.fit_all())
-        view_menu.addAction('Top View',    lambda: self._on_view_set('top'))
-        view_menu.addAction('Bottom View', lambda: self._on_view_set('bottom'))
-        view_menu.addAction('Front View',  lambda: self._on_view_set('front'))
-        view_menu.addAction('Rear View',   lambda: self._on_view_set('rear'))
-        view_menu.addAction('Left View',   lambda: self._on_view_set('left'))
-        view_menu.addAction('Right View',  lambda: self._on_view_set('right'))
-        view_menu.addSeparator()
-        view_menu.addAction('Rotate Left  90',  lambda: self._viewer and self._viewer.roll_view(-90))
-        view_menu.addAction('Rotate Right 90',  lambda: self._viewer and self._viewer.roll_view(+90))
-        view_menu.addSeparator()
+        # Keep the fit shortcut without adding a camera item to View.
+        fit_act = QAction('Fit All', self)
+        fit_act.setShortcut('Ctrl+Home')
+        fit_act.triggered.connect(lambda: self._viewer and self._viewer.fit_all())
+        self.addAction(fit_act)
         view_menu.addAction('View Settings...', self._open_view_settings)
+        # Viewport focus mode is available from the viewport menu and keyboard,
+        # not from the top-level View menu.
+        self._maximize_mesh_action = QAction('Maximize Mesh View', self)
+        self._maximize_mesh_action.setObjectName('maximizeMeshViewAction')
+        self._maximize_mesh_action.setCheckable(True)
+        self._maximize_mesh_action.setShortcut('F11')
+        self._maximize_mesh_action.setShortcutContext(Qt.ShortcutContext.WindowShortcut)
+        self._maximize_mesh_action.toggled.connect(self._set_mesh_view_maximized)
+        self.addAction(self._maximize_mesh_action)
 
         path_menu = mb.addMenu('Path')
         gen_act = QAction('Generate', self)
@@ -733,14 +745,13 @@ class MainWindow(QMainWindow):
         export_menu.addAction('Export OLP...',  self._export_olp)
         export_menu.addAction('Export Mesh...', self._export_mesh)
 
-        self._robots_menu = mb.addMenu('Robots')
-        self._robots_menu.addAction('Manage Robots…', self._open_robot_manager)
-        self._robots_menu.addSeparator()
-        self._refresh_robots_menu()
+        mb.addAction('Robot Settings', self._open_robot_manager)
 
         help_menu = mb.addMenu('Help')
         help_menu.addAction('How to Use SmartGrid...', self._show_help)
         help_menu.addAction('Path Generation Formulas...', self._show_formulas)
+        help_menu.addAction('Robot Settings Help...', self._show_robot_settings_help)
+        help_menu.addAction('View Settings Help...', self._show_view_settings_help)
         help_menu.addSeparator()
         help_menu.addAction('GitHub Repository',
             lambda: QDesktopServices.openUrl(QUrl('https://github.com/sakrish205/SmartGrid')))
@@ -751,43 +762,12 @@ class MainWindow(QMainWindow):
     # Robot profile helpers
     # ------------------------------------------------------------------
 
-    def _refresh_robots_menu(self) -> None:
-        """Repopulate the Robots menu with current profiles (called after manager closes)."""
-        # Remove old profile actions (keep 'Manage Robots…' + separator = first 2 actions)
-        actions = self._robots_menu.actions()
-        for act in actions[2:]:
-            self._robots_menu.removeAction(act)
-
-        profiles, active = load_profiles()
-        if not profiles:
-            no_act = QAction('(no profiles)', self)
-            no_act.setEnabled(False)
-            self._robots_menu.addAction(no_act)
-            return
-
-        for p in profiles:
-            act = QAction(p.name, self, checkable=True)
-            act.setChecked(p.name == active)
-            act.triggered.connect(lambda checked, name=p.name: self._set_active_robot(name))
-            self._robots_menu.addAction(act)
-
-    def _set_active_robot(self, name: str) -> None:
-        from app.robot.robot_profile import set_active_profile
-        set_active_profile(name)
-        self._refresh_robots_menu()
-        profile = get_active_profile()
-        self._ribbon.set_standoff_from_profile(profile)
-        self.statusBar().showMessage(f'Active robot: {name}')
-
     def _open_robot_manager(self) -> None:
-        from app.robot.robot_manager_dialog import RobotManagerDialog
-        dlg = RobotManagerDialog(self)
-        dlg.exec()
-        self._refresh_robots_menu()
-        active = get_active_profile()
-        self._ribbon.set_standoff_from_profile(active)
-        if active:
-            self.statusBar().showMessage(f'Active robot: {active.name}')
+        from app.robot.robot_manager_dialog import RobotSettingsDialog
+        dlg = RobotSettingsDialog(self)
+        if dlg.exec() == QDialog.DialogCode.Accepted:
+            self._ribbon.set_standoff_from_profile(get_active_profile())
+            self.statusBar().showMessage('Robot settings saved. Regenerate the path to apply changes.')
 
     # ------------------------------------------------------------------
     # View helpers
@@ -855,14 +835,20 @@ class MainWindow(QMainWindow):
     # View settings dialog
     # ------------------------------------------------------------------
 
+    def _set_mesh_view_maximized(self, enabled: bool) -> None:
+        # Keep the camera and model intact; only hide the ribbon and status bar.
+        self._ribbon_scroll.setVisible(not enabled)
+        self.statusBar().setVisible(not enabled)
+        self._maximize_mesh_action.setText(
+            'Restore Mesh View' if enabled else 'Maximize Mesh View')
+
     def _open_view_settings(self) -> None:
         dlg = ViewSettingsDialog(self._current_colors, self)
         dlg.colors_changed.connect(self._on_colors_changed)
         if dlg.exec():
             self._current_colors = dlg.colors
             self._save_view_settings()
-        # On cancel: ViewSettingsDialog emits colors_changed with the original
-        # colors, which _on_colors_changed already handles — no extra call needed.
+        # On cancel the dialog restores the original colours live, without saving.
 
     def _on_colors_changed(self, colors: dict[str, str]) -> None:
         if self._viewer is None:
@@ -957,7 +943,7 @@ class MainWindow(QMainWindow):
         started = perf_counter()
         self._viewer.load_mesh(model.data)
         _STARTUP_LOG.info("Mesh viewer upload: %.3fs", perf_counter()-started)
-        print(f"SmartGrid V5 initial viewer upload: {perf_counter()-started:.3f}s", flush=True)
+        print(f"SmartGrid initial viewer upload: {perf_counter()-started:.3f}s", flush=True)
         self._viewer.enable_bbox_clicking(self._on_bbox_region_clicked)
 
         self._ribbon.set_model_loaded(True)
@@ -1420,7 +1406,7 @@ class MainWindow(QMainWindow):
                                 show_waypoints=self._ribbon.is_show_waypoints(),
                                 collision_ids=self._collision_ids)
         render_seconds = perf_counter()-render_start
-        print(f"SmartGrid V5.4 route display: {render_seconds:.3f}s", flush=True)
+        print(f"SmartGrid route display: {render_seconds:.3f}s", flush=True)
         self.statusBar().showMessage(f'Path complete: {sum(len(r.passes) for r in routes)} passes; {len(self._collision_ids)} validation flags.')
         self._ribbon.update_route_stats(routes, self._ribbon.current_unit)
         self._ribbon.set_path_exists(bool(routes))
@@ -1523,7 +1509,7 @@ class MainWindow(QMainWindow):
         self.statusBar().showMessage(
             f'Path generation complete  —  {total_passes} passes, {total_conns} connections.'
             '  ⚠ Collision check failed (see details).')
-        print(f'SmartGrid V5.4 collision check failed: {msg}', flush=True)
+        print(f'SmartGrid collision check failed: {msg}', flush=True)
         QMessageBox.warning(self, 'Collision check failed',
             'The collision check could not complete — the path has been generated '
             'but collisions have not been verified.\n\n'
@@ -1701,11 +1687,11 @@ most common default).</p>
 
 <h3>2 · Select mode and regions</h3>
 <p>Click the bounding-box faces or ribbon region controls. Boundary Box, Adaptive and Conform include selected sides. Mesh Flow excludes checked sides: None requests all eligible sides; All excludes all sides.</p>
-<ul><li>Boundary Box: axis-aligned raster.</li><li>Adaptive: surface-adapted straight raster.</li><li>Conform: surface-following raster.</li><li>Mesh Flow: automatic regional raster direction, exterior envelope and validated linear strokes, combined into one global sequence.</li></ul>
+<ul><li>Boundary Box: axis-aligned raster.</li><li>Adaptive: sampled depth-grid raster.</li><li>Conform: sliced surface raster with a uniform directional offset.</li><li>Mesh Flow: automatic regional raster direction, exterior envelope and validated linear strokes, combined into one global sequence.</li></ul>
 <h3>3 · Robot settings and parameters</h3>
-<p>Choose a robot profile in Robots. The profile supplies optimal standoff unless Custom is checked. Without a profile, standoff is editable. Confirm model units, pitch (lane centre spacing), and positive Mesh Flow standoff. Pitch is not a calibrated spray footprint. Mesh Flow selects direction automatically and uses fitted knots rather than uniform waypoint resampling. Other modes retain their existing spacing controls.</p>
+<p>Open Robot Settings directly from the menu bar. Save one configuration with spray speed, maximum orientation change, approach speed, optimal/minimum/maximum standoff and nozzle radius. Approach speed is stored only; application to controller export is deferred. Saved settings supply optimal standoff unless Custom is checked. Before settings are saved, standoff is editable. Regenerate after changing settings. Confirm model units, pitch (lane centre spacing), and positive Mesh Flow standoff. Pitch is a nominal spacing input; actual spacing depends on the mode. It is not a calibrated spray footprint. Boundary Box ignores standoff. Mesh Flow selects direction automatically and uses fitted knots rather than uniform waypoint resampling. Other modes use the Waypoints Custom interval when enabled. Waypoints and Standoff are two aligned rows; each Custom checkbox controls its own input.</p>
 <h3>4 · Generate and inspect</h3>
-<p>Generate the path. In Mesh Flow, blue/red indicate forward/reverse painting, pink air travel and yellow waypoints. Other modes retain their existing colours. Review validation flags separately. Arrows shows travel arrowheads along the ordered painting path and the existing outward orientation ticks. Display &gt; Show Connectors hides only travel lines; waypoints, trajectory, collision checks and exports are unchanged.</p>
+<p>Generate the path. In Mesh Flow, the configured forward/reverse colours indicate painting direction, with separate colours for air travel and waypoints. Other modes retain their existing colours. Review validation flags separately. Arrows shows travel arrowheads along the ordered painting path and the existing outward orientation ticks. View &gt; View Settings groups controls in expandable categories. Direction &amp; Orientation changes the two marker colours independently without changing paint lines, connectors or waypoints. OK saves; Cancel restores the previous colours. Display &gt; Show Connectors hides only travel lines; waypoints, trajectory, collision checks and exports are unchanged.</p>
 <h3>5 · Export and validate</h3>
 <p>Use Export for JSON, CSV, path STL and available OLP formats. Global Mesh Flow OLP export remains preview-only. Resolve hard validation findings and review orientation warnings. TCP rotation checks are geometric, within each painting pass; they do not establish robot reachability, connector orientation, physical calibration or swept-volume safety. Validate in the target cell before execution.</p>
 <h3>6 · Startup</h3>
@@ -1726,74 +1712,31 @@ For updates and full documentation visit the
         vl.addWidget(btns)
         dlg.exec()
 
-    def _show_formulas(self) -> None:
+    def _show_help_page(self, title: str, html: str) -> None:
         dlg = QDialog(self)
-        dlg.setWindowTitle('Path Generation Formulas')
-        dlg.setMinimumSize(640, 560)
-        vl = QVBoxLayout(dlg)
-        vl.setContentsMargins(16, 16, 16, 12)
-
-        tb = QTextBrowser()
-        tb.setOpenExternalLinks(True)
-        tb.setStyleSheet('font-family:"Segoe UI",Arial;font-size:12px;')
-        tb.setHtml('''
-<h2 style="margin-top:0">Path Generation — Formulas &amp; Logic</h2>
-<p style="color:#555">Per-mode algorithm summary; see README.md for workflow and limitations.</p>
-
-<h3>Standoff &amp; TCP frame</h3>
-<p>Geometric convention: outward normal n; tool Z = -n, X = projected tangent, Y = Z × X. Rotation columns form a right-handed frame. Mesh Flow uses a regional outward direction and a common raster tangent, including reverse passes. Other modes retain their existing geometry and tangent sources. Neutral normal fields are not universally tool Z. Within-pass rotation is measured using acos(clamp((trace(RiᵀRj)-1)/2,-1,1)); normal-angle checks are retained. Controller conventions require separate calibration.</p>
-<h3>Segment Stitching (all surface modes)</h3>
-<p>Raw plane-intersection output is a bag of unordered <code>(N, 2, 3)</code> segments.
-Stitcher builds a graph: endpoints are quantized to a 0.1&nbsp;&micro;m grid (tolerance
-<code>1e&minus;4</code>&nbsp;mm) and assigned node IDs via <code>np.unique</code>. Degree-1 nodes
-are open endpoints (chain starts); degree-2 nodes are interior; degree-0 or empty graph returns
-<code>[]</code> immediately (degenerate plane, no crash). A depth-first walk visits every edge once
-and collects ordered polylines. Multiple chains per plane (holes, disconnected panels) are all
-returned — <code>_significant_polylines</code> then keeps every chain &ge; 10% of the longest.</p>
-
-<h3>Boundary Box</h3>
-<p>Flat plane fixed at <code>bbox_max[face_axis] + standoff_mm</code>. Pass positions evenly
-spaced <code>step_min + pitch/2 … step_max</code> at interval <code>pitch</code>; passes
-alternate direction (boustrophedon, even index = forward).</p>
-
-<h3>Adaptive</h3>
-<p><code>mean_n</code> = mean normal of forward-facing faces. Orthonormal basis
-<code>pass_vec = normalize(mean_n &times; up)</code>,
-<code>step_vec = normalize(pass_vec &times; mean_n)</code>. Per step position, the outermost
-depth of a &plusmn;<code>pitch&times;0.65</code> vertex band sets that row's spray-plane depth
-(<code>mean_n</code>-tilted, not world-axis). Each pass is a straight polyline through the
-H&times;V grid intersections.</p>
-
-<h3>Conform</h3>
-<p>Same <code>mean_n</code>/<code>pass_vec</code>/<code>step_vec</code> basis as Adaptive, but
-cutting planes (<code>plane_normal = step_vec</code>) are intersected against the actual mesh
-via <code>trimesh.intersections.mesh_plane</code> — paths lie exactly on the surface. Segments
-pass a forward-hemisphere filter (<code>face_normals &middot; mean_n &ge; 0</code>, not the
-region classifier) so boundary/transition faces are included, then are stitched into polylines
-and RDP-simplified (&epsilon; = 0.3&nbsp;mm). Standoff is a uniform shift
-<code>pts += standoff_mm &times; mean_n</code>.</p>
-
-<h3>Mesh Flow V5.4 raster geometry (V5.7 connector recovery)</h3>
-<ol><li>Exclusive named-region ownership: score = 0.75 |normal axis| + 0.25 clipped normalized side position, subject to eligibility.</li>
-<li>Area-weighted PCA estimates a direction; project into the scan plane: d = normalize(u - (u·n)n), s = normalize(n × d). Compare two orthogonal candidate frames using pilot lanes.</li>
-<li>Lane count N = max(1, ceil(span/pitch)); actual step = span/N. Sample centred lanes.</li>
-<li>Intersect triangles with each plane. Select the outermost directional envelope of all intersecting segments, retaining selected-region intervals only.</li>
-<li>Fit exterior linear support segments to the directional offset surface. Tolerance = min(5 mm, 0.1 × standoff). Shift least-squares fit outward; subdivide if tolerance or exterior checks fail.</li>
-<li>Alternate painting direction, compare bounded ordering candidates and validate exterior connectors. Combine regions into one global sequence. Reject unresolved intersections, partial overlaps and unsafe geometry.</li></ol>
-<p>Directional standoff is not exact nearest-surface distance. Rejected intervals may leave incomplete coverage. No physical robot or coating guarantee.</p>
-<hr>
-<p style="color:#555;font-size:11px">
-See README.md for workflow, limitations and release notes.
-</p>
-''')
-        vl.addWidget(tb)
-
-        btns = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
-        btns.rejected.connect(dlg.reject)
-        btns.accepted.connect(dlg.accept)
-        btns.button(QDialogButtonBox.StandardButton.Close).clicked.connect(dlg.accept)
-        vl.addWidget(btns)
+        dlg.setWindowTitle(title)
+        dlg.resize(690, 560)
+        dlg.setMinimumSize(480, 360)
+        layout = QVBoxLayout(dlg)
+        browser = QTextBrowser()
+        browser.setOpenExternalLinks(True)
+        browser.setStyleSheet('font-family:"Segoe UI",Arial;font-size:12px;')
+        browser.setHtml(html)
+        layout.addWidget(browser)
+        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
+        buttons.rejected.connect(dlg.reject)
+        buttons.button(QDialogButtonBox.StandardButton.Close).clicked.connect(dlg.accept)
+        layout.addWidget(buttons)
         dlg.exec()
+
+    def _show_formulas(self) -> None:
+        self._show_help_page('Path Generation Formulas', '<h2>Path generation — formulas and logic</h2>\n<p>Lengths below are in millimetres after model-unit conversion. P = nominal pitch input; h = standoff; n = outward unit direction; d = pass direction; s = spacing direction. Pitch is not a calibrated spray footprint. Actual spacing and offset semantics differ by mode.</p>\n<h3>1. Boundary Box</h3>\n<p>The selected face fixes coordinate x[a] = bbox_max[a] for a positive side, or bbox_min[a] for a negative side. The other two coordinates follow the pass and step axes; vertical swaps those axes. Actual step q = 0.85 P. For a span W ≤ q, use the midpoint; otherwise step positions are lo + q/2 + kq while below hi. Each pass runs between the two pass-axis bounds, with alternating direction. <b>Standoff is ignored in this generator</b>; the plane stays on the bounding-box face. This is not a surface offset or clearance guarantee.</p>\n<h3>2. Adaptive</h3>\n<p>From the selected basis faces, compute n = normalize(mean(face normals)); d = normalize(n × up), with an alternate axis when parallel; s = normalize(d × n). Use forward-facing vertices to define extents of d and s. Named sides use the signed canonical face-normal component &gt; 0; other selections use normal · n ≥ 0.</p>\n<p>For each extent W, N = max(1, round(W/P)), q = W/N and centred positions t[k] = lo + (k + 0.5)q. For each grid cell (p, t), consider vertices within ±2P in both projected coordinates. D is the maximum vertex projection onto n; use row maximum, then global maximum if the narrower set is empty. Grid waypoint x = (D + h)n + p d + t s. Rows or columns form alternating piecewise-linear passes. Resampling preserves grid intersections. This is sampled vertex depth, not exact ray-based surface offset or constant nearest-surface clearance.</p>\n<h3>3. Conform</h3>\n<p>Use the same basis construction; swap pass/step directions for vertical mode. Expand the selected projected extent by 0.001 mm at either end. N = max(1, round(W/P)); q = W/N; centred cut planes satisfy x · s = lo + (k + 0.5)q. Intersect the actual mesh with each plane. Filter faces by signed canonical component for named regions, or normal · n ≥ 0 otherwise. Remove zero-length segments, stitch chains, and keep the longest chain, filter secondary chains below max(0.1P, 5 mm) or more than 65 degrees from the primary direction (ignoring sign), and retain at most six chains. Simplify using Ramer–Douglas–Peucker tolerance 0.3 mm, offset xTCP = x_surface + hn for positive h, optionally resample and prune collinear points. Alternation counts nonempty planes.</p>\n<p><b>Known limitations:</b> the generator does not populate per-waypoint normals and tangents itself; the uniform regional offset does not maintain constant nearest-surface distance on curved workpieces. Both remain open regression findings.</p>\n<h3>4. Mesh Flow</h3>\n<p>Checked named sides are exclusions. Eligible named-region overlaps are assigned using 0.75 times the normal component on the selected coordinate axis (without multiplying by side sign in the current code) + 0.25 times normalized signed side position, clipped to [-1,1]. Explicit triangle masks are preserved. Area-weighted geometry estimates a raster direction; d lies in the outward scan plane, s = normalize(n × d). Compare orthogonal candidate frames using up to five pilot lanes, preferring nonempty lanes, useful projected area and lower fragmentation.</p>\n<p>For projected span W, N = max(1, ceil(W/P)), q = W/N. With region centre c, lane k satisfies (x − c) · s = lo + (k + 0.5)q. Intersect triangles and retain selected intervals of the outermost envelope in n. Require h &gt; 0. Fit piecewise-linear support segments with tolerance e = min(5 mm, 0.1h). For envelope height H(u), fit a slope and shift its line outward by max(H − line); accept only if height error is within e and exterior clearance checks pass. Otherwise subdivide using directional target H + h + e/2, retaining only feasible joins. Clearance threshold = max(10 geometric epsilon, min(0.5 mm, 0.05h)).</p>\n<p>Directional standoff is measured along the spray axis, not nearest Euclidean distance. Waypoint positions are fitted knots, not uniformly spaced samples. Alternate passes; test bounded connector ordering and exterior recovery, then global continuity and stroke conflicts. Connectors are spray-off travel in Mesh Flow. Failed validation rejects the route; rejected intervals may leave coverage gaps. This is geometry preview, not coating or robot certification.</p>\n<h3>Shared waypoint spacing and orientation</h3>\n<p>Polyline length L = sum(||x[i+1] − x[i]||). For supported custom resampling interval w, use M = max(2, round(L/w)+1) samples at arc lengths jL/(M−1), with linear interpolation and exact endpoints; additional required knots may be retained. Thus actual spacing is approximate. Mesh Flow uses its own fit instead.</p>\n<p>Geometric orientation uses tool Z = −n, X = normalized projected tangent, Y = Z × X, where frame construction is supported. Mesh Flow uses a regional outward direction and common raster tangent even on reverse passes. Travel arrows show path order, not tool orientation. Within-pass full frame rotation angle in degrees is acos(clamp((trace(RiᵀRj)−1)/2, −1, 1)) × 180/π; normal-change checks also apply. These checks are not robot joint or connector orientation validation.</p>\n<h3>Collision and export</h3><p>Geometry tests examine painting and connector segments using mesh proximity/intersection and nozzle-radius thresholds. The nozzle approximation does not model the entire gun or robot. Non-watertight meshes can make inside/outside tests indeterminate. Review all findings and independently validate the physical cell and controller before execution. Mesh Flow global OLP output remains preview-only.</p>')
+
+    def _show_robot_settings_help(self) -> None:
+        self._show_help_page('Robot Settings Help', '<h2>Robot Settings</h2><p>Open <b>Robot Settings</b> directly from the menu bar. There is one saved configuration, not a profile manager.</p><h3>Motion</h3><ul><li><b>Spray speed (mm/s):</b> used by the OLP “From Robot Settings” speed option, converted to mm/min by multiplying by 60. Does not change geometric waypoints.</li><li><b>Max orientation change (degrees):</b> threshold for geometric within-pass orientation warnings. Does not automatically correct orientation and is not a joint limit.</li><li><b>Approach speed (mm/s):</b> stored for future integration; current exporters do not use it.</li></ul><h3>Standoff</h3><ul><li><b>Optimal standoff (mm):</b> supplies the default ribbon distance when Custom is unchecked. Adaptive and Conform shift along a regional normal; Mesh Flow uses directional offset; Boundary Box ignores it.</li><li><b>Minimum standoff (mm):</b> lower range limit for the saved-setting ribbon control.</li><li><b>Maximum standoff (mm):</b> upper range limit for that control. Save requires minimum ≤ optimal ≤ maximum. Custom overrides the saved range; it is not a safety authorization.</li></ul><h3>Collision</h3><p><b>Nozzle radius (mm):</b> enters geometric near-miss/clearance checks. It is not a complete gun-body or swept-volume model.</p><h3>Save and use</h3><p>Save persists the single configuration and migrates an active legacy profile while retaining hidden values. Cancel leaves stored settings untouched. With no saved configuration, manual standoff remains editable when a mesh is loaded. Regenerate after changing geometric settings. Use calibrated process values, not example defaults. Robot reachability, joint limits, physical TCP and fixture clearance require separate validation.</p>')
+
+    def _show_view_settings_help(self) -> None:
+        self._show_help_page('View Settings Help', '<h2>View Settings</h2><p>Open View › View Settings. Click a category header to expand or collapse it. Scroll if needed; the buttons remain below the categories. The dialog can be resized or maximized. For a larger mesh viewport, press F11 or choose Maximize Mesh View in the viewport context menu; repeat to restore the ribbon and status bar.</p><ul><li><b>Model &amp; Environment:</b> background, mesh surface, bounding box and grid line colours.</li><li><b>Path &amp; Connectors:</b> forward/reverse pass colours, connector colour and pass thickness.</li><li><b>Direction &amp; Orientation:</b> independent travel arrow and tool orientation marker colours, and arrow thickness. Changing marker colours does not recolour the passes or connectors.</li><li><b>Waypoints:</b> colour and size.</li><li><b>Face Selection:</b> selected and excluded face colours.</li><li><b>Mesh Display:</b> Solid, Solid + Edges or Wireframe.</li></ul><p>Click colour swatches to choose colours. Changes preview live. OK saves the current preferences; Cancel or Escape restores the original preview. Reset to defaults restores the default values in the preview; OK commits them. These controls are display-only and do not change geometry, validation or exports. Show Connectors hides connector lines only.</p>')
 
     def _show_about(self) -> None:
         dlg = QDialog(self)
@@ -1808,7 +1751,7 @@ See README.md for workflow, limitations and release notes.
         tb.setFrameShape(QFrame.Shape.NoFrame)
         tb.setStyleSheet('font-family:"Segoe UI",Arial;font-size:12px;background:transparent;')
         tb.setHtml('''
-<h2 style="margin:0 0 4px 0">SmartGrid  <span style="font-weight:normal;font-size:13px;color:#555">v1.11 · checkpoint V5.7</span></h2>
+<h2 style="margin:0 0 4px 0">SmartGrid</h2>
 <p style="margin:0 0 12px 0;color:#555">3D Surface Grid &amp; Pitch Mapper</p>
 <p>Robotic spray-paint toolpath planner for STL, OBJ and STEP meshes.<br>
 Supports Boundary Box, Adaptive, Conform and Mesh Flow path modes

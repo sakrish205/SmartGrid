@@ -20,8 +20,9 @@ def mesh_flow_route():
     route = generate_mesh_flow_route(
         data, region,
         lane_pitch_strategy=LanePitchStrategy.EXPLICIT_SETTING,
-        explicit_pitch_mm=30.0,
+        explicit_pitch_mm=30.0, standoff_mm=10.0,
     )
+    assert len(route.passes) >= 2 and route.connections
     return route
 
 

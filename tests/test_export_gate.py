@@ -13,7 +13,7 @@ from app.meshflow.open_decisions import (
     ProcessConstraints,
     ToolAxisConvention,
 )
-from app.path.path_model import PaintPass, PaintRoute
+from app.path.path_model import PaintPass, PaintRoute, RouteValidationReport, ValidationStatus
 
 
 def _simple_route() -> PaintRoute:
@@ -63,31 +63,36 @@ def test_robot_executable_blocked_when_hard_violation():
         enforce_export_gate(route, mesh, tolerances, ABB_TOOL_AXIS_CONVENTION, ExportKind.ROBOT_EXECUTABLE)
 
 
-def test_robot_executable_blocked_when_convention_unverified_even_if_passed():
-    """The redundant safety net: proves a Fanuc/Dürr route can never pass
-    regardless of how its other findings read."""
-    mesh = trimesh.creation.box(extents=[400, 400, 400])
-    route = _simple_route()
-    tolerances = AcceptanceTolerances(surface_deviation_mm=1.0, orientation_jump_deg=5.0)
-    constraints = ProcessConstraints(standoff_range_mm=(-1.0, 1.0))
+def test_robot_executable_blocked_when_convention_unverified_even_if_passed(monkeypatch):
+    """Isolate the redundant convention gate, independent of validation findings."""
+    from app.meshflow import export_gate
+    report = RouteValidationReport(region_id='TOP', status=ValidationStatus.PASSED)
+    monkeypatch.setattr(export_gate, 'validate_route_hard_gates', lambda *a, **k: report)
     unverified = ToolAxisConvention(controller='FANUC', verified=False)
     with pytest.raises(ExportBlocked):
-        enforce_export_gate(
-            route, mesh, tolerances, unverified, ExportKind.ROBOT_EXECUTABLE,
-            process_constraints=constraints,
-        )
+        enforce_export_gate(_simple_route(), None, AcceptanceTolerances(),
+                            unverified, ExportKind.ROBOT_EXECUTABLE)
 
 
-def test_robot_executable_passes_and_proceeds_when_fully_validated():
-    mesh = trimesh.creation.box(extents=[400, 400, 400])
-    route = _simple_route()
-    tolerances = AcceptanceTolerances(surface_deviation_mm=1.0, orientation_jump_deg=5.0)
-    constraints = ProcessConstraints(standoff_range_mm=(-1.0, 1.0))
-    report = enforce_export_gate(
-        route, mesh, tolerances, ABB_TOOL_AXIS_CONVENTION, ExportKind.ROBOT_EXECUTABLE,
-        process_constraints=constraints,
-    )
-    assert report.exportable is True
+def test_robot_executable_gate_accepts_verified_passed_report_only(monkeypatch):
+    """Structural gate test: a synthetic PASSED report does not certify geometry."""
+    from app.meshflow import export_gate
+    report = RouteValidationReport(region_id='TOP', status=ValidationStatus.PASSED)
+    monkeypatch.setattr(export_gate, 'validate_route_hard_gates', lambda *a, **k: report)
+    result = enforce_export_gate(_simple_route(), None, AcceptanceTolerances(),
+                                 ABB_TOOL_AXIS_CONVENTION, ExportKind.ROBOT_EXECUTABLE)
+    assert result is report and result.exportable
+
+
+def test_geometric_preview_cannot_be_exported_as_executable():
+    from tests.test_safety_validator import _fixture, _configured
+    route, mesh = _fixture()
+    tolerances, constraints = _configured()
+    with pytest.raises(ExportBlocked) as exc:
+        enforce_export_gate(route, mesh, tolerances, ABB_TOOL_AXIS_CONVENTION,
+                            ExportKind.ROBOT_EXECUTABLE, process_constraints=constraints)
+    assert exc.value.report.status is ValidationStatus.INCOMPLETE
+    assert not exc.value.report.exportable
 
 
 def test_geometry_only_never_raises_regardless_of_validation_status():

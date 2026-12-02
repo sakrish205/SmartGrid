@@ -109,6 +109,10 @@ class MeshViewer(QWidget):
         menu.addSeparator()
         menu.addAction('Rotate Left  90°').triggered.connect(lambda: self.roll_view(-90))
         menu.addAction('Rotate Right 90°').triggered.connect(lambda: self.roll_view(+90))
+        maximize_action = self.window().findChild(QAction, 'maximizeMeshViewAction')
+        if maximize_action is not None:
+            menu.addSeparator()
+            menu.addAction(maximize_action)
         menu.exec(self.mapToGlobal(pos))
 
     # ------------------------------------------------------------------
@@ -632,13 +636,13 @@ class MeshViewer(QWidget):
                     mid_pts_list.append(paint_pass.points[1:-1])
 
                 if show_arrows:
-                    direction_buckets.setdefault(color, []).extend(_travel_arrow_segments(
+                    direction_buckets.setdefault(self._colors.get('travel_marker', '#F97316'), []).extend(_travel_arrow_segments(
                         paint_pass.points, paint_pass.normals, route.spray_normal, arrow_len))
                     _chev_idx = (np.arange(len(paint_pass.points))
                                  if show_waypoints else None)
                     _add_pass_chevrons(
                         self.plotter, self._actors,
-                        paint_pass.points, color, arrow_len,
+                        paint_pass.points, self._colors.get('orientation_marker', '#3B82F6'), arrow_len,
                         f'arr_{ri}_{paint_pass.id}_{paint_pass.sub_index}',
                         line_width=float(self._colors.get('arrow_line_width', '4.0')),
                         face_normal=route.spray_normal,
@@ -724,7 +728,8 @@ class MeshViewer(QWidget):
 
     def apply_colors(self, colors: dict[str, str]) -> None:
         """Apply a colour dict live — updates all existing actors immediately."""
-        self._colors = dict(colors)
+        self._colors = {**_COLOR_DEFAULTS, **colors}
+        colors = self._colors
 
         self.plotter.set_background(colors['background'])
 
@@ -755,6 +760,10 @@ class MeshViewer(QWidget):
         for key, actor in self._actors.items():
             if key.startswith('pass_'):
                 pass  # rerun show_route to change pass colors
+            elif key.startswith('arr_direction_'):
+                actor.GetProperty().SetColor(*_hex_to_rgb(colors['travel_marker']))
+            elif key.startswith('arr_') and key.endswith('_chev'):
+                actor.GetProperty().SetColor(*_hex_to_rgb(colors['orientation_marker']))
             elif key.startswith('conn_'):
                 actor.GetProperty().SetColor(*(_hex_to_rgb("#FF69B4") if getattr(self,"_meshflow_colors",False) else con_rgb))
             elif key.startswith('wpt_'):

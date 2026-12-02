@@ -24,11 +24,13 @@ def flat_panel_mesh():
     return box.subdivide().subdivide()
 
 
-def test_build_regions_accepted_for_clean_flat_region(flat_panel_mesh):
+def test_build_regions_flat_candidate_requires_coverage_review(flat_panel_mesh):
     data = preprocess(flat_panel_mesh, 'panel.stl', up_axis=2)
     regions = build_regions(data, ['TOP'])
     assert len(regions) == 1
-    assert regions[0].confidence is RegionConfidence.ACCEPTED   # spec §15.1 row 1
+    assert regions[0].confidence is RegionConfidence.FLAGGED
+    assert len(regions[0].face_indices) > 0
+    assert "coverage review" in " ".join(regions[0].confidence_reasons)
 
 
 def test_generate_mesh_flow_route_serpentine_alternation(flat_panel_mesh):
@@ -38,7 +40,7 @@ def test_generate_mesh_flow_route_serpentine_alternation(flat_panel_mesh):
     route = generate_mesh_flow_route(
         data, region,
         lane_pitch_strategy=LanePitchStrategy.EXPLICIT_SETTING,
-        explicit_pitch_mm=30.0,
+        explicit_pitch_mm=30.0, standoff_mm=10.0,
     )
     assert route.total_passes >= 2
     forwards = [p.is_forward for p in route.passes]
@@ -55,7 +57,7 @@ def test_generate_mesh_flow_route_on_curved_region():
     route = generate_mesh_flow_route(
         data, region,
         lane_pitch_strategy=LanePitchStrategy.EXPLICIT_SETTING,
-        explicit_pitch_mm=20.0,
+        explicit_pitch_mm=20.0, standoff_mm=10.0,
     )
     assert route.total_passes > 0
 
@@ -86,7 +88,7 @@ def test_generate_mesh_flow_route_passes_stay_in_plane_order():
     route = generate_mesh_flow_route(
         data, region,
         lane_pitch_strategy=LanePitchStrategy.EXPLICIT_SETTING,
-        explicit_pitch_mm=20.0,
+        explicit_pitch_mm=20.0, standoff_mm=10.0,
     )
     positions = [p.slice_position for p in route.passes]
     assert positions == sorted(positions)
@@ -112,17 +114,14 @@ def test_generate_mesh_flow_route_applies_standoff_and_normals(flat_panel_mesh):
         assert np.allclose(dists, 10.0, atol=1e-6)
 
 
-def test_generate_mesh_flow_route_zero_standoff_leaves_points_on_surface(flat_panel_mesh):
+@pytest.mark.parametrize('standoff_mm', [0.0, -1.0, float('nan')])
+def test_generate_mesh_flow_route_rejects_invalid_standoff(flat_panel_mesh, standoff_mm):
     data = preprocess(flat_panel_mesh, 'panel.stl', up_axis=2)
     region = build_regions(data, ['TOP'])[0]
-
-    route = generate_mesh_flow_route(
-        data, region,
-        lane_pitch_strategy=LanePitchStrategy.EXPLICIT_SETTING,
-        explicit_pitch_mm=30.0,
-    )
-    for p in route.passes:
-        assert p.normals is None
+    with pytest.raises(ValueError, match='positive configured spray standoff'):
+        generate_mesh_flow_route(data, region,
+            lane_pitch_strategy=LanePitchStrategy.EXPLICIT_SETTING,
+            explicit_pitch_mm=30.0, standoff_mm=standoff_mm)
 
 
 def test_generate_mesh_flow_route_standoff_never_lands_inside_curved_mesh():
@@ -146,21 +145,27 @@ def test_generate_mesh_flow_route_standoff_never_lands_inside_curved_mesh():
     assert not inside.any(), "some offset waypoints landed inside the mesh"
 
 
-def test_generate_mesh_flow_route_standoff_distance_accurate_on_curved_mesh():
+def test_generate_mesh_flow_route_directional_standoff_accurate_on_curved_mesh():
+    """directional exterior envelope: test along spray axis, not Euclidean nearest."""
+    from app.meshflow.geometry import Geometry
     cyl = trimesh.creation.cylinder(radius=50.0, height=200.0, sections=64)
     data = preprocess(cyl, 'cyl.stl', up_axis=2)
     region = build_regions(data, ['FRONT'])[0]
-
-    route = generate_mesh_flow_route(
-        data, region,
+    route = generate_mesh_flow_route(data, region,
         lane_pitch_strategy=LanePitchStrategy.EXPLICIT_SETTING,
-        explicit_pitch_mm=20.0, standoff_mm=10.0,
-    )
+        explicit_pitch_mm=20.0, standoff_mm=10.0)
+    assert route.passes
+    geom = Geometry(cyl)
+    selected = set(region.face_indices)
     for p in route.passes:
-        _closest, dists, _tri = cyl.nearest.on_surface(p.points)
-        assert np.allclose(dists, 10.0, atol=1.0), (
-            f"standoff deviation too large on curved surface: {dists}"
-        )
+        for a, b in zip(p.points[:-1], p.points[1:]):
+            assert geom.exterior_segment(a, b, route.spray_normal, clearance=0.5)
+            for f in np.linspace(0, 1, 11):
+                q = a + f * (b-a)
+                ds, ids = geom.ray_hits(q, -route.spray_normal)
+                assert len(ds), 'spray ray missed workpiece'
+                assert 10.0 - 1e-6 <= ds[0] <= 11.0 + 1e-6
+                assert any(int(i) in selected for i in ids[ds <= ds[0]+geom.eps*10])
 
 
 def test_interpolate_normals_restricted_to_region_ignores_a_closer_decoy_part():
@@ -234,13 +239,8 @@ def test_generate_mesh_flow_route_self_corrects_a_partially_flipped_curved_regio
     )
 
 
-def test_generate_mesh_flow_route_whole_flat_region_flip_is_fix_as_job_not_fix_c(flat_panel_mesh):
-    """Documents the honest boundary of Fix C, as a regression guard against
-    ever claiming more than it delivers: a WHOLE flat region flipped, with no
-    correctly-oriented local neighbor to disagree with, is NOT something a
-    local check can catch — app.mesh.loader's load-time repair (Fix A,
-    tests/test_mesh_loader.py) is what actually has to prevent this, by
-    construction, before core_generator ever sees the mesh."""
+def test_generate_mesh_flow_route_named_side_keeps_outward_normal_when_winding_flipped(flat_panel_mesh):
+    """Named side is authoritative; winding of a complete flat region cannot reverse it."""
     data = preprocess(flat_panel_mesh, 'panel.stl', up_axis=2)
     region = build_regions(data, ['TOP'])[0]
     face_indices = region.face_indices.copy()
@@ -258,11 +258,8 @@ def test_generate_mesh_flow_route_whole_flat_region_flip_is_fix_as_job_not_fix_c
     )
     assert route.total_passes > 0
     for p in route.passes:
-        assert np.all(p.normals[:, 2] < 0), (
-            "if this ever starts failing, Fix C's local check started correcting "
-            "whole-flat-region flips somehow -- re-verify the mechanism before "
-            "treating that as good news, since the geometry says it shouldn't be possible"
-        )
+        assert np.allclose(p.normals, [0., 0., 1.])
+        assert np.allclose(p.points[:, 2], 60.0, atol=1e-6)
 
 
 def test_resolve_lane_pitch_from_width_overlap_raises_open_decision_blocked():

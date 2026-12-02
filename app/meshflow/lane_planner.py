@@ -18,7 +18,7 @@ def resolve_lane_pitch(
     width_overlap: tuple[float, float] | None = None,
     reference_pitch_mm: float | None = None,
 ) -> float:
-    """R4 ΓÇö only EXPLICIT_SETTING is implemented (decision #1)."""
+    """R4 — require explicit pitch, calibrated width/overlap or calibrated reference pitch."""
     if strategy is LanePitchStrategy.EXPLICIT_SETTING:
         value = explicit_mm
     elif strategy is LanePitchStrategy.FROM_WIDTH_OVERLAP:
@@ -29,6 +29,8 @@ def resolve_lane_pitch(
             raise ValueError("overlap must be a fraction in [0,1)")
         value = width * (1-overlap)
     elif strategy is LanePitchStrategy.FROM_REFERENCE:
+        if reference_pitch_mm is None:
+            raise OpenDecisionBlocked(1, "calibrated reference pitch is required")
         value = reference_pitch_mm
     else:
         raise ValueError(f"unknown lane pitch strategy {strategy}")

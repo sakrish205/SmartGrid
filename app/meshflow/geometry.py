@@ -45,13 +45,13 @@ class Geometry:
         now = perf_counter()
         if stage is not None:
             self.stage = stage
-            print(f'Mesh Flow V5.2: {stage}', flush=True)
+            print(f'Mesh Flow: {stage}', flush=True)
             self._last_report = now
         elif now - self._last_report >= 5:
-            print(f'Mesh Flow V5.2: still processing {self.stage}; clearance checks={self.cache_misses}, reused={self.cache_hits}', flush=True)
+            print(f'Mesh Flow: still processing {self.stage}; clearance checks={self.cache_misses}, reused={self.cache_hits}', flush=True)
             self._last_report = now
         if self.deadline is not None and now >= self.deadline:
-            raise TimeoutError(f'Mesh Flow V5.2: search budget exceeded at {self.stage}; no incomplete route published. Try one region or increase SMARTGRID_MESH_FLOW_TIMEOUT_S.')
+            raise TimeoutError(f'Mesh Flow: search budget exceeded at {self.stage}; no incomplete route published. Try one region or increase SMARTGRID_MESH_FLOW_TIMEOUT_S.')
 
     def ray_hits(self, origin, direction, max_dist=np.inf, ids=None):
         """Two-sided Moller-Trumbore ray hits. No mesh winding dependency."""

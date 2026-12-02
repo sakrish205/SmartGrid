@@ -83,6 +83,44 @@ def set_active_profile(name: str) -> None:
     save_profiles(profiles, active_name=name)
 
 
+def save_single_settings(profile: RobotProfile) -> None:
+    """Preserve old file on first conversion and atomically save one active profile."""
+    import math
+    import os
+    import tempfile
+    from datetime import datetime
+    from dataclasses import replace
+    profile = replace(profile, name='Robot Settings')
+    values = (profile.tcp_spray_speed_mmps, profile.approach_speed_mmps, profile.max_orientation_change_deg,
+              profile.standoff_min_mm, profile.standoff_optimal_mm,
+              profile.standoff_max_mm, profile.nozzle_radius_mm)
+    if not all(math.isfinite(v) for v in values):
+        raise ValueError('All settings must be finite.')
+    if not 0 < profile.standoff_min_mm <= profile.standoff_optimal_mm <= profile.standoff_max_mm:
+        raise ValueError('Require minimum standoff ≤ optimal standoff ≤ maximum standoff, all positive.')
+    if not (profile.tcp_spray_speed_mmps > 0 and profile.approach_speed_mmps > 0
+            and 0 < profile.max_orientation_change_deg <= 90 and profile.nozzle_radius_mm >= 0):
+        raise ValueError('Require positive speeds, orientation limit in (0, 90] degrees, and non-negative nozzle radius.')
+    PROFILES_PATH.parent.mkdir(parents=True, exist_ok=True)
+    if PROFILES_PATH.exists():
+        old = PROFILES_PATH.read_bytes()
+        try:
+            data = json.loads(old)
+            single = len(data.get('profiles', [])) == 1 and data.get('active') == 'Robot Settings' and data['profiles'][0].get('name') == 'Robot Settings'
+        except (ValueError, TypeError, AttributeError, KeyError):
+            single = False
+        if not single:
+            backup = PROFILES_PATH.with_name('robots_legacy_' + datetime.now().strftime('%Y%m%d_%H%M%S_%f') + '.json')
+            with backup.open('xb') as f:
+                f.write(old)
+    fd, temp = tempfile.mkstemp(prefix='robots_', suffix='.tmp', dir=PROFILES_PATH.parent)
+    try:
+        with os.fdopen(fd, 'w', encoding='utf-8') as f:
+            json.dump({'profiles': [asdict(profile)], 'active': profile.name}, f, indent=2)
+        os.replace(temp, PROFILES_PATH)
+    finally:
+        Path(temp).unlink(missing_ok=True)
+
 if __name__ == '__main__':
     # Self-check: round-trip a profile through JSON
     p = RobotProfile(name='Test', nozzle_radius_mm=12.5)

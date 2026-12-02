@@ -38,14 +38,14 @@ def _transfer(a,b,n,m,g,c):
         if sign*(q[axis]-target)<0:q[axis]=target
         normal=np.eye(3)[axis]*sign
         if np.linalg.norm(q-p)>g.eps and not check(p,q,v):
-            raise ValueError('Mesh Flow V5.4: endpoint escape failed exterior validation')
+            raise ValueError('Mesh Flow: endpoint escape failed exterior validation')
         return q,axis,sign,normal
     u,i,si,ni=escape(a,n); w,j,sj,nj=escape(b,m)
     pts=[a]; cert=[]
     def append(q,v):
         if np.linalg.norm(q-pts[-1])<=g.eps:return
         if not check(pts[-1],q,v):
-            raise ValueError('Mesh Flow V5.4: exterior-box segment failed validation')
+            raise ValueError('Mesh Flow: exterior-box segment failed validation')
         pts.append(np.array(q));cert.append(np.array(v))
     append(u,n)
     if i==j and si==sj:
@@ -68,7 +68,7 @@ def _transfer(a,b,n,m,g,c):
     # rather than silently returning a different endpoint.
     if not np.array_equal(pts[-1],b):
         if len(pts)<2 or not check(pts[-2],b,cert[-1]):
-            raise ValueError('Mesh Flow V5.4: exact endpoint validation failed')
+            raise ValueError('Mesh Flow: exact endpoint validation failed')
         pts[-1]=b.copy()
     return np.asarray(pts),cert
 
@@ -79,14 +79,14 @@ def generate_global_route(mesh_data,regions,lane_pitch_strategy,explicit_pitch_m
     user_direction can be a dict keyed by region ID or a shared vector.
     Preview route only: mixed-normal exporter integration is not certified.
     """
-    if not regions:raise ValueError('Mesh Flow V5: no selected regions')
+    if not regions:raise ValueError('Mesh Flow: no selected regions')
     from time import perf_counter
     start=perf_counter()
     import os
     timeout=float(os.environ.get('SMARTGRID_MESH_FLOW_TIMEOUT_S','180'))
     if not np.isfinite(timeout) or timeout<0:
         raise ValueError('SMARTGRID_MESH_FLOW_TIMEOUT_S must be a finite nonnegative number')
-    print(f'Mesh Flow V5.4: building shared index for {len(mesh_data.trimesh_mesh.faces):,} triangles; regions={[r.region_id for r in regions]}; budget={timeout:g}s (0=unlimited)',flush=True)
+    print(f'Mesh Flow: building shared index for {len(mesh_data.trimesh_mesh.faces):,} triangles; regions={[r.region_id for r in regions]}; budget={timeout:g}s (0=unlimited)',flush=True)
     geom=Geometry(mesh_data.trimesh_mesh)
     geom.deadline=start+timeout if timeout else None
     geom.checkpoint('shared geometry ready')
@@ -95,7 +95,7 @@ def generate_global_route(mesh_data,regions,lane_pitch_strategy,explicit_pitch_m
     seen=np.zeros(len(geom.mesh.faces),dtype=bool)
     for region in regions:
         ids=np.asarray(region.face_indices,dtype=int)
-        if seen[ids].any():raise ValueError("Mesh Flow V5: overlapping region face masks; build selected regions together")
+        if seen[ids].any():raise ValueError("Mesh Flow: overlapping region face masks; build selected regions together")
         seen[ids]=True
     routes=[]
     for i,r in enumerate(regions,1):
@@ -122,11 +122,11 @@ def generate_global_route(mesh_data,regions,lane_pitch_strategy,explicit_pitch_m
                 else:
                     transfer=_transfer(last,entry.points[0],unit(prev.normals[-1]),unit(entry.normals[0]),geom,clearance)
             except ValueError as exc:
-                print(f"Mesh Flow V5.4: transfer rejected after {perf_counter()-transfer_start:.2f}s: {exc}",flush=True)
+                print(f"Mesh Flow: transfer rejected after {perf_counter()-transfer_start:.2f}s: {exc}",flush=True)
                 continue
-            print(f"Mesh Flow V5.4: transfer accepted in {perf_counter()-transfer_start:.2f}s",flush=True)
+            print(f"Mesh Flow: transfer accepted in {perf_counter()-transfer_start:.2f}s",flush=True)
             accepted=(k,transfer);break
-        if accepted is None:raise ValueError('Mesh Flow V5: no safe transfer to any remaining region')
+        if accepted is None:raise ValueError('Mesh Flow: no safe transfer to any remaining region')
         k,transfer=accepted;transfers.append(transfer);order.append(routes.pop(k))
     passes=[];connections=[];certificates={};selected={};clearance=max(r._meshflow_diagnostics['clearance'] for r in order)
     for ri,r in enumerate(order):
@@ -144,23 +144,23 @@ def generate_global_route(mesh_data,regions,lane_pitch_strategy,explicit_pitch_m
             c=replace(c,id=len(connections),from_pass_id=offset+c.from_pass_id,to_pass_id=offset+c.to_pass_id)
             certificates[c.id]=[r.spray_normal]*(len(c.points)-1);connections.append(c)
     records=[(0,i,True,p.points) for i,p in enumerate(passes)]
-    if unique_strokes(records,geom.eps)[1]:raise ValueError('Mesh Flow V5: duplicate stroke across regions; review selection')
+    if unique_strokes(records,geom.eps)[1]:raise ValueError('Mesh Flow: duplicate stroke across regions; review selection')
     geom.checkpoint("global painting intersection check")
     conflict=find_conflict(passes, checkpoint=geom.checkpoint)
-    if conflict is not None:raise ValueError(f"Mesh Flow V5: cross-region painting intersection {conflict}; route rejected rather than dropping coverage")
+    if conflict is not None:raise ValueError(f"Mesh Flow: cross-region painting intersection {conflict}; route rejected rather than dropping coverage")
     geom.checkpoint("global continuity and clearance validation")
     by_pair={(c.from_pass_id,c.to_pass_id):c for c in connections}
     for p,q in zip(passes[:-1],passes[1:]):
         c=by_pair.get((p.id,q.id))
         if c is None:
-            if np.linalg.norm(p.points[-1]-q.points[0])>geom.eps:raise ValueError('Mesh Flow V5: disconnected global sequence')
+            if np.linalg.norm(p.points[-1]-q.points[0])>geom.eps:raise ValueError('Mesh Flow: disconnected global sequence')
         else:
-            if not np.allclose(c.points[0],p.points[-1],atol=geom.eps,rtol=0) or not np.allclose(c.points[-1],q.points[0],atol=geom.eps,rtol=0):raise ValueError('Mesh Flow V5: invalid global endpoints')
-            if not all(geom.exterior_segment(a,b,n,clearance) for a,b,n in zip(c.points[:-1],c.points[1:],certificates[c.id])):raise ValueError('Mesh Flow V5: global connector failed validation')
+            if not np.allclose(c.points[0],p.points[-1],atol=geom.eps,rtol=0) or not np.allclose(c.points[-1],q.points[0],atol=geom.eps,rtol=0):raise ValueError('Mesh Flow: invalid global endpoints')
+            if not all(geom.exterior_segment(a,b,n,clearance) for a,b,n in zip(c.points[:-1],c.points[1:],certificates[c.id])):raise ValueError('Mesh Flow: global connector failed validation')
     route=PaintRoute('MESH_FLOW_GLOBAL',passes,connections,'mm',float(min(r.spacing_mm for r in order)),len(passes),sum(_arc_length(p.points) for p in [*passes,*connections]),order[0].spray_normal)
     route._meshflow_global_start=passes[0].points[0].copy();route._meshflow_global_end=passes[-1].points[-1].copy()
     route._meshflow_selected_faces=np.flatnonzero(seen);route._meshflow_nominal_standoff=standoff_mm
     route._meshflow_pass_faces=selected;route._meshflow_connector_normals=certificates
-    route._meshflow_diagnostics={'version':5,'revision':'5.4','cache_hits':geom.cache_hits,'cache_misses':geom.cache_misses,'global_preview_only':True,'region_order':[r.region_id for r in order],'rejected_intervals':sum(r._meshflow_diagnostics['rejected_intervals'] for r in order),'clearance':clearance,'paint_passes':len(passes),'connectors':len(connections),'regional_diagnostics':[r._meshflow_diagnostics for r in order],'total_seconds':perf_counter()-start}
+    route._meshflow_diagnostics={'cache_hits':geom.cache_hits,'cache_misses':geom.cache_misses,'global_preview_only':True,'region_order':[r.region_id for r in order],'rejected_intervals':sum(r._meshflow_diagnostics['rejected_intervals'] for r in order),'clearance':clearance,'paint_passes':len(passes),'connectors':len(connections),'regional_diagnostics':[r._meshflow_diagnostics for r in order],'total_seconds':perf_counter()-start}
     geom.checkpoint(f"complete: {len(passes)} passes, {len(connections)} connectors, {perf_counter()-start:.2f}s, reused checks={geom.cache_hits}")
     return route

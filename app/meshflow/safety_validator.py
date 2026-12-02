@@ -1,4 +1,4 @@
-"""Mesh Flow V3 validation: independent geometric checks, fail closed.
+"""Mesh Flow validation: independent geometric checks, fail closed.
 A passed TCP check is not certification of robot, tool or controller clearance.
 """
 from __future__ import annotations

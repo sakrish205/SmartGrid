@@ -1,4 +1,4 @@
-"""Mesh Flow V5: selected-side lane-first linear planner.
+"""Mesh Flow: selected-side lane-first linear planner.
 The host PaintPass, Connection, PaintRoute and entry signature are unchanged.
 All geometry operates in the host's already-normalized millimetre coordinates.
 """
@@ -80,13 +80,13 @@ def _generate(mesh_data,region,lane_pitch_strategy,explicit_pitch_mm,waypoint_sp
         try:
             return _generate_once(mesh_data,region,lane_pitch_strategy,explicit_pitch_mm,waypoint_spacing_mm,alternate,standoff_mm,geom)
         except ValueError as second:
-            raise ValueError(f'Mesh Flow V5: both raster attempts failed: {first}; alternate: {second}') from second
+            raise ValueError(f'Mesh Flow: both raster attempts failed: {first}; alternate: {second}') from second
 
 
 def _generate_once(mesh_data,region,lane_pitch_strategy,explicit_pitch_mm,waypoint_spacing_mm=0.,user_direction=None,standoff_mm=0.,geometry=None):
     start=perf_counter();mesh=mesh_data.trimesh_mesh
     if not np.isfinite(standoff_mm) or standoff_mm<=0:
-        raise ValueError('Mesh Flow V5 requires positive configured spray standoff (mm)')
+        raise ValueError('Mesh Flow requires positive configured spray standoff (mm)')
     if not np.isfinite(waypoint_spacing_mm) or waypoint_spacing_mm<0:raise ValueError('Mesh Flow: invalid waypoint spacing')
     ids=np.asarray(region.face_indices,dtype=int)
     if ids.ndim!=1 or not len(ids) or ids.min()<0 or ids.max()>=len(mesh.faces):raise ValueError(f'Mesh Flow: {region.region_id}: empty or invalid selected-face mask')
@@ -148,7 +148,7 @@ def _generate_once(mesh_data,region,lane_pitch_strategy,explicit_pitch_mm,waypoi
     diag.timings['slice_and_fit']=perf_counter()-t;diag.timings['fit_subset']=fit_time
     diag.numeric_seams_merged=slicer.numeric_seams_merged
     if not lane_groups:
-        raise ValueError(f'Mesh Flow V5: {region.region_id}: no exterior painting passes; selected={len(ids)}, lanes={len(planes)}, visible={diag.visible_lanes}, rejected={diag.rejected_intervals}, scan_normal={np.round(n,4).tolist()}. Check selected face mask and standoff. {diag.rejection_examples[:2]}')
+        raise ValueError(f'Mesh Flow: {region.region_id}: no exterior painting passes; selected={len(ids)}, lanes={len(planes)}, visible={diag.visible_lanes}, rejected={diag.rejected_intervals}, scan_normal={np.round(n,4).tolist()}. Check selected face mask and standoff. {diag.rejection_examples[:2]}')
     # Compare the ordinary serpentine against island-aware sequencing and
     # use the shorter endpoint-travel estimate. Preserve all accepted strokes.
     def serpentine(initial):
@@ -194,19 +194,19 @@ def _generate_once(mesh_data,region,lane_pitch_strategy,explicit_pitch_mm,waypoi
         # different representatives depending on traversal order.
         geom.checkpoint(f"{region.region_id}: raster attempt {len(seen_orders)}; intersection check ({len(passes)} passes)")
         conflict=find_conflict(passes, checkpoint=geom.checkpoint)
-        if conflict is not None:raise ValueError(f'Mesh Flow V5: painting intersection between passes {conflict}')
+        if conflict is not None:raise ValueError(f'Mesh Flow: painting intersection between passes {conflict}')
         geom.checkpoint(f"{region.region_id}: raster attempt {len(seen_orders)}; connectors")
         try:
             connections=transition_planner.plan_transitions(passes,mesh,region,spray_width_mm=pitch,
                 waypoint_spacing_mm=0.0,geometry=geom,clearance=clearance)
         except ValueError as exc:
-            print(f"Mesh Flow V5.2: {region.region_id}: connector attempt failed: {exc}",flush=True)
+            print(f"Mesh Flow: {region.region_id}: connector attempt failed: {exc}",flush=True)
             errors.append(str(exc));continue
         diag.direct_air_distance_selected=travel(trial)
         if len(seen_orders)>1:diag.sequence_policy='connector_recovery_raster'
         break
     else:
-        raise ValueError(f'Mesh Flow V5: no certified connector sequence in {len(seen_orders)} raster orders: {errors[:3]}')
+        raise ValueError(f'Mesh Flow: no certified connector sequence in {len(seen_orders)} raster orders: {errors[:3]}')
     diag.timings['connectors']=perf_counter()-t
     # Final independent pass over ordered motion, using the ORIGINAL mesh and
     # directional exterior constraint. Never return a known-unsafe segment.
@@ -215,12 +215,12 @@ def _generate_once(mesh_data,region,lane_pitch_strategy,explicit_pitch_mm,waypoi
     for p in [*passes,*connections]:
         floor=getattr(region,'_meshflow_side_floor',None)
         if floor is not None and np.min(p.points@n)<floor-geom.eps:
-            raise ValueError(f'Mesh Flow V5: segment record {p.id} leaves selected-side half-space')
+            raise ValueError(f'Mesh Flow: segment record {p.id} leaves selected-side half-space')
         if not all(geom.exterior_segment(a,b,n,clearance) for a,b in zip(p.points[:-1],p.points[1:])):
-            raise ValueError(f'Mesh Flow V5: final exterior/clearance validation failed for segment record {p.id}')
+            raise ValueError(f'Mesh Flow: final exterior/clearance validation failed for segment record {p.id}')
     for c in connections:
         if not np.allclose(c.points[0],passes[c.from_pass_id].points[-1],rtol=0,atol=geom.eps) or not np.allclose(c.points[-1],passes[c.to_pass_id].points[0],rtol=0,atol=geom.eps):
-            raise ValueError('Mesh Flow V5: connector execution order mismatch')
+            raise ValueError('Mesh Flow: connector execution order mismatch')
     diag.timings['final_geometry']=perf_counter()-t
     paint_len=sum(_arc_length(p.points) for p in passes);air_len=sum(_arc_length(c.points) for c in connections)
     diag.paint_passes=len(passes);diag.paint_waypoints=sum(len(p.points) for p in passes)
@@ -236,11 +236,11 @@ def _generate_once(mesh_data,region,lane_pitch_strategy,explicit_pitch_mm,waypoi
     route._meshflow_selected_faces=ids.copy()
     route._meshflow_nominal_standoff=float(standoff_mm)
     route._meshflow_diagnostics=diag.as_dict()
-    route._meshflow_diagnostics.update(version=5,duplicate_strokes_removed=removed,
+    route._meshflow_diagnostics.update(duplicate_strokes_removed=removed,
         exclusive_region_ownership=bool(getattr(region,'_meshflow_exclusive_ownership',False)))
     route._meshflow_global_start=passes[0].points[0].copy()
     route._meshflow_global_end=passes[-1].points[-1].copy()
     route._meshflow_v3_directional_only=not geom._watertight
     route._meshflow_side_floor=getattr(region,'_meshflow_side_floor',None)
-    log.warning('Mesh Flow V5 preview diagnostics: %s',route._meshflow_diagnostics)
+    log.warning('Mesh Flow preview diagnostics: %s',route._meshflow_diagnostics)
     return route

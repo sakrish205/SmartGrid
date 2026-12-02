@@ -59,7 +59,7 @@ def build_regions(mesh_data:MeshData,selected_region_ids:list[str],
         ids=np.flatnonzero(eligible)
         region=MeshFlowRegion(region_id=name,face_indices=ids,
             confidence=RegionConfidence.FLAGGED if len(ids) else RegionConfidence.REJECTED,
-            confidence_reasons=[f'V3 named bounding-box side {key}; winding-independent candidate mask; first-visible geometry checked during planning',
+            confidence_reasons=[f'Named bounding-box side {key}; winding-independent candidate mask; first-visible geometry checked during planning',
                                 f'{len(ids)} candidate faces; selected-side half-space; overlap at curved region boundaries requires coverage review'])
         region._meshflow_side_normal=n
         region._meshflow_named_region=True
@@ -82,7 +82,7 @@ def build_regions(mesh_data:MeshData,selected_region_ids:list[str],
         for k,r in enumerate(named):
             old=len(r.face_indices);r.face_indices=np.flatnonzero(owner==k)
             r._meshflow_exclusive_ownership=True
-            r.confidence_reasons.append(f'V4 exclusive ownership: {old} candidates -> {len(r.face_indices)} owned faces')
+            r.confidence_reasons.append(f'Exclusive ownership: {old} candidates -> {len(r.face_indices)} owned faces')
             if not len(r.face_indices):r.confidence=RegionConfidence.REJECTED
         # Empty overlapping named regions are redundant, not paintable groups.
         # Do not silently hide wholly empty user selection.

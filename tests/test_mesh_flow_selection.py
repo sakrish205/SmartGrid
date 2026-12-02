@@ -1,4 +1,4 @@
-﻿"""Mesh Flow region-selection exit-gate tests: selection is INVERTED relative
+"""Mesh Flow region-selection exit-gate tests: selection is INVERTED relative
 to Boundary Box/Face Grid â€” the region(s) the user clicks are EXCLUDED (e.g. a
 hanger/mount point), and generation runs on the complement of the fixed
 6-region universe (TOP/BOTTOM/FRONT/REAR/LEFT/RIGHT).
@@ -97,10 +97,11 @@ def test_excluding_two_regions_generates_on_the_remaining_four(qapp):
     assert _FakeWorker.instances[0].selected_region_ids == sorted(_ALL_REGIONS - {'FRONT', 'LEFT'})
 
 
-def test_no_exclusion_selected_blocks_generation(qapp):
+def test_no_exclusion_selected_generates_all_eligible_sides(qapp):
     win = _make_fake_window(set())
     MainWindow._generate_mesh_flow(win, spray_mm=10.0)
-    assert _FakeWorker.instances == []
+    assert len(_FakeWorker.instances) == 1
+    assert _FakeWorker.instances[0].selected_region_ids == sorted(_ALL_REGIONS)
 
 
 def test_excluding_every_region_blocks_generation(qapp):

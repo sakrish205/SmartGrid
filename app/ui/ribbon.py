@@ -545,17 +545,18 @@ class SmartRibbon(QWidget):
     # ── Sweep ─────────────────────────────────────────────────────────────
     def _build_sweep(self) -> _Group:
         g = _Group('Sweep')
-        g.setMinimumWidth(62)
+        g.setMinimumWidth(76)
         vl = QVBoxLayout()
         vl.setSpacing(2)
         vl.setContentsMargins(2, 0, 2, 0)
-        self._cw_radio  = QRadioButton('↺ CW')
-        self._ccw_radio = QRadioButton('↻ CCW')
+        self._cw_radio  = QRadioButton('CW')
+        self._ccw_radio = QRadioButton('CCW')
         self._cw_radio.setChecked(True)
         self._cw_radio.setToolTip('Clockwise pass order (first pass forward)')
         self._ccw_radio.setToolTip('Counter-clockwise pass order (first pass reversed)')
         for r in (self._cw_radio, self._ccw_radio):
             r.setStyleSheet(_RADIO_CSS)
+            r.setMinimumWidth(r.sizeHint().width() + 4)
         self._sweep_grp = QButtonGroup(self)
         self._sweep_grp.addButton(self._cw_radio,  0)
         self._sweep_grp.addButton(self._ccw_radio, 1)
@@ -567,40 +568,35 @@ class SmartRibbon(QWidget):
     # ── Waypoints ─────────────────────────────────────────────────────────
     def _build_waypoints(self) -> _Group:
         g = _Group('Waypoints & Standoff')
-        g.setMinimumWidth(100)
-
-        vl = QVBoxLayout()
-        vl.setSpacing(3)
-        vl.setContentsMargins(0, 0, 0, 0)
+        # Two aligned rows fit the existing ribbon height without extra panels.
+        grid = QGridLayout()
+        grid.setContentsMargins(0, 0, 0, 0)
+        grid.setHorizontalSpacing(7)
+        grid.setVerticalSpacing(4)
+        grid.setAlignment(Qt.AlignmentFlag.AlignVCenter)
 
         self._custom_check = QCheckBox('Custom')
         self._custom_check.setStyleSheet(_CHK_CSS)
         self._custom_check.setToolTip('Enable custom waypoint interval resampling')
-        vl.addWidget(self._custom_check)
-
-        interval_hl = QHBoxLayout()
-        interval_hl.setSpacing(4)
-        interval_hl.addWidget(_row_label('Interval'))
+        waypoint_label = _row_label('Waypoints')
+        waypoint_label.setToolTip('Waypoint interval')
         self._wpt_interval_spin = QDoubleSpinBox()
         self._wpt_interval_spin.setRange(1.0, 10_000.0)
         self._wpt_interval_spin.setDecimals(1)
         self._wpt_interval_spin.setSingleStep(5.0)
         self._wpt_interval_spin.setValue(20.0)
         self._wpt_interval_spin.setSuffix('  mm')
-        self._wpt_interval_spin.setMinimumWidth(90)
-        self._wpt_interval_spin.setMaximumWidth(110)
+        self._wpt_interval_spin.setFixedWidth(92)
         self._wpt_interval_spin.setStyleSheet(_SPIN_CSS)
         self._wpt_interval_spin.setToolTip(
             'Resample pass points at this spacing.\n'
             'Set to your robot controller\'s point spacing (e.g. 20 mm).')
         self._wpt_interval_spin.setEnabled(False)  # enabled only when Custom is checked
-        interval_hl.addWidget(self._wpt_interval_spin)
-        vl.addLayout(interval_hl)
+        grid.addWidget(waypoint_label, 0, 0)
+        grid.addWidget(self._wpt_interval_spin, 0, 1)
+        grid.addWidget(self._custom_check, 0, 2)
 
         # Standoff row
-        standoff_hl = QHBoxLayout()
-        standoff_hl.setSpacing(4)
-        standoff_hl.setContentsMargins(0, 0, 0, 0)
         self._standoff_label = _row_label('Standoff')
         self._standoff_spin  = QDoubleSpinBox()
         self._standoff_spin.setRange(0.0, 500.0)
@@ -608,23 +604,30 @@ class SmartRibbon(QWidget):
         self._standoff_spin.setSingleStep(5.0)
         self._standoff_spin.setDecimals(1)
         self._standoff_spin.setSuffix('  mm')
-        self._standoff_spin.setFixedWidth(72)
+        self._standoff_spin.setFixedWidth(92)
         self._standoff_spin.setStyleSheet(_SPIN_CSS)
         self._standoff_spin.setToolTip(
             'Distance to lift waypoints above the mesh surface.\n'
-            'Default: robot profile standoff_optimal_mm.\n'
+            'Default: Robot Settings optimal standoff.\n'
             'Check Custom to override.')
         self._standoff_custom_check = QCheckBox('Custom')
+        self._standoff_custom_check.setStyleSheet(_CHK_CSS)
         self._standoff_custom_check.setToolTip(
-            'Override the robot profile standoff with a custom value.')
+            'Override the saved Robot Settings standoff with a custom value.')
         self._standoff_custom_check.toggled.connect(self._on_standoff_custom_toggled)
         self._standoff_spin.setEnabled(False)   # locked until Custom or no profile
-        standoff_hl.addWidget(self._standoff_label)
-        standoff_hl.addWidget(self._standoff_spin)
-        standoff_hl.addWidget(self._standoff_custom_check)
-        vl.addLayout(standoff_hl)
+        grid.addWidget(self._standoff_label, 1, 0)
+        grid.addWidget(self._standoff_spin, 1, 1)
+        grid.addWidget(self._standoff_custom_check, 1, 2)
 
-        g.add_layout(vl)
+        # Respect the actual control size hints, including style padding.
+        grid.setColumnMinimumWidth(0, max(waypoint_label.sizeHint().width(), self._standoff_label.sizeHint().width()))
+        grid.setColumnMinimumWidth(1, 92)
+        for check in (self._custom_check, self._standoff_custom_check):
+            check.setMinimumWidth(check.sizeHint().width() + 2)
+        grid.setColumnMinimumWidth(2, max(self._custom_check.minimumWidth(), self._standoff_custom_check.minimumWidth()))
+        g.add_layout(grid)
+        g.setMinimumWidth(grid.minimumSize().width() + 16)
         return g
 
     # ── Path ─────────────────────────────────────────────────────────────
@@ -695,17 +698,26 @@ class SmartRibbon(QWidget):
     # ── Export ────────────────────────────────────────────────────────────
     def _build_export(self) -> _Group:
         g = _Group('Export')
-        self._exp_json_btn = _small_btn('Export\nJSON', _make_icon('export', 16))
-        self._exp_csv_btn  = _small_btn('Export\nCSV',  _make_icon('export', 16))
-        self._exp_olp_btn  = _small_btn('Export\nOLP',  _make_icon('export', 16))
-        self._exp_mesh_btn = _small_btn('Export\nMesh', _make_icon('export', 16))
-        for b in (self._exp_json_btn, self._exp_csv_btn, self._exp_olp_btn, self._exp_mesh_btn):
-            b.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextUnderIcon)
-            b.setFixedWidth(46)
-        g.add(self._exp_json_btn)
-        g.add(self._exp_csv_btn)
-        g.add(self._exp_olp_btn)
-        g.add(self._exp_mesh_btn)
+        self._exp_json_btn = _small_btn('JSON', _make_icon('export', 16))
+        self._exp_csv_btn  = _small_btn('CSV',  _make_icon('export', 16))
+        self._exp_olp_btn  = _small_btn('OLP',  _make_icon('export', 16))
+        self._exp_mesh_btn = _small_btn('Mesh', _make_icon('export', 16))
+        grid = QGridLayout()
+        grid.setContentsMargins(0, 0, 0, 0)
+        grid.setHorizontalSpacing(4)
+        grid.setVerticalSpacing(4)
+        grid.setAlignment(Qt.AlignmentFlag.AlignVCenter)
+        for i, b in enumerate((self._exp_json_btn, self._exp_csv_btn,
+                               self._exp_olp_btn, self._exp_mesh_btn)):
+            b.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+            b.setToolTip('Export ' + b.text())
+            b.setAccessibleName('Export ' + b.text())
+            b.setMinimumSize(66, 28)
+            b.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
+            grid.addWidget(b, i // 2, i % 2)
+        grid.setColumnStretch(0, 1)
+        grid.setColumnStretch(1, 1)
+        g.add_layout(grid)
         return g
 
     # ------------------------------------------------------------------
@@ -894,7 +906,7 @@ class SmartRibbon(QWidget):
             self._standoff_spin.setEnabled(True)  # no profile → always editable (bug 1: don't force-check Custom)
             self._standoff_spin.setToolTip(
                 'Distance to lift waypoints above the mesh surface.\n'
-                'No robot profile active — enter value directly.')
+                'No Robot Settings saved — enter value directly.')
             return
         lo  = profile.standoff_min_mm / factor
         hi  = profile.standoff_max_mm / factor
@@ -906,7 +918,7 @@ class SmartRibbon(QWidget):
             self._standoff_spin.blockSignals(False)
             self._standoff_spin.setEnabled(False)
         self._standoff_spin.setToolTip(
-            f'Robot profile: {profile.name}\n'
+            'Saved Robot Settings\n'
             f'Optimal: {profile.standoff_optimal_mm:.0f} mm  '
             f'Range: {profile.standoff_min_mm:.0f}–{profile.standoff_max_mm:.0f} mm\n'
             'Check Custom to override.'
