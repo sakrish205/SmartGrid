@@ -35,9 +35,7 @@ def test_single_save_migrates_active_and_preserves_legacy_values(store):
 @pytest.mark.parametrize('changes', [dict(standoff_min_mm=300.), dict(standoff_optimal_mm=0.),
     dict(approach_speed_mmps=0.), dict(approach_speed_mmps=float('nan')),
     dict(tcp_spray_speed_mmps=-1.), dict(max_orientation_change_deg=0.),
-    dict(max_orientation_change_deg=91.), dict(nozzle_radius_mm=-1.),
-    dict(default_waypoint_spacing_mm=-1.), dict(default_waypoint_spacing_mm=0.), dict(default_waypoint_spacing_mm=float('nan')),
-    dict(default_waypoint_spacing_mm=10001.), dict(default_waypoint_spacing_mm=12.5)])
+    dict(max_orientation_change_deg=91.), dict(nozzle_radius_mm=-1.)])
 def test_invalid_settings_do_not_overwrite_saved_file(store, changes):
     rp.save_single_settings(rp.RobotProfile('Original'))
     original = store.read_bytes()
@@ -55,30 +53,15 @@ def test_save_without_active_legacy_preserves_backup(store):
     assert rp.get_active_profile().name == 'Robot Settings'
 
 
-def test_waypoint_default_legacy_and_roundtrip(store):
+@pytest.mark.parametrize('legacy',[0,50,37.5,-1,'invalid'])
+def test_removed_waypoint_field_migrates_legacy_settings(store,legacy):
     import json
-    store.write_text(json.dumps({'profiles':[{'name':'Legacy'}], 'active':'Legacy'}))
-    assert rp.get_active_profile().default_waypoint_spacing_mm == 50
-    rp.save_single_settings(replace(rp.get_active_profile(), default_waypoint_spacing_mm=40.0))
-    assert rp.get_active_profile().default_waypoint_spacing_mm == 40.0
-
-
-def test_previous_automatic_zero_migrates_without_overwriting_other_settings(store):
-    import json
-    raw = {'profiles':[{'name':'Legacy','default_waypoint_spacing_mm':0,'approach_speed_mmps':875}], 'active':'Legacy'}
+    raw={'profiles':[{'name':'Legacy','default_waypoint_spacing_mm':legacy,'approach_speed_mmps':875}], 'active':'Legacy'}
     store.write_text(json.dumps(raw))
-    before = store.read_bytes()
-    profile = rp.get_active_profile()
-    assert profile.default_waypoint_spacing_mm == 50.0
-    assert profile.approach_speed_mmps == 875
-    assert store.read_bytes() == before
+    profile=rp.get_active_profile()
+    assert profile.approach_speed_mmps==875
+    assert not hasattr(profile,'default_waypoint_spacing_mm')
     rp.save_single_settings(profile)
-    assert rp.get_active_profile().default_waypoint_spacing_mm == 50.0
-
-
-def test_fractional_legacy_interval_migrates_to_whole_mm(store):
-    import json
-    store.write_text(json.dumps({'profiles':[{'name':'Legacy','default_waypoint_spacing_mm':37.5}], 'active':'Legacy'}))
-    assert rp.get_active_profile().default_waypoint_spacing_mm == 38
-    rp.save_single_settings(rp.get_active_profile())
-    assert json.loads(store.read_text())['profiles'][0]['default_waypoint_spacing_mm'] == 38
+    saved=json.loads(store.read_text())['profiles'][0]
+    assert 'default_waypoint_spacing_mm' not in saved
+    assert saved['approach_speed_mmps']==875

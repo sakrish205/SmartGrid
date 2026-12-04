@@ -9,7 +9,7 @@ import trimesh.proximity
 from app.mesh.preprocessor import preprocess
 from app.mesh.regions import classify_regions
 from app.path.generator import generate_route
-from app.path.face_grid_generator import generate_conform_route
+from app.path.conform_refinement import generate_improved_conform_route as generate_conform_route
 from app.path.local_normals import interpolate_normals, build_tcp_frames
 
 
@@ -33,6 +33,7 @@ def test_conform_normals_and_tangents_stored():
         'FRONT', face_ids, mesh, up_axis=2,
         spray_width_mm=20.0, standoff_mm=10.0,
     )
+    assert route.passes, "Improved Conform must produce passes"
     for p in route.passes:
         assert p.normals is not None, "normals must be populated"
         assert p.tangent is not None, "tangent must be populated"
@@ -73,7 +74,8 @@ def test_standoff_within_tolerance_on_cylinder():
         'FRONT', face_ids, mesh, up_axis=2,
         spray_width_mm=20.0, standoff_mm=standoff,
     )
+    assert route.passes, "Improved Conform must produce passes"
     for p in route.passes:
-        _, dists, _ = trimesh.proximity.closest_point(mesh, p.points)
+        _, dists, _ = trimesh.proximity.closest_point_naive(mesh, p.points)
         err = np.abs(dists - standoff)
         assert err.max() < 5.0, f"standoff deviation {err.max():.2f} mm exceeds 5 mm tolerance"

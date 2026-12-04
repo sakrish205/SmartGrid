@@ -87,7 +87,7 @@ def export_route_json(
             "waypoint_interval_mm": (
                 params.waypoint_spacing_mm
                 if params.waypoint_spacing_mm
-                else "off (raw mesh-slicer points)"
+                else "automatic (geometry-based)"
             ),
             "direction":            params.direction,
             "sweep":                params.sweep,

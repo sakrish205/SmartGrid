@@ -7,7 +7,7 @@ from PySide6.QtWidgets import (
 )
 
 from dataclasses import replace
-from app.robot.robot_profile import RobotProfile, get_active_profile, save_single_settings, DEFAULT_WAYPOINT_SPACING_MM, normalize_waypoint_spacing
+from app.robot.robot_profile import RobotProfile, get_active_profile, save_single_settings
 
 _DIALOG_CSS = (
     'QDialog{background:#ffffff;}'
@@ -48,9 +48,6 @@ class RobotSettingsDialog(QDialog):
                 ('max_orientation_change_deg', 'Max orientation change', 0.001, 90, '°'),
                 ('approach_speed_mmps', 'Approach speed', 0.001, 5000, 'mm/s'),
             ]),
-            ('Waypoints', [
-                ('default_waypoint_spacing_mm', 'Default waypoint spacing', 1, 10000, 'mm'),
-            ]),
             ('Standoff', [
                 ('standoff_optimal_mm', 'Optimal standoff', 0.001, 2000, 'mm'),
                 ('standoff_min_mm', 'Minimum standoff', 0.001, 2000, 'mm'),
@@ -65,32 +62,15 @@ class RobotSettingsDialog(QDialog):
             form = QFormLayout(group)
             for key, label, lo, hi, unit in fields:
                 original = getattr(self._original, key)
-                if key == 'default_waypoint_spacing_mm':
-                    w = QSpinBox()
-                    w.setRange(1, 10000)
-                    w.setSingleStep(5)
-                    w.setValue(normalize_waypoint_spacing(original))
-                else:
-                    w = QDoubleSpinBox()
-                    w.setDecimals(3)
-                    # Avoid silently clamping a valid legacy value on migration.
-                    w.setRange(lo, max(hi, original))
-                    w.setValue(original)
+                w = QDoubleSpinBox()
+                w.setDecimals(3)
+                w.setRange(lo, max(hi, original))
+                w.setValue(original)
                 w.setSuffix('  ' + unit)
-                if key == 'default_waypoint_spacing_mm':
-                    w.setReadOnly(False)
-                    w.lineEdit().setReadOnly(False)
-                    w.setEnabled(True)
-                    w.setKeyboardTracking(False)
-                    w.setToolTip('Editable whole-number default in mm; ribbon Custom overrides it. Mesh Flow retains fitted knots.')
                 if key == 'approach_speed_mmps':
                     w.setToolTip('Saved for future export integration; current exporters do not use this value.')
                 form.addRow(label, w)
                 self._fields[key] = w
-                if key == 'default_waypoint_spacing_mm':
-                    reset = QPushButton('Reset waypoint spacing to 50 mm')
-                    reset.clicked.connect(lambda _checked=False, spin=w: spin.setValue(DEFAULT_WAYPOINT_SPACING_MM))
-                    form.addRow(reset)
             layout.addWidget(group)
         buttons = QDialogButtonBox(QDialogButtonBox.Save | QDialogButtonBox.Cancel)
         buttons.accepted.connect(self._save)

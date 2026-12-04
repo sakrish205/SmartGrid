@@ -22,8 +22,8 @@ OLP mapping guide (comment block in every export):
   Custom  → all columns available; length_mm useful for speed ramping
 
 Waypoints exported:
-  Custom interval OFF → raw slicer path points (mesh-density vertices)
-  Custom interval ON  → resampled points at the set interval
+  Automatic → geometry-based trajectory targets
+  Historical comparison / legacy API → explicit interval
   Endpoint dots (visual only) are not extra rows — they are the
   existing first/last points of every pass already in the data.
 """
@@ -50,8 +50,8 @@ _FIELDS = [
 
 
 def _write_metadata(f, params: GenerationParams) -> None:
-    wi = (f'{params.waypoint_spacing_mm} mm  (custom resampling active)'
-          if params.waypoint_spacing_mm else 'off  (raw mesh-slicer points)')
+    wi = (f'{params.waypoint_spacing_mm} mm  (historical or legacy interval)'
+          if params.waypoint_spacing_mm else 'automatic (geometry-based)')
     f.write('\n'.join([
         '# -- SmartGrid Toolpath Export ------------------------------------------',
         f'# software          : {params.software}',

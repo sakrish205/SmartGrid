@@ -9,7 +9,7 @@ MESH_FLOW_UI_ENABLED = os.environ.get('SMARTGRID_MESH_FLOW_UI', '1') == '1'
 
 from PySide6.QtWidgets import (
     QWidget, QHBoxLayout, QVBoxLayout, QGridLayout,
-    QLabel, QPushButton, QToolButton, QComboBox, QDoubleSpinBox, QSpinBox,
+    QLabel, QPushButton, QToolButton, QComboBox, QDoubleSpinBox,
     QCheckBox, QRadioButton, QButtonGroup, QSizePolicy, QFrame,
 )
 from PySide6.QtCore import Signal, Qt, QSize, QByteArray
@@ -17,7 +17,6 @@ from PySide6.QtGui import QIcon, QPixmap, QPainter, QFont
 from PySide6.QtSvg import QSvgRenderer
 
 from app.path.path_model import UNIT_TO_MM, PaintRoute
-from app.robot.robot_profile import DEFAULT_WAYPOINT_SPACING_MM, normalize_waypoint_spacing
 
 _UNITS   = ['mm', 'cm', 'm', 'in', 'ft']
 _REGIONS = ['TOP', 'BOTTOM', 'FRONT', 'REAR', 'LEFT', 'RIGHT']
@@ -322,7 +321,6 @@ class SmartRibbon(QWidget):
     grid_changed        = Signal()
     arrows_changed      = Signal()
     connectors_changed  = Signal(bool)
-    spacing_changed     = Signal()      # Pt Interval changed (not auto-connected; apply on Generate)
     pitch_changed       = Signal()      # Spray pitch changed (not auto-connected; apply on Generate)
     region_toggled      = Signal(str, bool)
     select_mode_changed = Signal(bool)
@@ -348,11 +346,9 @@ class SmartRibbon(QWidget):
         self._current_unit = 'mm'
         self._model_loaded = False
         self._generating = False
-        self._waypoint_controls_visible = False
         self._region_btns: dict[str, QPushButton] = {}
         self._build()
         self._connect_internal()
-        self.set_waypoint_controls_visible(False)
 
     # ------------------------------------------------------------------
     def _build(self) -> None:
@@ -369,7 +365,6 @@ class SmartRibbon(QWidget):
             self._build_select(),
             self._build_parameters(),
             self._build_path_mode(),
-            self._build_comparison(),
             self._build_sweep(),
             self._build_path(),
             self._build_display(),
@@ -516,14 +511,14 @@ class SmartRibbon(QWidget):
             'Generates parallel passes across the full bounding-box face.\n'
             'Fast — best for flat or near-flat panels.')
         self._fg_shadow_radio.setToolTip(
-            'Shadow projection — depth follows outermost surface vertex per band.\n'
-            'Fast and accurate for most surfaces.')
+            'Visible-surface depth grid with directional standoff and automatic waypoints.\n'
+            'Suitable for general curved exterior panels.')
         self._fg_mesh_radio.setToolTip(
-            'Slices the actual 3D mesh surface.\n'
+            'Slices visible selected surfaces and offsets along local spray axes.\n'
             'Use for highly curved surfaces with complex contours.')
         self._mesh_flow_radio.setToolTip(
-            'Region-local, surface-adaptive raster planner (in development).\n'
-            'Several production decisions are still unresolved — see the Mesh Flow spec.')
+            'Automatic exterior raster direction and regional sequencing.\n'
+            'Geometry preview; global robot-program export remains preview-only.')
         for r in (self._bbox_radio, self._fg_shadow_radio, self._fg_mesh_radio, self._mesh_flow_radio):
             r.setStyleSheet(_RADIO_CSS)
         self._target_grp = QButtonGroup(self)
@@ -544,39 +539,11 @@ class SmartRibbon(QWidget):
         g.add(target_w)
         return g
 
-    def _build_comparison(self) -> _Group:
-        g = _Group('Comparison (temporary)')
-        self.comparison_group = g
-        self.original_radio = QRadioButton('Original')
-        self.improved_radio = QRadioButton('Improved')
-        self.comparison_radios = QButtonGroup(self)
-        for r in (self.original_radio, self.improved_radio):
-            r.setStyleSheet(_RADIO_CSS)
-            self.comparison_radios.addButton(r)
-        self.improved_radio.setChecked(True)
-        row = QHBoxLayout()
-        row.addWidget(self.original_radio)
-        row.addWidget(self.improved_radio)
-        stack = QVBoxLayout()
-        stack.setSpacing(2)
-        stack.addLayout(row)
-        self.coverage_check = QCheckBox('Show Coverage')
-        stack.addWidget(self.coverage_check)
-        buttons = QHBoxLayout()
-        self.coverage_report_btn = QPushButton('Report')
-        self.coverage_width_btn = QPushButton('Width…')
-        buttons.addWidget(self.coverage_report_btn)
-        buttons.addWidget(self.coverage_width_btn)
-        stack.addLayout(buttons)
-        g.add_layout(stack)
-        g.setEnabled(False)
-        return g
-
-    def _update_comparison_enabled(self):
-        self.comparison_group.setEnabled(self._gen_btn.isEnabled() and self.get_path_target() in ('adaptive', 'conform'))
+    def _update_coverage_enabled(self):
+        self.coverage_check.setEnabled(self._model_loaded and not self._generating and self.get_path_target() in ('adaptive', 'conform'))
 
     def _on_target_clicked(self) -> None:
-        self._update_comparison_enabled()
+        self._update_coverage_enabled()
         self.set_direction_enabled(self.get_path_target() != 'mesh_flow')
         self.path_mode_changed.emit()
 
@@ -605,37 +572,14 @@ class SmartRibbon(QWidget):
 
     # ── Waypoints ─────────────────────────────────────────────────────────
     def _build_waypoints(self) -> _Group:
-        g = _Group('Waypoints & Standoff')
-        # Two aligned rows fit the existing ribbon height without extra panels.
+        g = _Group('Standoff')
+        # Keep the standoff control; waypoint placement is automatic.
         grid = QGridLayout()
         grid.setContentsMargins(0, 0, 0, 0)
         grid.setHorizontalSpacing(7)
         grid.setVerticalSpacing(4)
         grid.setAlignment(Qt.AlignmentFlag.AlignVCenter)
 
-        self._custom_check = QCheckBox('Custom')
-        self._custom_check.setStyleSheet(_CHK_CSS)
-        self._custom_check.setToolTip('Enable a custom whole-mm waypoint interval')
-        waypoint_label = self._waypoint_label = _row_label('Waypoints')
-        waypoint_label.setToolTip('Waypoint interval')
-        self._wpt_interval_spin = QSpinBox()
-        self._wpt_interval_spin.setRange(1, 10_000)
-        self._wpt_interval_spin.setSingleStep(5)
-        self._wpt_interval_spin.setValue(DEFAULT_WAYPOINT_SPACING_MM)
-        self._wpt_interval_spin.setKeyboardTracking(False)
-        self._wpt_interval_spin.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
-        self._wpt_interval_spin.setSuffix('  mm')
-        self._wpt_interval_spin.setFixedWidth(92)
-        self._wpt_interval_spin.setStyleSheet(_SPIN_CSS.replace("QDoubleSpinBox", "QSpinBox"))
-        self._wpt_interval_spin.setToolTip(
-            'Requested interval in whole mm; independent of display units.\n'
-            'Set a suitable robot trajectory spacing (e.g. 50 mm).')
-        self._wpt_interval_spin.setEnabled(False)  # enabled only when Custom is checked
-        grid.addWidget(waypoint_label, 0, 0)
-        grid.addWidget(self._wpt_interval_spin, 0, 1)
-        grid.addWidget(self._custom_check, 0, 2)
-
-        # Standoff row
         self._standoff_label = _row_label('Standoff')
         self._standoff_spin  = QDoubleSpinBox()
         self._standoff_spin.setRange(0.0, 500.0)
@@ -655,16 +599,16 @@ class SmartRibbon(QWidget):
             'Override the saved Robot Settings standoff with a custom value.')
         self._standoff_custom_check.toggled.connect(self._on_standoff_custom_toggled)
         self._standoff_spin.setEnabled(False)   # locked until Custom or no profile
-        grid.addWidget(self._standoff_label, 1, 0)
-        grid.addWidget(self._standoff_spin, 1, 1)
-        grid.addWidget(self._standoff_custom_check, 1, 2)
+        grid.addWidget(self._standoff_label, 0, 0)
+        grid.addWidget(self._standoff_spin, 0, 1)
+        grid.addWidget(self._standoff_custom_check, 0, 2)
 
         # Respect the actual control size hints, including style padding.
-        grid.setColumnMinimumWidth(0, max(waypoint_label.sizeHint().width(), self._standoff_label.sizeHint().width()))
+        grid.setColumnMinimumWidth(0, self._standoff_label.sizeHint().width())
         grid.setColumnMinimumWidth(1, 92)
-        for check in (self._custom_check, self._standoff_custom_check):
+        for check in (self._standoff_custom_check,):
             check.setMinimumWidth(check.sizeHint().width() + 2)
-        grid.setColumnMinimumWidth(2, max(self._custom_check.minimumWidth(), self._standoff_custom_check.minimumWidth()))
+        grid.setColumnMinimumWidth(2, self._standoff_custom_check.minimumWidth())
         g.add_layout(grid)
         g.setMinimumWidth(grid.minimumSize().width() + 16)
         return g
@@ -692,16 +636,20 @@ class SmartRibbon(QWidget):
         self._grid_check   = QCheckBox('Grid')
         self._arrows_check = QCheckBox('Arrows')
         self._connectors_check = QCheckBox('Show Connectors')
+        self.coverage_check = QCheckBox('Show Coverage')
+        self.coverage_check.setEnabled(False)
+        self.coverage_check.setToolTip('Show estimated geometric coverage for Adaptive and Conform using the generated path pitch as the footprint estimate')
         self._connectors_check.setChecked(True)
         self._connectors_check.setToolTip('Show or hide travel lines only; waypoints, validation and exports are unchanged')
         self._grid_check.setToolTip('Show the spray-pitch reference grid on the selected face plane')
         self._arrows_check.setToolTip('Show travel-direction chevrons along each pass')
-        for c in (self._grid_check, self._arrows_check, self._connectors_check):
+        for c in (self._grid_check, self._arrows_check, self._connectors_check, self.coverage_check):
             c.setStyleSheet(_CHK_CSS)
 
         vl.addWidget(self._grid_check)
         vl.addWidget(self._arrows_check)
         vl.addWidget(self._connectors_check)
+        vl.addWidget(self.coverage_check)
         g.add_layout(vl)
         return g
 
@@ -786,8 +734,6 @@ class SmartRibbon(QWidget):
         self._grid_check.toggled.connect(lambda _: self.grid_changed.emit())
         self._arrows_check.toggled.connect(lambda _: self.arrows_changed.emit())
         self._connectors_check.toggled.connect(self.connectors_changed.emit)
-        self._custom_check.toggled.connect(self._on_custom_toggled)
-        self._wpt_interval_spin.valueChanged.connect(self._on_spacing_changed)
 
         for region, btn in self._region_btns.items():
             btn.toggled.connect(
@@ -813,18 +759,8 @@ class SmartRibbon(QWidget):
 
     def _on_pitch_changed(self, _value: float) -> None:
         """Spray pitch changed — update grid display and trigger regeneration."""
-        self._refresh_default_waypoint_spacing()
         self.grid_changed.emit()
         self.pitch_changed.emit()
-
-    def _on_custom_toggled(self, checked: bool) -> None:
-        self._sync_waypoint_editability()
-        self._refresh_default_waypoint_spacing()
-        self.spacing_changed.emit()
-
-    def _on_spacing_changed(self, _value: float) -> None:
-        if self._custom_check.isChecked():
-            self.spacing_changed.emit()
 
     def _select_all_regions(self) -> None:
         for region, btn in self._region_btns.items():
@@ -868,7 +804,6 @@ class SmartRibbon(QWidget):
         # Waypoint interval is always a whole number of millimetres.
         # Display units must not change the physical interval or its editor range.
         self._current_unit = new_unit
-        self._refresh_default_waypoint_spacing()
         self.grid_changed.emit()
 
     # ------------------------------------------------------------------
@@ -938,7 +873,6 @@ class SmartRibbon(QWidget):
     def set_standoff_from_profile(self, profile) -> None:
         """Apply robot profile standoff range + optimal value; unlock spin when no profile."""
         self._active_profile = profile  # stored for unit-change rescaling
-        self._refresh_default_waypoint_spacing()
         factor = UNIT_TO_MM.get(self._current_unit, 1.0)
         if profile is None:
             self._standoff_spin.setRange(0.0, 500.0 / factor)
@@ -975,49 +909,6 @@ class SmartRibbon(QWidget):
     def is_show_connectors(self) -> bool:
         return self._connectors_check.isChecked()
 
-    def is_show_waypoints(self) -> bool:
-        """True when custom interval is active → show all intermediate dots."""
-        return self._custom_check.isChecked()
-
-    def _default_waypoint_spacing_mm(self) -> float:
-        saved = getattr(getattr(self, '_active_profile', None), 'default_waypoint_spacing_mm', DEFAULT_WAYPOINT_SPACING_MM)
-        return normalize_waypoint_spacing(saved)
-
-    def set_waypoint_controls_visible(self, visible: bool) -> None:
-        self._waypoint_controls_visible = bool(visible)
-        if not visible:
-            self._custom_check.setChecked(False)
-        for widget in (self._waypoint_label, self._wpt_interval_spin, self._custom_check):
-            widget.setVisible(visible)
-        self._waypoints_group._title_lbl.setText('WAYPOINTS & STANDOFF' if visible else 'STANDOFF')
-        self._refresh_default_waypoint_spacing()
-
-    def _sync_waypoint_editability(self) -> None:
-        enabled = self._waypoint_controls_visible and not self._generating
-        self._custom_check.setEnabled(enabled)
-        editable = enabled and self._custom_check.isChecked()
-        self._wpt_interval_spin.setEnabled(editable)
-        self._wpt_interval_spin.setReadOnly(not editable)
-        self._wpt_interval_spin.lineEdit().setReadOnly(not editable)
-
-    def _refresh_default_waypoint_spacing(self) -> None:
-        self._sync_waypoint_editability()
-        if self._custom_check.isChecked():
-            return
-        value = self._default_waypoint_spacing_mm()
-        spin = self._wpt_interval_spin
-        old = spin.blockSignals(True)
-        spin.setRange(1, 10000)
-        spin.setValue(value)
-        spin.blockSignals(old)
-
-    def get_waypoint_spacing_mm(self) -> float:
-        """Ribbon override or saved fixed interval (50 mm fallback)."""
-        if self._waypoint_controls_visible and self._custom_check.isChecked():
-            self._wpt_interval_spin.interpretText()
-            return self._wpt_interval_spin.value()
-        return self._default_waypoint_spacing_mm()
-
     # ------------------------------------------------------------------
     # Public state setters (called by MainWindow)
     # ------------------------------------------------------------------
@@ -1032,13 +923,11 @@ class SmartRibbon(QWidget):
                   self._bbox_radio,
                   self._fg_shadow_radio, self._fg_mesh_radio, self._mesh_flow_radio,
                   self._standoff_custom_check,
-                  self._custom_check, self._wpt_interval_spin,
                   self._gen_btn, self._grid_check, self._arrows_check):
             w.setEnabled(loaded)
         self.set_direction_enabled(loaded and self.get_path_target() != "mesh_flow")
-        self._update_comparison_enabled()
+        self._update_coverage_enabled()
         # Interval spinner only active when Custom is checked
-        self._sync_waypoint_editability()
         # Standoff spin: enabled only when Custom is checked (profile controls it otherwise)
         self._standoff_spin.setEnabled(loaded and (self._standoff_custom_check.isChecked() or getattr(self, "_active_profile", None) is None))
         # Path-specific controls always start disabled on (re)load; set_path_exists enables them
@@ -1060,18 +949,16 @@ class SmartRibbon(QWidget):
                   self._bbox_radio,
                   self._fg_shadow_radio, self._fg_mesh_radio, self._mesh_flow_radio,
                   self._standoff_custom_check,
-                  self._custom_check, self._wpt_interval_spin,
                   self._gen_btn, self._grid_check, self._arrows_check,
                   self._clear_btn):
             w.setEnabled(enabled)
         self.set_direction_enabled(enabled and self.get_path_target() != "mesh_flow")
         self._standoff_spin.setEnabled(enabled and (self._standoff_custom_check.isChecked() or getattr(self, "_active_profile", None) is None))
-        self._update_comparison_enabled()
+        self._update_coverage_enabled()
         if generating:  # lock exports during generation; set_path_exists re-enables on finish
             for w in (self._exp_json_btn, self._exp_csv_btn, self._exp_olp_btn, self._exp_mesh_btn):
                 w.setEnabled(False)
         # restore correct states once generation ends
-        self._sync_waypoint_editability()
         if not generating:
             self._standoff_spin.setEnabled(self._standoff_custom_check.isChecked() or getattr(self, "_active_profile", None) is None)
             self.set_direction_enabled(self.get_path_target() != 'mesh_flow')

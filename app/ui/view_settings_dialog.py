@@ -15,7 +15,6 @@ from PySide6.QtCore import Signal, Qt
 DEFAULTS: dict[str, str] = {
     # mesh display mode: 'solid' | 'edges' | 'wireframe'
     'mesh_display':   'solid',
-    'show_custom_waypoint_controls': 'false',
     # colours
     'background':     '#e8e8e8',
     'mesh':           '#78909c',
@@ -33,6 +32,7 @@ DEFAULTS: dict[str, str] = {
     'arrow_line_width': '4.0',
     'pass_line_width':  '5.0',
     'waypoint_size':    '8.0',
+    'show_waypoint_markers': 'true',
 }
 
 _COLOR_LABELS: dict[str, str] = {
@@ -77,7 +77,7 @@ class ViewSettingsDialog(QDialog):
         screen = parent.screen() if parent is not None else self.screen()
         available = screen.availableGeometry().height() if screen is not None else 800
         self.resize(440, min(540, max(1, available - 64)))
-        self._colors: dict[str, str] = {**DEFAULTS, **current}
+        self._colors: dict[str, str] = {k: current.get(k, v) for k,v in DEFAULTS.items()}
         if self._colors['mesh_display'] not in ('solid', 'edges', 'wireframe'):
             self._colors['mesh_display'] = DEFAULTS['mesh_display']
         self._original = dict(self._colors)
@@ -104,11 +104,12 @@ class ViewSettingsDialog(QDialog):
         stack.setSpacing(6)
         self._spins: dict[str, QDoubleSpinBox] = {}
         self._sections = {}
+        self._checks = {}
         categories = [
             ('Model & Environment', ('background', 'mesh', 'bbox_wire', 'grid')),
             ('Path & Connectors', ('pass_forward', 'pass_reverse', 'connector', 'pass_line_width')),
             ('Direction & Orientation', ('travel_marker', 'orientation_marker', 'arrow_line_width')),
-            ('Waypoints', ('waypoint', 'waypoint_size', 'show_custom_waypoint_controls')),
+            ('Waypoints', ('waypoint', 'waypoint_size', 'show_waypoint_markers')),
             ('Face Selection', ('face_highlight', 'face_highlight_negative')),
             ('Mesh Display', ('mesh_display',)),
         ]
@@ -150,11 +151,12 @@ class ViewSettingsDialog(QDialog):
                     widget.setValue(float(self._colors[key]))
                     widget.valueChanged.connect(lambda v, k=key: self._on_spin(k, v))
                     self._spins[key] = widget
-                elif key == 'show_custom_waypoint_controls':
-                    label = 'Show Custom Waypoint Controls'
-                    widget = self._waypoint_controls_check = QCheckBox()
+                elif key == 'show_waypoint_markers':
+                    label = 'Show waypoint markers'
+                    widget = QCheckBox()
                     widget.setChecked(self._colors[key] == 'true')
-                    widget.toggled.connect(self._on_waypoint_controls_changed)
+                    widget.toggled.connect(self._on_waypoint_markers_changed)
+                    self._checks[key] = widget
                 else:
                     label = 'Style'
                     widget = self._disp_combo = QComboBox()
@@ -244,14 +246,16 @@ class ViewSettingsDialog(QDialog):
         self._colors['mesh_display'] = modes[idx]
         self.colors_changed.emit(dict(self._colors))
 
-    def _on_waypoint_controls_changed(self, checked: bool) -> None:
-        self._colors['show_custom_waypoint_controls'] = 'true' if checked else 'false'
+    def _on_waypoint_markers_changed(self, checked: bool) -> None:
+        self._colors['show_waypoint_markers'] = 'true' if checked else 'false'
+        self.colors_changed.emit(dict(self._colors))
 
     def _reset_defaults(self) -> None:
         self._colors = dict(DEFAULTS)
-        self._waypoint_controls_check.blockSignals(True)
-        self._waypoint_controls_check.setChecked(False)
-        self._waypoint_controls_check.blockSignals(False)
+        for key, check in self._checks.items():
+            check.blockSignals(True)
+            check.setChecked(self._colors[key] == 'true')
+            check.blockSignals(False)
         for key, btn in self._btns.items():
             self._apply_swatch_style(btn, self._colors[key])
         for key, spin in self._spins.items():

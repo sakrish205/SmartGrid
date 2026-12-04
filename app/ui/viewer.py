@@ -379,11 +379,12 @@ class MeshViewer(QWidget):
 
         if grid_pts is not None and grid_pts.size > 0:
             valid = adaptive_marker_points(grid_pts, route_points)
-            if len(valid):
+            if route_points is None and len(valid):
                 self._actors[f'face_grid_adaptive_wpts{suffix}'] = self.plotter.add_mesh(
                     pv.PolyData(valid), color=self._colors.get('waypoint','#FFD700'),
                     point_size=float(self._colors.get('waypoint_size','8.0')),
                     render_points_as_spheres=True, lighting=False, reset_camera=False)
+                self._actors[f'face_grid_adaptive_wpts{suffix}'].SetVisibility(self._colors.get('show_waypoint_markers', 'true') == 'true')
             if show_grid:
                 lines=[]
                 for lane in list(grid_pts) + list(grid_pts.transpose(1,0,2)):
@@ -657,7 +658,8 @@ class MeshViewer(QWidget):
                 else:
                     color = fwd_color if paint_pass.is_forward else rev_color
                 buckets.setdefault(color, []).append(paint_pass.points)
-                end_pts_list.append(paint_pass.points[[0, -1]])
+                if show_waypoints:
+                    end_pts_list.append(paint_pass.points[[0, -1]])
                 if show_waypoints and len(paint_pass.points) > 2:
                     mid_pts_list.append(paint_pass.points[1:-1])
 
@@ -672,7 +674,7 @@ class MeshViewer(QWidget):
                         f'arr_{ri}_{paint_pass.id}_{paint_pass.sub_index}',
                         line_width=float(self._colors.get('arrow_line_width', '4.0')),
                         face_normal=route.spray_normal,
-                        dot_color=wpt_color,
+                        dot_color=None,
                         dot_size=wpt_size,
                         indices=_chev_idx,
                         normals=paint_pass.normals,
@@ -733,7 +735,7 @@ class MeshViewer(QWidget):
                              if show_waypoints and len(c.points) > 2]
             if conn_wpt_segs:
                 actor = self.plotter.add_mesh(
-                    pv.PolyData(np.vstack(conn_wpt_segs)),
+                    pv.PolyData(np.vstack([p[1:-1] for p in conn_wpt_segs])),
                     color=wpt_color, point_size=wpt_size,
                     render_points_as_spheres=True, reset_camera=False, render=False,
                 )
@@ -785,6 +787,7 @@ class MeshViewer(QWidget):
             elif key.startswith('conn_'):
                 actor.GetProperty().SetColor(*(_hex_to_rgb("#FF69B4") if getattr(self,"_meshflow_colors",False) else con_rgb))
             elif key.startswith('face_grid_adaptive_wpts'):
+                actor.SetVisibility(colors.get('show_waypoint_markers', 'true') == 'true')
                 actor.GetProperty().SetColor(*wpt_rgb)
                 actor.GetProperty().SetPointSize(wpt_size)
             elif key.startswith('wpt_'):

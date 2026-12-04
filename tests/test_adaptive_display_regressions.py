@@ -71,7 +71,14 @@ def test_pitch_dependent_singleton_on_visible_disconnected_surface():
         if expected:
             singleton = grid[np.isfinite(grid).all(axis=2) & (grid[:,:,2]>200)][0]
             assert np.isfinite(singleton).all()
-            assert any(np.any(np.linalg.norm(p.points-singleton,axis=1)<1e-7) for p in route.passes)
+            # A recovered sample must be on the spray trajectory, not necessarily
+            # a programmed waypoint after geometry-based simplification.
+            def contains_sample(p):
+                a,b=p.points[:-1],p.points[1:]
+                v=b-a
+                t=np.clip(np.sum((singleton-a)*v,axis=1)/np.sum(v*v,axis=1),0,1)
+                return np.any(np.linalg.norm(a+t[:,None]*v-singleton,axis=1)<1e-7)
+            assert any(contains_sample(p) for p in route.passes)
             recovered = [p for p in route.passes if np.all(p.points[:,2]>200)]
             assert recovered and all(len(p.points)>=2 for p in recovered)
             assert all(np.all((p.points[:,1]>=90-1e-7)&(p.points[:,1]<=110+1e-7)) for p in recovered)

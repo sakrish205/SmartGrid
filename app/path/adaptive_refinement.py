@@ -126,7 +126,7 @@ def projected_lane_support(tri_u, tri_v, v, lo, hi, *, bounds=None):
 
 
 def resample_adaptive_pass(points, spacing_mm, normal, tangent, standoff_mm):
-    """Uniform arc-length targets with bounded directional-depth deviation.
+    """Geometry-critical knots; positive spacing is a legacy API option.
 
     Operate on ONE accepted continuous interval. Never join gaps or alter
     endpoints. Preserve extra sampled knots only when a straight segment
@@ -134,7 +134,7 @@ def resample_adaptive_pass(points, spacing_mm, normal, tangent, standoff_mm):
     sampled approximation, not a collision or continuous visibility proof.
     """
     pts = np.asarray(points, dtype=float)
-    if len(pts) < 2 or spacing_mm <= 0:
+    if len(pts) < 2:
         return pts.copy()
     # Projected lane position is monotonic within each accepted interval.
     u = pts @ tangent
@@ -148,14 +148,16 @@ def resample_adaptive_pass(points, spacing_mm, normal, tangent, standoff_mm):
         return np.asarray(points)[[0,-1]].copy()
     u = pts @ tangent
     if np.any(np.diff(u) <= 1e-10):
-        # Preserve an exceptional vertical or nonmonotonic segment exactly.
+        # Preserve exceptional vertical or nonmonotonic geometry exactly.
+        if spacing_mm == 0:
+            return pts.copy()
         out = [pts[0]]
         for a,b in zip(pts[:-1],pts[1:]):
             n = max(1, int(np.ceil(np.linalg.norm(b-a)/spacing_mm)))
             out.extend(a+(b-a)*k/n for k in range(1,n+1))
         return np.asarray(out)
     arc = np.r_[0., np.cumsum(np.linalg.norm(np.diff(pts, axis=0), axis=1))]
-    n = max(1, int(np.ceil(arc[-1]/spacing_mm)))
+    n = max(1, int(np.ceil(arc[-1]/spacing_mm))) if spacing_mm > 0 else 1
     target_s = np.linspace(0., arc[-1], n+1)
     target_u = np.interp(target_s, arc, u)
     # Combine scheduled points and original samples without duplicating them.
@@ -164,7 +166,7 @@ def resample_adaptive_pass(points, spacing_mm, normal, tangent, standoff_mm):
     depth = coords @ normal
     fixed = np.searchsorted(knots,target_u)
     chosen = set(fixed.tolist())
-    tol = min(0.5, 0.01*spacing_mm, 0.05*standoff_mm)
+    tol = min(0.5, 0.01*spacing_mm, 0.05*standoff_mm) if spacing_mm > 0 else min(0.5, 0.05*standoff_mm)
     # With zero standoff preserve the sampled shape to numerical precision.
     tol = max(1e-8,tol)
     stack = list(zip(fixed[:-1],fixed[1:]))
@@ -354,8 +356,7 @@ def generate_improved_adaptive_route(
         for sub, run in enumerate(prepared):
             # Sample the continuous run, not every triangle-scale microsegment.
             # Geometry-critical knots are added only when the sampled depth error requires it.
-            if waypoint_spacing_mm > 0:
-                run = resample_adaptive_pass(run, waypoint_spacing_mm, mean_n, tangent, standoff_mm)
+            run = resample_adaptive_pass(run, waypoint_spacing_mm, mean_n, tangent, standoff_mm)
             all_passes.append(PaintPass(id=len(all_passes), region_id=region, direction=direction,
                 points=run.copy(), is_forward=is_forward, sub_index=sub, slice_position=float(steps[i]),
                 normals=np.tile(mean_n,(len(run),1)), tangent=np.tile(tangent,(len(run),1))))

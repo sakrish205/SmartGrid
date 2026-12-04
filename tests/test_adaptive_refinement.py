@@ -88,7 +88,8 @@ def test_multiple_selected_sides_keep_existing_merge_strategy():
     assert sum(c.is_air_move for c in merged.connections)==1
 
 
-def test_default_grid_anchors_are_kept():
+def test_automatic_straight_path_retains_endpoints_not_grid_probes():
     mesh=trimesh.creation.box(extents=[100,100,100]); ids=classify_adaptive_regions(mesh,2)['FRONT']
     r,g=generate_improved_adaptive_route('FRONT',ids,mesh,2,20,standoff_mm=10)
-    assert np.allclose(r.passes[0].points,g[0])
+    assert len(r.passes[0].points)==2
+    np.testing.assert_allclose(r.passes[0].points,g[0][[0,-1]])

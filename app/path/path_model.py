@@ -26,7 +26,7 @@ class GenerationParams:
     up_axis:             str        # 'X' | 'Y' | 'Z'
     spray_width_mm:      float
     standoff_mm:         float      # 0.0 = none applied
-    waypoint_spacing_mm: float      # 0.0 = disabled (uniform mesh vertices used as-is)
+    waypoint_spacing_mm: float      # 0.0 = automatic geometry-based targets; positive = legacy interval
     direction:           str        # 'horizontal' | 'vertical' | 'both'
     sweep:               str        # 'CW' | 'CCW'
     paint_speed_mmpm:    float      = 1000.0   # robot TCP speed during spray passes (mm/min)
