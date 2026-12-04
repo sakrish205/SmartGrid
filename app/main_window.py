@@ -773,15 +773,18 @@ class MainWindow(QMainWindow):
         if self._coverage_context is None or not self._current_routes: return None
         mesh, ids, standoff, pitch, label, region_names, up_axis = self._coverage_context
         try:
-            from app.path.face_grid_coverage import estimate_coverage, estimate_visible_adaptive_coverage
+            from app.path.face_grid_coverage import estimate_coverage, estimate_visible_adaptive_coverage, estimate_meshflow_coverage
             if label in ('Adaptive', 'Conform'):
                 r=estimate_visible_adaptive_coverage(mesh,ids,region_names,up_axis,self._current_routes,
                         pitch,standoff,use_stored_normals=True)
+            elif label == 'Mesh Flow':
+                r=estimate_meshflow_coverage(mesh,self._current_routes,pitch,standoff)
             else:
                 r=estimate_coverage(mesh,ids,self._current_routes,pitch,standoff,
                                     use_stored_normals=False)
             r['spray_length']=sum(float(np.linalg.norm(np.diff(p.points,axis=0),axis=1).sum())
-                                  for route in self._current_routes for p in route.passes)
+                                  for route in self._current_routes for p in route.passes
+                                  if label != 'Mesh Flow' or p.process_state is None or p.process_state.gun_on)
             r['connector_length']=sum(float(np.linalg.norm(np.diff(c.points,axis=0),axis=1).sum())
                                       for route in self._current_routes for c in route.connections)
             r['algorithm']=label; self._coverage_result=r
@@ -802,7 +805,7 @@ class MainWindow(QMainWindow):
             return
         r=self._ensure_coverage()
         if r is None:
-            QMessageBox.information(self,'Estimated coverage','Generate an Adaptive or Conform route first.'); return
+            QMessageBox.information(self,'Estimated coverage','Generate an Adaptive, Conform or Mesh Flow route first.'); return
         if 'reference_area' in r:
             percent = f"{r['percent']:.2f}%" if r['selected_area'] > 0 else 'N/A (no eligible faces)'
             details = (f"Estimated eligible-area coverage: {percent}\n"
@@ -810,8 +813,15 @@ class MainWindow(QMainWindow):
                 f"Excluded/uncertain area: {r['excluded_area']:,.1f} mm² ({r['excluded_faces']:,} faces)\n"
                 f"Common reference area: {r['reference_area']:,.1f} mm²\n"
                 f"Eligible coverage credited against full reference: {r['reference_percent']:.2f}%\n"
-                "Grey includes excluded/uncertain and unselected faces. Visibility is centroid-sampled; "
-                "the open-shell side filter can exclude legitimate deep returns.\n")
+                "Grey: excluded, uncertain or unselected. "
+                "Sampled visibility may omit deep returns.\n")
+        elif r['algorithm'] == 'Mesh Flow':
+            details = (f"Estimated owned-candidate-area coverage: {r['percent']:.2f}%\n"
+                       f"Owned candidate area: {r['selected_area']:,.1f} mm²\n"
+                       f"Estimated covered area: {r['covered_area']:,.1f} mm²\n"
+                       f"Estimated uncovered candidate area: {max(0.,r['selected_area']-r['covered_area']):,.1f} mm²\n"
+                       "Checked sides are excluded. "
+                       "Hidden faces may be included.\n")
         else:
             details = (f"Estimated selected-area coverage: {r['percent']:.2f}%\n"
                        "Uses original classification, including hidden faces.\n")
@@ -826,14 +836,14 @@ class MainWindow(QMainWindow):
                         f"Unrecovered slice length: {diag['unrecovered_slice_length_mm']:,.3f} mm (including fully rejected: {diag['fully_rejected_slice_length_mm']:,.3f} mm)\n"
                         f"Regionally excluded sampled intervals: {diag['regional_visibility_rejected_length_mm']:,.3f} mm\n"
                         f"Rejected frame TCP length: {diag['rejected_frame_tcp_length_mm']:,.3f} mm\n"
-                        "Slice lengths are diagnostics, not uncovered area. Inspect excluded surfaces and final clearance.\n")
+                        "Slice lengths ≠ uncovered area. Check clearance.\n")
         QMessageBox.information(self,'Estimated coverage',
             f"{r['algorithm']} | effective footprint {r['width']:.2f} mm\n"
             + details +
             f"Missed triangles: {r['missed_faces']:,}; partial: {r['partial_faces']:,}\n"
             f"Spray length: {r['spray_length']:,.1f} mm; connector length: {r['connector_length']:,.1f} mm\n"
             "Green = covered; red = missed; yellow = partial; grey = excluded/unselected.\n"
-            "Sampled geometric estimate, not paint deposition, full occlusion or robot clearance certification.")
+            "Sampled estimate only; not full occlusion, coating or robot safety validation.")
 
     def _open_robot_manager(self) -> None:
         from app.robot.robot_manager_dialog import RobotSettingsDialog
@@ -1072,7 +1082,7 @@ class MainWindow(QMainWindow):
         bar must say so — everywhere else it's a normal inclusive selection."""
         n = len(self._selected_regions)
         verb, empty_msg = (
-            ('excluded', 'Click a bounding box face to exclude it (e.g. a hanger/mount point).')
+            ('excluded', 'No exclusions: Generate all eligible sides, or click a face to exclude it.')
             if self._is_mesh_flow_mode() else
             ('selected', 'Click a bounding box face to select it.')
         )
@@ -1155,7 +1165,11 @@ class MainWindow(QMainWindow):
         if path_target == 'mesh_flow' and self._ribbon.get_standoff_mm() <= 0:
             QMessageBox.warning(self, 'Invalid standoff', 'Set a positive Mesh Flow spray standoff.')
             return
-        if (path_target == 'mesh_flow' and self._selected_regions == _ALL_REGIONS) or (path_target != 'mesh_flow' and not self._selected_regions):
+        if path_target == 'mesh_flow':
+            if self._selected_regions == _ALL_REGIONS:
+                QMessageBox.warning(self, 'Nothing to generate', 'All faces excluded. Clear at least one exclusion.')
+                return
+        elif not self._selected_regions:
             QMessageBox.warning(self, 'Nothing to generate', 'Select at least one paintable region.')
             return
         self._clear_paths()
@@ -1534,6 +1548,12 @@ class MainWindow(QMainWindow):
             label='Adaptive' if self._ribbon.get_path_target()=='adaptive' else 'Conform'
             self._coverage_context=(self._model.data.trimesh_mesh,ids,self._ribbon.get_standoff_mm(),self._ribbon.get_spray_width_mm(),label,tuple(sorted(self._selected_regions)),self._model.data.up_axis)
             if self._coverage_action.isChecked(): self._show_coverage(True)
+        if routes and getattr(routes[0], '_meshflow_selected_faces', None) is not None and self._last_params is not None:
+            params=self._last_params
+            self._coverage_context=(self._model.data.trimesh_mesh,routes[0]._meshflow_selected_faces,
+                float(routes[0]._meshflow_nominal_standoff),params.spray_width_mm,'Mesh Flow',
+                tuple(params.regions),self._model.data.up_axis)
+            if self._coverage_action.isChecked(): self._show_coverage(True)
         from app.path.collision import detect_overlaps, check_orientation
         is_mf = any(getattr(r, "_meshflow_pass_faces", None) is not None for r in routes)
         self._collision_ids = {} if is_mf else detect_overlaps(routes)
@@ -1833,30 +1853,12 @@ class MainWindow(QMainWindow):
         tb.setOpenExternalLinks(True)
         tb.setStyleSheet('font-family:"Segoe UI",Arial;font-size:12px;')
         tb.setHtml('''
-<h2 style="margin-top:0">SmartGrid — Quick Start</h2>
-
-<h3>1 · Open a mesh</h3>
-<p>Drag an <b>STL / OBJ / STEP</b> file onto the window, or use
-<b>File › Open STL / OBJ / STEP…</b> (Ctrl+O).<br>
-When prompted, pick the axis that points <em>up</em> in your file (Z is the
-most common default).</p>
-
-<h3>2 · Select mode and regions</h3>
-<p>Click the bounding-box faces or ribbon region controls. Boundary Box, Adaptive and Conform include selected sides. Mesh Flow excludes checked sides: None requests all eligible sides; All excludes all sides.</p>
-<ul><li>Boundary Box: axis-aligned raster.</li><li>Adaptive: visible-surface depth-grid raster.</li><li>Conform: actual mesh-plane slices with visible selected chains and local-normal offsets.</li><li>Mesh Flow: automatic regional raster direction, exterior envelope and validated linear strokes, combined into one global sequence.</li></ul>
-<h3>3 · Robot settings and parameters</h3>
-<p>Open Robot Settings directly from the menu bar. Save one configuration with spray speed, maximum orientation change, approach speed, optimal/minimum/maximum standoff and nozzle radius. Approach speed is stored only; application to controller export is deferred. Saved settings supply optimal standoff unless Custom is checked. Before settings are saved, standoff is editable. Regenerate after changing settings. Confirm model units, pitch (lane centre spacing), and positive Mesh Flow standoff. Pitch is a nominal spacing input; actual spacing depends on the mode. It is not a calibrated spray footprint. Boundary Box ignores standoff. Mesh Flow selects direction automatically and uses fitted knots rather than uniform waypoint resampling. Waypoint placement is automatic. Boundary Box uses essential endpoints; Adaptive and Conform retain geometry-critical knots; Mesh Flow uses fitted knots. Use File › View Settings › Waypoints to show or hide markers; this changes display only. Standoff remains available. Display › Show Coverage (below Show Connectors) shows the estimated coverage for Adaptive and Conform. Open Help › Coverage Report for details. The generated route pitch is used as an assumed footprint width, not a calibrated spray footprint. Grey surfaces are excluded or unselected.</p>
-<h3>4 · Generate and inspect</h3>
-<p>Generate the path. In Mesh Flow, the configured forward/reverse colours indicate painting direction, with separate colours for air travel and waypoints. Other modes retain their existing colours. Review validation flags separately. Arrows shows travel arrowheads along the ordered painting path and the existing outward orientation ticks. File &gt; View Settings groups controls in expandable categories. Direction &amp; Orientation changes the two marker colours independently without changing paint lines, connectors or waypoints. OK saves; Cancel restores the previous colours. Display &gt; Show Connectors hides only travel lines; waypoints, trajectory, collision checks and exports are unchanged.</p>
-<h3>5 · Export and validate</h3>
-<p>Use Export for JSON, CSV, path STL and available OLP formats. Global Mesh Flow OLP export remains preview-only. Resolve hard validation findings and review orientation warnings. TCP rotation checks are geometric, within each painting pass; they do not establish robot reachability, connector orientation, physical calibration or swept-volume safety. Validate in the target cell before execution.</p>
-<h3>6 · Startup</h3>
-<p>Mesh libraries preload after viewer readiness. Opening a file immediately may still wait for initialization. Optional exporters load on demand. See smartgrid.log for startup and mesh stage timings.</p>
-<hr>
-<p style="color:#555;font-size:11px">
-For updates and full documentation visit the
-<a href="https://github.com/sakrish205/SmartGrid">GitHub repository</a>.
-</p>
+<h2>Quick Start</h2>
+<h3>1. Open model</h3><ul><li>Open (Ctrl+O) or drag in STL, OBJ or STEP.</li><li>Confirm units and up axis.</li></ul>
+<h3>2. Choose mode and regions</h3><ul><li><b>Boundary Box:</b> flat bounding-face raster; no standoff.</li><li><b>Adaptive:</b> variable-pitch raster; fixed regional spray axis.</li><li><b>Conform:</b> surface slices with local spray axes.</li><li><b>Mesh Flow:</b> automatic exterior raster; checked sides are excluded.</li><li>Other modes include checked sides. Mesh Flow: no selection paints all eligible sides; checked sides are excluded.</li></ul>
+<h3>3. Set parameters</h3><ul><li>Set pitch and standoff; Mesh Flow requires positive standoff.</li><li>Save Robot Settings or use Custom standoff.</li><li>Waypoints are automatic.</li></ul>
+<h3>4. Generate and inspect</h3><ul><li>Generate: Ctrl+G or F5.</li><li>Show Coverage: Adaptive, Conform and Mesh Flow.</li><li>Green: covered; yellow: partial; red: missed; grey: excluded/unselected.</li><li>Help › Coverage Report: estimated coverage, not paint deposition.</li><li>Show Connectors and waypoint visibility affect display only.</li></ul>
+<h3>5. Export</h3><ul><li>Export JSON, CSV, path STL or available OLP formats.</li><li>Global Mesh Flow OLP is preview-only.</li><li>Resolve validation findings and verify the robot cell before execution.</li></ul>
 ''')
         vl.addWidget(tb)
 
@@ -1886,13 +1888,26 @@ For updates and full documentation visit the
         dlg.exec()
 
     def _show_formulas(self) -> None:
-        self._show_help_page('Path Generation Formulas', '<h2>Path generation — formulas and logic</h2><p>Conform retains conservative regional visibility filtering and tests additional bounded local spray directions for rejected standoff intervals. Rejected candidate chains and omitted slice lengths are recorded in the console and coverage report; empty selected regions still warn. Inspect estimated coverage and clearance independently. Candidate counts do not measure uncovered area.</p>\n<p>Lengths below use millimetres; confirm the model coordinate units before generating. P = nominal pitch input; h = standoff; n = outward unit direction; d = pass direction; s = spacing direction. Pitch is not a calibrated spray footprint. Actual spacing and offset semantics differ by mode.</p>\n<h3>1. Boundary Box</h3>\n<p>The selected face fixes coordinate x[a] = bbox_max[a] for a positive side, or bbox_min[a] for a negative side. The other two coordinates follow the pass and step axes; vertical swaps those axes. Actual step q = 0.85 P. For a span W ≤ q, use the midpoint; otherwise step positions are lo + q/2 + kq while below hi. Each pass runs between the two pass-axis bounds, with alternating direction. <b>Standoff is ignored in this generator</b>; the plane stays on the bounding-box face. This is not a surface offset or clearance guarantee.</p>\n<h3>2. Adaptive</h3>\n<p>From the selected basis faces, compute n = normalize(mean(face normals)); d = normalize(n × up), with an alternate axis when parallel; s = normalize(d × n). Use forward-facing vertices to define extents of d and s. Named sides use the signed canonical face-normal component &gt; 0; other selections use normal · n ≥ 0.</p>\n<p><b>Adaptive:</b> retains the regional grid and straight connector construction. The region score is 0.6 normal alignment + 0.4 normalized signed position, with forward-facing eligibility. Whole-mesh first-hit ray checks select the visible target q; open shells also restrict targets to the selected signed half. TCP = q + h n. Additional lane samples recover continuous visible intervals; gaps remain separate passes. Projected lane count is max(1, ceil(W/P)); actual projected pitch is W/N. For each accepted continuous interval start with endpoints; insert original sampled knots wherever directional depth error exceeds e = max(1e-8 mm, min(0.5 mm, 0.05h)). Nonmonotonic intervals retain their source knots. No fixed user waypoint interval is used. No gaps are merged. Sampling error is bounded only relative to the recovered samples, not the entire mesh. The half-model filter can exclude valid deep returns; exact curved-surface pitch and full coverage are not guaranteed.</p><p>Coverage is an area-weighted sampled footprint estimate on a common centroid-visible eligible region. Green is covered, yellow partial, red missed, grey excluded or unselected. It is not paint deposition or collision certification.</p>\n<h3>3. Conform</h3>\n\n<p><b>Conform:</b> slice the actual mesh with N = max(1, ceil(W/P)) centred planes in each selected named region. Keep eligible forward-facing triangles, apply the open-shell half restriction, and test subsegments against whole-mesh first-hit visibility. Stitch visible pieces without joining gaps. At each sample q use the outward normal from its slice faces (average coincident eligible faces), and form TCP = q + hn. If the nominal local-normal offset fails nearest-mesh standoff, try a bounded outward spray-axis correction away from the closest obstruction (at most 15 degrees, also capped by the configured orientation-change limit). The target stays on its selected slice. Re-run all existing sampled standoff and target-ray checks; adopt the corrected chain only when it preserves every previously validated slice interval and recovers additional interval length. Stored normals describe the actual outward spray axis, which may differ from the underlying face normal in recovered sections. Start each continuous chain with endpoints. Retain knots when interpolated TCP error exceeds min(0.3 mm, 0.05h) for positive h (0.3 mm at h=0), sampled normal interpolation error exceeds about 3 degrees, or endpoint normal change exceeds the configured orientation limit where additional source knots are available. Store local normals and orthogonal travel tangents. Recursively refine a chain if sampled nearest-surface deviation exceeds max(0.001 mm, min(1 mm, 0.1h)) for positive h, the target ray is blocked, or sampled interpolated spray-axis distance fails the same tolerance. Keep validated subchains. A failing raw slice interval is subdivided up to four additional levels (subject to a minimum interval size and a conservative distance bound) to recover usable portions without relaxing the checks. Compact only continuous recovered runs when the same checks pass again. Exclude remaining invalid intervals; do not bridge a rejected interval. Duplicate slice edges are removed. Multi-region endpoint ordering minimizes inter-region travel from the first region; identical TCP/normal passes are suppressed. Straight connector construction is unchanged. Deep legitimate surfaces can still be excluded. Sampled standoff and visibility are not continuous robot certification.</p>\n<h3>4. Mesh Flow</h3>\n<p>Checked named sides are exclusions. Eligible named-region overlaps are assigned using 0.75 times the normal component on the selected coordinate axis (without multiplying by side sign in the current code) + 0.25 times normalized signed side position, clipped to [-1,1]. Explicit triangle masks are preserved. Area-weighted geometry estimates a raster direction; d lies in the outward scan plane, s = normalize(n × d). Compare orthogonal candidate frames using up to five pilot lanes, preferring nonempty lanes, useful projected area and lower fragmentation.</p>\n<p>For projected span W, N = max(1, ceil(W/P)), q = W/N. With region centre c, lane k satisfies (x − c) · s = lo + (k + 0.5)q. Intersect triangles and retain selected intervals of the outermost envelope in n. Require h &gt; 0. Fit piecewise-linear support segments with tolerance e = min(5 mm, 0.1h). For envelope height H(u), fit a slope and shift its line outward by max(H − line); accept only if height error is within e and exterior clearance checks pass. Otherwise subdivide using directional target H + h + e/2, retaining only feasible joins. Clearance threshold = max(10 geometric epsilon, min(0.5 mm, 0.05h)).</p>\n<p>Directional standoff is measured along the spray axis, not nearest Euclidean distance. Waypoint positions are fitted knots, not uniformly spaced samples. Alternate passes; test bounded connector ordering and exterior recovery, then global continuity and stroke conflicts. Connectors are spray-off travel in Mesh Flow. Failed validation rejects the route; rejected intervals may leave coverage gaps. This is geometry preview, not coating or robot certification.</p>\n<h3>Automatic waypoints and orientation</h3><p>Boundary Box uses straight pass endpoints. Adaptive and Conform use geometry-dependent knots; Mesh Flow uses fitted knots. Internal probe resolution is independent of the number of final robot targets. Endpoints, required bends, local normals and spray/transfer boundaries remain represented. An adjacent source interval may still exceed an orientation limit, which is flagged rather than silently changed.</p><p>Geometric orientation uses tool Z = −n, X = normalized projected tangent, Y = Z × X, where frame construction is supported. Mesh Flow uses a regional outward direction and common raster tangent even on reverse passes. Travel arrows show path order, not tool orientation. Within-pass full frame rotation angle in degrees is acos(clamp((trace(RiᵀRj)−1)/2, −1, 1)) × 180/π; normal-change checks also apply. These checks are not robot joint or connector orientation validation.</p>\n<h3>Collision and export</h3><p>Positive-standoff Adaptive and Conform check full centreline segments for mesh intersection and nozzle-radius clearance in a background worker. Mesh Flow retains its own continuous geometric checks. Boundary Box and zero-standoff preview behavior remains historical. Geometry flags are not full robot certification. The nozzle approximation does not model the entire gun or robot. Non-watertight meshes can make inside/outside tests indeterminate. Review all findings and independently validate the physical cell and controller before execution. Mesh Flow global OLP output remains preview-only.</p>')
+        self._show_help_page('Path Generation Formulas', '''
+<h2>Path Generation Formulas</h2>
+<p>P = pitch; h = standoff; W = span; q = lane spacing; n = outward unit axis; d = pass direction; s = spacing direction; Q = surface target; k = lane index. Lengths in mm.</p>
+<h3>Boundary Box</h3><ul><li>Face: x[a] = bbox<sub>max/min</sub>[a]</li><li>q = 0.85P</li><li>Lane: lo + q/2 + kq; midpoint if W ≤ q</li><li>TCP = Q (h ignored)</li></ul>
+<h3>Adaptive</h3><ul><li>n = normalize(mean(face normals))</li><li>d = normalize(n × up); s = normalize(d × n)</li><li>Region score = 0.6 × clipped normal alignment + 0.4 × normalized position</li><li>g = min(2, √(1 + ((m · s)/(m · n))²)) (m = local visible normal)</li><li>g<sub>j</sub> = max sampled g in strip j; default 1</li><li>L(v) = ∫g(v)dv; N = max(1, ceil(L(W)/P))</li><li>v<sub>k</sub> = L<sup>−1</sup>((k + 0.5)L(W)/N) (v measured from lower bound)</li><li>TCP = Q + hn</li><li>TCP knot tolerance = max(10<sup>−8</sup>, min(0.5, 0.05h))</li></ul>
+<h3>Conform</h3><ul><li>N = max(1, ceil(W/P − 10<sup>−10</sup>)); q = W/N</li><li>Slice position = lo + (k + 0.5)q</li><li>TCP = Q + hn (local spray axis)</li><li>Axis correction ≤ min(15°, orientation limit)</li><li>TCP knot tolerance = max(10<sup>−8</sup>, min(0.3, 0.05h)) for h &gt; 0; 0.3 at h = 0</li><li>Standoff tolerance = max(0.001, min(1, 0.1h)), h &gt; 0</li></ul>
+<h3>Mesh Flow</h3><ul><li>Ownership score = 0.75 × normal-axis component + 0.25 × signed position</li><li>s = normalize(n × d)</li><li>N = max(1, ceil(W/P)); q = W/N</li><li>(x − c) · s = lo + (k + 0.5)q (c = region centre)</li><li>h &gt; 0; fit tolerance e = min(5, 0.1h)</li><li>Directional target = H(u) + h (H = exterior envelope height)</li><li>Clearance threshold = max(10ε, min(0.5, 0.05h)); ε = geometric epsilon</li></ul>
+<h3>Tool orientation</h3><ul><li>Z = −n; X = normalize(t − (t · Z)Z); Y = Z × X (t = tangent)</li><li>θ = acos(clamp((trace(R<sub>i</sub><sup>T</sup>R<sub>j</sub>) − 1)/2, −1, 1)) × 180/π</li></ul>
+<h3>Estimated coverage</h3><ul><li>Footprint width = P; radius = P/2</li><li>Target track = TCP − hn</li><li>f<sub>i</sub> = covered samples / 7</li><li>Covered area = Σ A<sub>i</sub>f<sub>i</sub></li><li>Coverage (%) = 100 × Σ A<sub>i</sub>f<sub>i</sub> / Σ A<sub>i</sub> (A = eligible or owned face area)</li></ul>
+''')
 
     def _show_robot_settings_help(self) -> None:
-        self._show_help_page('Robot Settings Help', '<h2>Robot Settings</h2><p>Open <b>Robot Settings</b> directly from the menu bar. There is one saved configuration, not a profile manager.</p><p>Waypoint placement is automatic; no fixed waypoint interval is configured. Old fixed waypoint settings are ignored when loaded.</p><h3>Motion</h3><ul><li><b>Spray speed (mm/s):</b> used by the OLP “From Robot Settings” speed option, converted to mm/min by multiplying by 60. Does not change geometric waypoints.</li><li><b>Max orientation change (degrees):</b> threshold for geometric within-pass orientation warnings. Also guides Conform normal-knot retention where source knots permit. Does not automatically correct all orientation violations and is not a joint limit.</li><li><b>Approach speed (mm/s):</b> stored for future integration; current exporters do not use it.</li></ul><h3>Standoff</h3><ul><li><b>Optimal standoff (mm):</b> supplies the default ribbon distance when Custom is unchecked. Adaptive and Original Conform use a regional normal; Conform uses local surface normals; Mesh Flow uses directional offset; Boundary Box ignores it.</li><li><b>Minimum standoff (mm):</b> lower range limit for the saved-setting ribbon control.</li><li><b>Maximum standoff (mm):</b> upper range limit for that control. Save requires minimum ≤ optimal ≤ maximum. Custom overrides the saved range; it is not a safety authorization.</li></ul><h3>Collision</h3><p><b>Nozzle radius (mm):</b> enters geometric near-miss/clearance checks. It is not a complete gun-body or swept-volume model.</p><h3>Save and use</h3><p>Save persists the single configuration and migrates an active legacy profile while retaining hidden values. Cancel leaves stored settings untouched. With no saved configuration, manual standoff remains editable when a mesh is loaded. Regenerate after changing geometric settings. Use calibrated process values, not example defaults. Robot reachability, joint limits, physical TCP and fixture clearance require separate validation.</p>')
+        self._show_help_page('Robot Settings Help', '''
+<h2>Robot Settings</h2><h3>Motion</h3><ul><li>Spray speed: OLP speed (mm/s × 60 = mm/min).</li><li>Max orientation change: geometric warning threshold.</li><li>Approach speed: saved only; not exported.</li><li>Waypoints: automatic.</li></ul><h3>Standoff</h3><ul><li>Optimal: default distance.</li><li>Minimum / maximum: saved control range.</li><li>Minimum ≤ optimal ≤ maximum.</li><li>Custom: override saved distance.</li><li>Boundary Box ignores standoff.</li></ul><h3>Clearance</h3><ul><li>Nozzle radius: geometric clearance approximation.</li><li>Save to apply settings; regenerate paths.</li><li>Verify TCP calibration, reachability, joint limits and cell clearance separately.</li></ul>
+''')
 
     def _show_view_settings_help(self) -> None:
-        self._show_help_page('View Settings Help', '<h2>View Settings</h2><p>Open File › View Settings. Click a category header to expand or collapse it. Scroll if needed; the buttons remain below the categories. The dialog can be resized or maximized. For a larger mesh viewport, press F11 or choose Maximize Mesh View in the viewport context menu; repeat to restore the ribbon and status bar.</p><ul><li><b>Model &amp; Environment:</b> background, mesh surface, bounding box and grid line colours.</li><li><b>Path &amp; Connectors:</b> forward/reverse pass colours, connector colour and pass thickness.</li><li><b>Direction &amp; Orientation:</b> independent travel arrow and tool orientation marker colours, and arrow thickness. Changing marker colours does not recolour the passes or connectors.</li><li><b>Waypoints:</b> colour, size and Show waypoint markers (display only).</li><li><b>Face Selection:</b> selected and excluded face colours.</li><li><b>Mesh Display:</b> Solid, Solid + Edges or Wireframe.</li></ul><p>Click colour swatches to choose colours. Changes preview live. OK saves the current preferences; Cancel or Escape restores the original preview. Reset to defaults restores the default values in the preview; OK commits them. Colour and mesh-style controls are display-only. Marker visibility does not alter geometry, validation or exports. Show Connectors hides connector lines only.</p>')
+        self._show_help_page('View Settings Help', '''
+<h2>View Settings</h2><p>File › View Settings. Expand a category to edit.</p><ul><li>Model &amp; Environment: background, mesh, box and grid colours.</li><li>Path &amp; Connectors: line colours and thickness.</li><li>Direction &amp; Orientation: independent marker colours and thickness.</li><li>Waypoints: colour, size and visibility.</li><li>Face Selection: selected and excluded colours.</li><li>Mesh Display: Solid, Solid + Edges or Wireframe.</li></ul><p>OK saves; Cancel restores; Reset previews defaults.</p><p>F11: maximize or restore mesh view.</p><p>Display changes do not affect paths, validation or exports.</p>
+''')
 
     def _show_about(self) -> None:
         dlg = QDialog(self)
@@ -1909,9 +1924,7 @@ For updates and full documentation visit the
         tb.setHtml('''
 <h2 style="margin:0 0 4px 0">SmartGrid</h2>
 <p style="margin:0 0 12px 0;color:#555">3D Surface Grid &amp; Pitch Mapper</p>
-<p>Robotic spray-paint toolpath planner for STL, OBJ and STEP meshes.<br>
-Supports Boundary Box, Adaptive, Conform and Mesh Flow path modes
-with JSON / CSV / OLP export.</p>
+<p>Robotic spray path planner for STL, OBJ and STEP.<br>Boundary Box, Adaptive, Conform and Mesh Flow.<br>JSON / CSV / OLP export.</p>
 <p><a href="https://github.com/sakrish205/SmartGrid">github.com/sakrish205/SmartGrid</a></p>
 ''')
         tb.setMaximumHeight(160)

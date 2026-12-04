@@ -470,8 +470,7 @@ class SmartRibbon(QWidget):
         self._pitch_spin.setMaximumWidth(110)
         self._pitch_spin.setStyleSheet(_SPIN_CSS)
         self._pitch_spin.setToolTip(
-            'Centre-to-centre spacing between adjacent spray passes.\n'
-            'Typical values: 80–150 mm for automotive surfaces.')
+            'Nominal spacing between spray passes.')
         pitch_hl.addWidget(self._pitch_spin)
 
         dir_hl = QHBoxLayout()
@@ -508,17 +507,13 @@ class SmartRibbon(QWidget):
         self._mesh_flow_radio = QRadioButton('Mesh Flow')
         self._bbox_radio.setChecked(True)
         self._bbox_radio.setToolTip(
-            'Generates parallel passes across the full bounding-box face.\n'
-            'Fast — best for flat or near-flat panels.')
+            'Raster on bounding-box faces.')
         self._fg_shadow_radio.setToolTip(
-            'Visible-surface depth grid with directional standoff and automatic waypoints.\n'
-            'Suitable for general curved exterior panels.')
+            'Visible-surface grid.')
         self._fg_mesh_radio.setToolTip(
-            'Slices visible selected surfaces and offsets along local spray axes.\n'
-            'Use for highly curved surfaces with complex contours.')
+            'Surface slices with local spray axes.')
         self._mesh_flow_radio.setToolTip(
-            'Automatic exterior raster direction and regional sequencing.\n'
-            'Geometry preview; global robot-program export remains preview-only.')
+            'Checked sides excluded; none selected paints all eligible sides.')
         for r in (self._bbox_radio, self._fg_shadow_radio, self._fg_mesh_radio, self._mesh_flow_radio):
             r.setStyleSheet(_RADIO_CSS)
         self._target_grp = QButtonGroup(self)
@@ -540,7 +535,7 @@ class SmartRibbon(QWidget):
         return g
 
     def _update_coverage_enabled(self):
-        self.coverage_check.setEnabled(self._model_loaded and not self._generating and self.get_path_target() in ('adaptive', 'conform'))
+        self.coverage_check.setEnabled(self._model_loaded and not self._generating and self.get_path_target() in ('adaptive', 'conform', 'mesh_flow'))
 
     def _on_target_clicked(self) -> None:
         self._update_coverage_enabled()
@@ -557,8 +552,8 @@ class SmartRibbon(QWidget):
         self._cw_radio  = QRadioButton('CW')
         self._ccw_radio = QRadioButton('CCW')
         self._cw_radio.setChecked(True)
-        self._cw_radio.setToolTip('Clockwise pass order (first pass forward)')
-        self._ccw_radio.setToolTip('Counter-clockwise pass order (first pass reversed)')
+        self._cw_radio.setToolTip('Start with forward pass.')
+        self._ccw_radio.setToolTip('Start with reverse pass.')
         for r in (self._cw_radio, self._ccw_radio):
             r.setStyleSheet(_RADIO_CSS)
             r.setMinimumWidth(r.sizeHint().width() + 4)
@@ -590,13 +585,11 @@ class SmartRibbon(QWidget):
         self._standoff_spin.setFixedWidth(92)
         self._standoff_spin.setStyleSheet(_SPIN_CSS)
         self._standoff_spin.setToolTip(
-            'Distance to lift waypoints above the mesh surface.\n'
-            'Default: Robot Settings optimal standoff.\n'
-            'Check Custom to override.')
+            'Standoff distance; Custom overrides saved value.')
         self._standoff_custom_check = QCheckBox('Custom')
         self._standoff_custom_check.setStyleSheet(_CHK_CSS)
         self._standoff_custom_check.setToolTip(
-            'Override the saved Robot Settings standoff with a custom value.')
+            'Override saved standoff.')
         self._standoff_custom_check.toggled.connect(self._on_standoff_custom_toggled)
         self._standoff_spin.setEnabled(False)   # locked until Custom or no profile
         grid.addWidget(self._standoff_label, 0, 0)
@@ -618,8 +611,8 @@ class SmartRibbon(QWidget):
         g = _Group('Path')
         self._gen_btn   = _primary_btn('Generate\nPath', _make_icon('generate', 20))
         self._clear_btn = _danger_btn('Clear\nPath',  _make_icon('clear', 20))
-        self._gen_btn.setToolTip('Generate spray path for selected regions  [Ctrl+G / F5]')
-        self._clear_btn.setToolTip('Remove all generated paths from the viewport')
+        self._gen_btn.setToolTip('Generate path (Ctrl+G / F5).')
+        self._clear_btn.setToolTip('Clear generated paths.')
         g.add(self._gen_btn)
         g.add_spacing(2)
         g.add(self._clear_btn)
@@ -638,11 +631,11 @@ class SmartRibbon(QWidget):
         self._connectors_check = QCheckBox('Show Connectors')
         self.coverage_check = QCheckBox('Show Coverage')
         self.coverage_check.setEnabled(False)
-        self.coverage_check.setToolTip('Show estimated geometric coverage for Adaptive and Conform using the generated path pitch as the footprint estimate')
+        self.coverage_check.setToolTip('Show estimated coverage (not paint thickness).')
         self._connectors_check.setChecked(True)
-        self._connectors_check.setToolTip('Show or hide travel lines only; waypoints, validation and exports are unchanged')
-        self._grid_check.setToolTip('Show the spray-pitch reference grid on the selected face plane')
-        self._arrows_check.setToolTip('Show travel-direction chevrons along each pass')
+        self._connectors_check.setToolTip('Show or hide travel lines.')
+        self._grid_check.setToolTip('Show pitch reference grid.')
+        self._arrows_check.setToolTip('Show travel direction markers.')
         for c in (self._grid_check, self._arrows_check, self._connectors_check, self.coverage_check):
             c.setStyleSheet(_CHK_CSS)
 
@@ -878,8 +871,7 @@ class SmartRibbon(QWidget):
             self._standoff_spin.setRange(0.0, 500.0 / factor)
             self._standoff_spin.setEnabled(True)  # no profile → always editable (bug 1: don't force-check Custom)
             self._standoff_spin.setToolTip(
-                'Distance to lift waypoints above the mesh surface.\n'
-                'No Robot Settings saved — enter value directly.')
+                'Enter standoff distance.')
             return
         lo  = profile.standoff_min_mm / factor
         hi  = profile.standoff_max_mm / factor
@@ -891,10 +883,7 @@ class SmartRibbon(QWidget):
             self._standoff_spin.blockSignals(False)
             self._standoff_spin.setEnabled(False)
         self._standoff_spin.setToolTip(
-            'Saved Robot Settings\n'
-            f'Optimal: {profile.standoff_optimal_mm:.0f} mm  '
-            f'Range: {profile.standoff_min_mm:.0f}–{profile.standoff_max_mm:.0f} mm\n'
-            'Check Custom to override.'
+            'Saved standoff; check Custom to override.'
         )
 
     def is_direction_flipped(self) -> bool:

@@ -4,7 +4,7 @@ import numpy as np
 from scipy.spatial import cKDTree
 
 
-def estimate_coverage(mesh, selected, routes, width, standoff, *, use_stored_normals=True):
+def estimate_coverage(mesh, selected, routes, width, standoff, *, use_stored_normals=True, unsigned_facing=False, normal_field=None):
     """Area-weighted seven-point triangle sampling against spray target tracks.
 
     Checks nearby target samples with compatible normals. Occlusion, material
@@ -14,6 +14,7 @@ def estimate_coverage(mesh, selected, routes, width, standoff, *, use_stored_nor
         raise ValueError('Effective footprint width must be positive.')
     ids = np.unique(np.asarray(selected, dtype=np.int64))
     ids = ids[mesh.area_faces[ids] > 1e-12]
+    normal_field = mesh.face_normals if normal_field is None else normal_field
     radius = width / 2
     tracks, normals = [], []
     count = 0
@@ -48,7 +49,8 @@ def estimate_coverage(mesh, selected, routes, width, standoff, *, use_stored_nor
             dist, index = tree.query(pts,k=min(12,tree.n),distance_upper_bound=radius)
             dist,index = dist.reshape(len(pts),-1),index.reshape(len(pts),-1)
             safe=np.minimum(index,tree.n-1)
-            facing=np.einsum('ijk,ik->ij',ns[safe],np.repeat(mesh.face_normals[block],len(bary),axis=0)) > .5
+            alignment=np.einsum('ijk,ik->ij',ns[safe],np.repeat(normal_field[block],len(bary),axis=0))
+            facing=(np.abs(alignment) if unsigned_facing else alignment) > .5
             hit=np.any(np.isfinite(dist)&facing,axis=1)
         fraction=hit.reshape(-1,len(bary)).mean(axis=1)
         fractions[start:start+len(block)]=fraction
@@ -69,7 +71,7 @@ def estimate_visible_adaptive_coverage(mesh, original_ids, regions, up_axis, rou
     and the conservative open-shell side rule; this is not a full area visibility
     analysis. Excluded area is reported explicitly, never credited as covered.
     """
-    from app.path.adaptive_refinement import classify_adaptive_regions, visible_coverage_faces
+    from app.path.adaptive_refinement import classify_adaptive_regions, visible_coverage_faces, exterior_normals
     classified = classify_adaptive_regions(mesh, up_axis)
     pairs = [(name, classified[name]) for name in regions]
     eligible = visible_coverage_faces(mesh, pairs, up_axis)
@@ -78,7 +80,7 @@ def estimate_visible_adaptive_coverage(mesh, original_ids, regions, up_axis, rou
     all_ids = all_ids[mesh.area_faces[all_ids] > 1e-12]
     excluded = np.setdiff1d(all_ids, eligible)
     result = estimate_coverage(mesh, eligible, routes, width, standoff,
-                               use_stored_normals=use_stored_normals)
+                               use_stored_normals=use_stored_normals, normal_field=exterior_normals(mesh))
     reference_area = float(mesh.area_faces[all_ids].sum())
     eligible_area = result['selected_area']
     excluded_area = float(mesh.area_faces[excluded].sum())
@@ -87,3 +89,60 @@ def estimate_visible_adaptive_coverage(mesh, original_ids, regions, up_axis, rou
                   reference_percent=(result['percent']*eligible_area/reference_area if reference_area else 0.),
                   scope='estimated visible eligible area')
     return result
+
+
+def estimate_meshflow_coverage(mesh, routes, width, standoff):
+    """Reuse the sampled target-track estimator for Mesh Flow's owned face masks.
+
+    Named masks are winding independent and mutually exclusive in the global
+    planner. No connector or explicitly gun-off pass is credited. This is a
+    nominal-offset proximity proxy, not actual ray projection or paint simulation.
+    """
+    from dataclasses import replace
+    if not np.isfinite(width) or width <= 0 or not np.isfinite(standoff) or standoff <= 0:
+        raise ValueError('Mesh Flow coverage requires positive footprint and standoff.')
+    states = np.zeros(len(mesh.faces), dtype=np.int8)
+    groups = {}
+    all_ids = []
+    for route in routes:
+        selected = np.asarray(route._meshflow_selected_faces, dtype=int)
+        all_ids.append(selected)
+        masks = getattr(route, '_meshflow_pass_faces', None)
+        mask_cache = {}
+        for p in route.passes:
+            raw = masks[p.id] if masks is not None else selected
+            cache_key = id(raw)
+            if cache_key not in mask_cache:
+                ids = np.unique(np.asarray(raw, dtype=int))
+                if not np.all(np.isin(ids, selected)):
+                    raise ValueError('Mesh Flow coverage mask is outside the generated selection.')
+                mask_cache[cache_key] = (ids, ids.tobytes())
+            ids, signature = mask_cache[cache_key]
+            key = (p.region_id, signature)
+            if key not in groups:
+                groups[key] = (ids, [])
+            if p.process_state is not None and not p.process_state.gun_on:
+                continue
+            if p.normals is None:
+                raise ValueError('Mesh Flow coverage requires stored spray directions.')
+            groups[key][1].append(replace(route, passes=[p], connections=[]))
+    ids = np.unique(np.concatenate(all_ids)) if all_ids else np.empty(0, dtype=int)
+    ids = ids[mesh.area_faces[ids] > 1e-12]
+    states[ids] = 1
+    used = np.zeros(len(mesh.faces), dtype=bool)
+    covered_area = 0.
+    for group_ids, group_routes in groups.values():
+        group_ids = group_ids[mesh.area_faces[group_ids] > 1e-12]
+        if used[group_ids].any():
+            raise ValueError('Mesh Flow coverage requires nonoverlapping regional ownership.')
+        used[group_ids] = True
+        result = estimate_coverage(mesh, group_ids, group_routes, width, standoff,
+                                   use_stored_normals=True, unsigned_facing=True)
+        states[group_ids] = result['states'][group_ids]
+        covered_area += result['selected_area'] * result['percent'] / 100.
+    area = float(mesh.area_faces[ids].sum())
+    return dict(states=states, percent=100.*covered_area/area if area else 0.,
+                selected_area=area, covered_area=covered_area,
+                missed_faces=int(np.count_nonzero(states==1)),
+                partial_faces=int(np.count_nonzero(states==2)), width=float(width),
+                sample_count=7*len(ids), scope='Mesh Flow owned candidate faces')

@@ -8,7 +8,7 @@ from collections import Counter
 from dataclasses import replace
 import numpy as np
 import trimesh
-from app.path.adaptive_refinement import FirstSurface, exterior_side_candidates
+from app.path.adaptive_refinement import FirstSurface, exterior_side_candidates, exterior_normals, adaptive_surface_basis
 from app.path.face_grid_generator import _resolve_face_map, _compute_surface_basis, _get_basis_faces
 from app.path.stitcher import stitch_segments
 from app.path.path_model import PaintPass, PaintRoute, Connection
@@ -49,7 +49,7 @@ def _sample_chains(segments, ids, mesh, locator, n, axis, sign, half, probe, dia
     accepted, endpoint_normals = [], {}
     edges=set()
     diagnostics = diagnostics if diagnostics is not None else Counter()
-    face_normals=mesh.face_normals
+    face_normals=exterior_normals(mesh)
     tol = max(1e-6, locator.radius * 1e-8)
     def key(p): return tuple(np.round(p / 1e-4).astype(np.int64))
     for (a,b), fid in zip(segments, ids):
@@ -320,9 +320,9 @@ def generate_improved_conform_route(region, face_indices, mesh, up_axis,
     passes=[]; rejected=0; lane_count=0
     diagnostics=Counter()
     if len(ids):
-        n,d,s=_compute_surface_basis(_get_basis_faces(region,ids,mesh,up_axis),mesh,up_axis)
+        n,d,s=adaptive_surface_basis(region,ids,mesh,up_axis)
         if direction=='vertical': d,s=s,d
-        ids=ids[mesh.face_normals[ids]@n>1e-8]
+        ids=ids[exterior_normals(mesh)[ids]@n>1e-8]
     if len(ids):
         locator=locator or FirstSurface(mesh)
         half=None if mesh.is_watertight else float(mesh.bounds[:,axis].mean())

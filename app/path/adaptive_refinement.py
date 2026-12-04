@@ -13,7 +13,7 @@ def classify_adaptive_regions(mesh, up_axis):
     vectors=np.zeros((len(names),3))
     for i,name in enumerate(names):
         axis,sign=mapping[name]; vectors[i,axis]=sign
-    normals=mesh.face_normals @ vectors.T
+    normals=exterior_normals(mesh) @ vectors.T
     center=mesh.bounds.mean(axis=0)
     half=mesh.extents[np.argmax(np.abs(vectors),axis=1)]/2 + 1e-9
     position=np.clip((mesh.triangles_center-center) @ vectors.T / half,-1,1)*.5+.5
@@ -48,6 +48,50 @@ class FirstSurface:
         ok=self.loc.IntersectWithLine(a,b,1e-8,t,x,pc,sub,cid,self.cell)
         return (np.asarray(x),int(cid)) if ok else (None,-1)
 
+def exterior_normals(mesh):
+    """Non-destructive normal orientation for open shells.
+
+    A centroid must be the first whole-mesh hit from its dominant-axis
+    outer half before a conflicting winding can be corrected. Near-midplane
+    and occluded faces keep their supplied orientation. Closed solids retain
+    their original normals. Cache follows trimesh geometry invalidation.
+    This is a conservative visibility heuristic, not a solid exterior proof.
+    """
+    raw = mesh.face_normals
+    if mesh.is_watertight:
+        return raw
+    key = 'smartgrid_exterior_normals'
+    cached = mesh._cache[key]
+    if cached is not None:
+        return cached
+    result = raw.copy()
+    centers = mesh.triangles_center
+    axes = np.argmax(np.abs(raw), axis=1)
+    rows = np.arange(len(raw))
+    delta = centers[rows, axes] - mesh.bounds.mean(axis=0)[axes]
+    component = raw[rows, axes]
+    margin = max(1e-7, float(np.linalg.norm(mesh.extents))*1e-8)
+    candidates = np.flatnonzero((delta*component < 0) & (np.abs(delta)>margin)
+                                & (mesh.area_faces>1e-12))
+    if len(candidates):
+        locator = FirstSurface(mesh)
+        for fid in candidates:
+            q = centers[fid]
+            n = np.zeros(3); n[axes[fid]] = np.sign(delta[fid])
+            hit, actual = locator.hit(q-(q@n)*n, n, float(q@n))
+            if actual >= 0 and np.linalg.norm(hit-q) <= margin:
+                result[fid] *= -1
+    result.setflags(write=False)
+    mesh._cache[key] = result
+    return result
+
+
+def adaptive_surface_basis(region, ids, mesh, up_axis):
+    normals = exterior_normals(mesh)
+    basis = _get_basis_faces(region, ids, mesh, up_axis, normal_field=normals)
+    return _compute_surface_basis(basis, mesh, up_axis, normal_field=normals)
+
+
 def exterior_side_candidates(mesh, region, face_indices, up_axis):
     """Conservative named-side eligibility for open shells, not a CAD exterior classifier.
 
@@ -57,7 +101,7 @@ def exterior_side_candidates(mesh, region, face_indices, up_axis):
     """
     ids = np.unique(np.asarray(face_indices, dtype=int))
     axis, sign = _resolve_face_map(up_axis)[region]
-    valid = (mesh.face_normals[ids, axis] * sign > 1e-8) & (mesh.area_faces[ids] > 1e-12)
+    valid = (exterior_normals(mesh)[ids, axis] * sign > 1e-8) & (mesh.area_faces[ids] > 1e-12)
     if not mesh.is_watertight:
         center = float(mesh.bounds[:, axis].mean())
         # Include triangles crossing the midplane; the hit itself is checked too.
@@ -80,9 +124,9 @@ def visible_coverage_faces(mesh, regions, up_axis):
         if not len(ids):
             continue
         axis, sign = _resolve_face_map(up_axis)[region]
-        n, _, _ = _compute_surface_basis(_get_basis_faces(region, ids, mesh, up_axis), mesh, up_axis)
+        n, _, _ = adaptive_surface_basis(region, ids, mesh, up_axis)
         midpoint = float(mesh.bounds[:, axis].mean())
-        centers, normals = mesh.triangles_center, mesh.face_normals
+        centers, normals = mesh.triangles_center, exterior_normals(mesh)
         for fid in ids:
             q = centers[fid]
             if normals[fid] @ n <= 1e-8 or not _side_hit_allowed(axis, sign, q, open_shell, midpoint):
@@ -186,6 +230,33 @@ def resample_adaptive_pass(points, spacing_mm, normal, tangent, standoff_mm):
     return result
 
 
+def compensated_lane_positions(lo, hi, pitch, along_lo, along_hi, sample_normal,
+                               cross, axis_normal):
+    """Centred lanes in a sampled, bounded cross-pass surface metric."""
+    span = float(hi - lo)
+    if span <= 0:
+        return np.array([lo]), 1.0
+    bins = max(1, int(np.ceil(span / (pitch / 4))))
+    edges = np.linspace(lo, hi, bins + 1)
+    stations = along_lo + (np.arange(9) + .5) * (along_hi - along_lo) / 9
+    metric = np.ones(bins)
+    for i, v in enumerate((edges[:-1] + edges[1:]) / 2):
+        for u in stations:
+            n = sample_normal(float(u), float(v))
+            if n is None:
+                continue
+            denominator = float(n @ axis_normal)
+            if denominator <= 1e-8:
+                continue
+            slope = float(n @ cross) / denominator
+            metric[i] = max(metric[i], min(2.0, np.hypot(1., slope)))
+    distance = np.r_[0., np.cumsum(np.diff(edges) * metric)]
+    length = float(distance[-1])
+    count = max(1, int(np.ceil(length / pitch - 1e-10)))
+    lanes = np.interp((np.arange(count) + .5) * length / count, distance, edges)
+    return lanes, float(metric.max())
+
+
 def generate_improved_adaptive_route(
     region: str,
     face_indices: np.ndarray,
@@ -215,8 +286,8 @@ def generate_improved_adaptive_route(
     face_indices = exterior_side_candidates(mesh, region, face_indices, up_axis)
     if not len(face_indices):
         raise ValueError(f'Adaptive: no visible forward-facing selected faces for {region}.')
-    basis_faces = _get_basis_faces(region, face_indices, mesh, up_axis)
-    mean_n, pass_vec, step_vec = _compute_surface_basis(basis_faces, mesh, up_axis)
+    normals = exterior_normals(mesh)
+    mean_n, pass_vec, step_vec = adaptive_surface_basis(region, face_indices, mesh, up_axis)
     # Original tilted H/V basis and maximum-depth grid seed, restricted to selected faces.
     fwd_verts = mesh.vertices[mesh.faces[face_indices].ravel()]
     pass_proj, step_proj, fwd_n = fwd_verts @ pass_vec, fwd_verts @ step_vec, fwd_verts @ mean_n
@@ -230,11 +301,28 @@ def generate_improved_adaptive_route(
             return np.linspace(lo + margin, hi - margin, count)
         n = max(1, int(np.ceil(span / spray_width_mm)))
         return lo + (np.arange(n) + .5) * span / n
-    h_steps = _positions(step_proj.min(), step_proj.max(), direction == 'vertical')
-    v_steps = _positions(pass_proj.min(), pass_proj.max(), direction == 'horizontal')
-    grid_pts = np.full((len(h_steps), len(v_steps), 3), np.nan)
     locator = _locator if _locator is not None else FirstSurface(mesh)
     selected = np.zeros(len(mesh.faces), dtype=bool); selected[face_indices] = True
+    tangent = pass_vec if direction == 'horizontal' else step_vec
+    cross = step_vec if direction == 'horizontal' else pass_vec
+    along_proj = pass_proj if direction == 'horizontal' else step_proj
+    cross_proj = step_proj if direction == 'horizontal' else pass_proj
+    def sample_normal(u, v):
+        q, fid = locator.hit(u*tangent + v*cross, mean_n, global_depth)
+        if (fid < 0 or not selected[fid] or normals[fid] @ mean_n <= 1e-8
+                or not _side_hit_allowed(axis, sign, q, open_shell, midpoint)):
+            return None
+        return normals[fid]
+    compensated, max_metric = compensated_lane_positions(
+        cross_proj.min(), cross_proj.max(), spray_width_mm,
+        along_proj.min(), along_proj.max(), sample_normal, cross, mean_n)
+    if direction == 'horizontal':
+        h_steps = compensated
+        v_steps = _positions(pass_proj.min(), pass_proj.max(), True)
+    else:
+        h_steps = _positions(step_proj.min(), step_proj.max(), True)
+        v_steps = compensated
+    grid_pts = np.full((len(h_steps), len(v_steps), 3), np.nan)
     # Keep raw grid diagnostics separate from added lane samples.
     rejection_counts = dict(no_hit=0, outside_region=0, back_facing=0, opposite_half=0)
     recovery_counts = dict(isolated=0, recovered=0, unresolved=0)
@@ -251,7 +339,7 @@ def generate_improved_adaptive_route(
                 rejection_counts["no_hit"] += 1
             elif not selected[face]:
                 rejection_counts["outside_region"] += 1
-            elif not mesh.face_normals[face] @ mean_n > 1e-8:
+            elif not normals[face] @ mean_n > 1e-8:
                 rejection_counts["back_facing"] += 1
             elif not _side_hit_allowed(axis, sign, point, open_shell, midpoint):
                 rejection_counts["opposite_half"] += 1
@@ -273,7 +361,7 @@ def generate_improved_adaptive_route(
     def probe(u, v):
         refined_counts['probes'] += 1
         q, fid = locator.hit(u*tangent + v*cross, mean_n, global_depth)
-        if (fid < 0 or not selected[fid] or mesh.face_normals[fid] @ mean_n <= 1e-8
+        if (fid < 0 or not selected[fid] or normals[fid] @ mean_n <= 1e-8
                 or not _side_hit_allowed(axis, sign, q, open_shell, midpoint)):
             return None
         return q + standoff_mm*mean_n
@@ -389,6 +477,8 @@ def generate_improved_adaptive_route(
     )
     route._adaptive_sample_rejections = rejection_counts
     route._adaptive_recovery = recovery_counts
+    refined_counts["pitch_metric_max"] = max_metric
+    refined_counts["compensated_lanes"] = len(steps)
     route._adaptive_refinement = refined_counts
     return route, grid_pts
 

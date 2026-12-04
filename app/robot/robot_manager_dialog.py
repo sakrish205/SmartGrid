@@ -68,7 +68,7 @@ class RobotSettingsDialog(QDialog):
                 w.setValue(original)
                 w.setSuffix('  ' + unit)
                 if key == 'approach_speed_mmps':
-                    w.setToolTip('Saved for future export integration; current exporters do not use this value.')
+                    w.setToolTip('Saved only; not exported.')
                 form.addRow(label, w)
                 self._fields[key] = w
             layout.addWidget(group)

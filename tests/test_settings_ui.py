@@ -151,7 +151,7 @@ def test_standard_ribbon_keeps_coverage_without_algorithm_selector(qapp):
     for radio, enabled in ((ribbon._fg_shadow_radio, True),
                            (ribbon._fg_mesh_radio, True),
                            (ribbon._bbox_radio, False),
-                           (ribbon._mesh_flow_radio, False)):
+                           (ribbon._mesh_flow_radio, True)):
         radio.click()
         assert ribbon.coverage_check.isEnabled() == enabled
     ribbon._fg_mesh_radio.click()

@@ -80,7 +80,7 @@ def _resolve_face_map(up_axis: int) -> dict[str, tuple[int, int]]:
 
 
 def _get_basis_faces(region: str, face_indices: np.ndarray,
-                     mesh, up_axis: int) -> np.ndarray:
+                     mesh, up_axis: int, *, normal_field=None) -> np.ndarray:
     """Return forward-facing subset of face_indices for basis computation.
 
     For named regions, prefers well-aligned faces (dot > 0.5, within 60° of
@@ -88,20 +88,21 @@ def _get_basis_faces(region: str, face_indices: np.ndarray,
     normals point mostly in an adjacent direction.  Falls back progressively
     to any forward-facing face, then to all face_indices.
     """
+    normal_field = mesh.face_normals if normal_field is None else normal_field
     face_map = _resolve_face_map(up_axis)
     if region in face_map:
         face_axis, face_sign = face_map[region]
-        proj = mesh.face_normals[face_indices, face_axis] * face_sign
+        proj = normal_field[face_indices, face_axis] * face_sign
         for threshold in (0.5, 0.0):
             result = face_indices[proj > threshold]
             if len(result) > 0:
                 return result
         return face_indices
     # Combined region — hemisphere filter from mean normal
-    mean_n = mesh.face_normals[face_indices].mean(axis=0)
+    mean_n = normal_field[face_indices].mean(axis=0)
     n = np.linalg.norm(mean_n)
     if n > 1e-9:
-        mask = mesh.face_normals[face_indices] @ (mean_n / n) >= 0.0
+        mask = normal_field[face_indices] @ (mean_n / n) >= 0.0
         result = face_indices[mask]
         return result if mask.any() else face_indices
     return face_indices
@@ -116,6 +117,7 @@ def _compute_surface_basis(
     face_indices: np.ndarray,
     mesh: trimesh.Trimesh,
     up_axis: int,
+    *, normal_field=None,
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Return (mean_normal, pass_vec, step_vec) orthonormal basis.
 
@@ -123,7 +125,8 @@ def _compute_surface_basis(
     pass_vec    — left-right direction across the spray plane (along passes)
     step_vec    — step direction (advances between rows)
     """
-    normals = mesh.face_normals[face_indices]
+    normal_field = mesh.face_normals if normal_field is None else normal_field
+    normals = normal_field[face_indices]
     mean_n = normals.mean(axis=0)
     n_len = np.linalg.norm(mean_n)
     if n_len < 1e-9:
