@@ -1,12 +1,15 @@
-# Runtime — tested on the versions shown in comments
-PySide6>=6.6.0          # tested 6.11.2
-pyvista>=0.44.0         # tested 0.48.4
-pyvistaqt>=0.11.0       # tested 0.12.0
-trimesh[easy]>=4.3.0    # tested 5.0.0
-numpy>=1.26.0           # tested 2.5.2
-scipy>=1.11.0           # tested 1.18.1
-gmsh>=4.11.0            # STEP/IGES import (CAD kernel)
-potpourri3d>=0.0.8      # geodesic heat-method distance field (Mesh Surface mode)
+# Windows / Python 3.12. Core packages match the validated environment.
+PySide6==6.11.2
+pyvista==0.48.4
+vtk==9.6.2
+pyvistaqt==0.12.0
+trimesh[easy]==5.0.0
+numpy==2.4.6           # avoids the VTK shape-assignment deprecation in NumPy 2.5
+scipy==1.18.1
+rtree==1.4.1
+fast-simplification    # mesh operations; included in the validated environment
+gmsh>=4.11.0           # STEP import
+potpourri3d>=0.0.8      # geodesic heat-method distance field
 
-# dev / test only
-pytest>=8.0.0           # tested 9.1.1
+# Development / regression testing
+pytest==9.1.1

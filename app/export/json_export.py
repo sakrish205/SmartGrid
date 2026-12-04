@@ -5,9 +5,9 @@ Structure:
   ├── version
   ├── olp_convention        — tool frame mapping guide for any OLP
   ├── generation_params     — software, timestamp, source file, all path settings
-  ├── summary               — totals across all routes
+  ├── summary               — spray, connector and total travel lengths across routes
   └── routes[]
-      ├── region_id, spacing_mm, spray_normal
+      ├── region_id, spacing_mm, spray_normal (representative; use pass normals)
       ├── execution_sequence[]  — ordered [{type, id}] for robot program
       ├── passes[]
       │   ├── id, region_id, is_forward, length_mm
@@ -31,6 +31,7 @@ import json
 
 import numpy as np
 from app.path.path_model import PaintRoute, GenerationParams
+from app.export.neutral_geometry import pass_normal
 
 
 _OLP_CONVENTION = {
@@ -68,10 +69,12 @@ def export_route_json(
     params: GenerationParams | None = None,
 ) -> None:
     """Export routes to neutral JSON. Always includes all tcp_waypoints."""
-    total_passes      = sum(r.total_passes for r in routes)
-    total_connections = sum(len(r.connections) for r in routes)
-    total_length      = sum(r.total_length_mm for r in routes)
-    regions           = sorted({r.region_id for r in routes})
+    route_data = [_route_to_dict(r, idx, params) for idx, r in enumerate(routes)]
+    total_passes = sum(len(r["passes"]) for r in route_data)
+    total_connections = sum(len(r["connections"]) for r in route_data)
+    spray_length = round(sum(r["spray_length_mm"] for r in route_data), 3)
+    connector_length = round(sum(r["connector_length_mm"] for r in route_data), 3)
+    regions = sorted({p.region_id for r in routes for p in r.passes})
 
     gen_block: dict = {}
     if params is not None:
@@ -91,7 +94,7 @@ def export_route_json(
             ),
             "direction":            params.direction,
             "sweep":                params.sweep,
-            "paint_speed_mmpm":     params.paint_speed_mmpm if params.paint_speed_mmpm else "default",
+            "paint_speed_mmpm":     params.paint_speed_mmpm or 1000.0,
         }
 
     data = {
@@ -102,17 +105,19 @@ def export_route_json(
             "total_routes":      len(routes),
             "total_passes":      total_passes,
             "total_connections": total_connections,
-            "total_length_mm":   round(total_length, 3),
+            "total_length_mm":   round(spray_length + connector_length, 3),
+            "spray_length_mm":   spray_length,
+            "connector_length_mm": connector_length,
             "regions":           regions,
         },
-        "routes": [_route_to_dict(r, idx) for idx, r in enumerate(routes)],
+        "routes": route_data,
     }
 
     with open(filepath, 'w', encoding='utf-8') as f:
         json.dump(data, f, cls=_NumpyEncoder, indent=2)
 
 
-def _route_to_dict(route: PaintRoute, route_index: int) -> dict:
+def _route_to_dict(route: PaintRoute, route_index: int, params=None) -> dict:
     conn_by_from = {c.from_pass_id: c for c in route.connections}
 
     execution_sequence = []
@@ -125,27 +130,32 @@ def _route_to_dict(route: PaintRoute, route_index: int) -> dict:
     sn = route.spray_normal
     spray_normal = [round(float(sn[0]), 6), round(float(sn[1]), 6), round(float(sn[2]), 6)]
 
+    passes = [_pass_to_dict(p, route, params) for p in route.passes]
+    connections = [_conn_to_dict(c) for c in route.connections]
+    spray_length = round(sum(p["length_mm"] for p in passes), 3)
+    connector_length = round(sum(c["length_mm"] for c in connections), 3)
+
     return {
         "route_index":        route_index,
         "region_id":          route.region_id,
         "unit":               route.unit,
         "spacing_mm":         route.spacing_mm,
-        "total_passes":       route.total_passes,
-        "total_length_mm":    round(route.total_length_mm, 3),
+        "total_passes":       len(passes),
+        "total_length_mm":    round(spray_length + connector_length, 3),
+        "spray_length_mm":    spray_length,
+        "connector_length_mm": connector_length,
         "spray_normal":       spray_normal,
         "execution_sequence": execution_sequence,
-        "passes":             [_pass_to_dict(p, spray_normal) for p in route.passes],
-        "connections":        [_conn_to_dict(c) for c in route.connections],
+        "passes":             passes,
+        "connections":        connections,
     }
 
 
-def _pass_to_dict(p, spray_normal: list) -> dict:
+def _pass_to_dict(p, route, params) -> dict:
     length = float(np.sum(np.linalg.norm(np.diff(p.points, axis=0), axis=1))) if len(p.points) >= 2 else 0.0
     pts = [[round(v, 4) for v in row] for row in p.points.tolist()]
-    if p.normals is not None and len(p.normals) == len(p.points):
-        normals = [[round(float(v), 6) for v in row] for row in p.normals.tolist()]
-    else:
-        normals = [spray_normal] * len(pts)
+    normals = [[round(float(v), 6) for v in pass_normal(p, route, params, i)]
+               for i in range(len(pts))]
     d = {
         "id":            p.id,
         "Trigger":       "ON",

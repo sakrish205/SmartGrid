@@ -690,7 +690,12 @@ class SmartRibbon(QWidget):
         for i, b in enumerate((self._exp_json_btn, self._exp_csv_btn,
                                self._exp_olp_btn, self._exp_mesh_btn)):
             b.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
-            b.setToolTip('Export ' + b.text())
+            b.setToolTip({
+                'JSON': 'Neutral TCP data; spray and connector lengths (mm)',
+                'CSV': 'Neutral TCP waypoints; generation speed (mm/min)',
+                'OLP': 'Controller export with separate speed options',
+                'Mesh': 'Export path geometry as STL',
+            }[b.text()])
             b.setAccessibleName('Export ' + b.text())
             b.setMinimumSize(66, 28)
             b.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)

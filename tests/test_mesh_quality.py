@@ -10,6 +10,7 @@ from app.path.mesh_quality import (
     _K_BAND_LIGHT,
     _K_BAND_NORMAL,
     _face_samples,
+    _nearest_surface_distances,
     _sample_mesh_faces,
     edge_length_cv,
     neighbor_normal_variation,
@@ -126,6 +127,29 @@ def test_degenerate_zero_area_face_does_not_produce_nan_bound():
     degenerate = trimesh.Trimesh(vertices=mesh.vertices, faces=faces, process=False)
     simplified = mesh.copy()
 
-    fwd, rev = simplification_deviation(degenerate, simplified, tolerance_mm=2.0)
+    with np.errstate(divide="raise", invalid="raise"):
+        fwd, rev = simplification_deviation(degenerate, simplified, tolerance_mm=2.0)
     assert np.isfinite(fwd.estimate_mm) and np.isfinite(fwd.bound_mm)
     assert np.isfinite(rev.estimate_mm) and np.isfinite(rev.bound_mm)
+
+
+def test_collapsed_triangle_distance_preserves_lines_and_points():
+    # Collinear triangle and completely collapsed point, with no valid faces.
+    mesh = trimesh.Trimesh(vertices=[[0, 0, 0], [2, 0, 0], [4, 0, 0], [10, 0, 0]],
+                           faces=[[0, 1, 2], [3, 3, 3]], process=False)
+    vertices, faces = mesh.vertices.copy(), mesh.faces.copy()
+    queries = np.array([[1, 3, 0], [3, 0, 0], [10, 2, 0], [12, 0, 0], [-1, 0, 0]])
+    with np.errstate(divide="raise", invalid="raise"):
+        distances = _nearest_surface_distances(mesh, queries)
+    np.testing.assert_allclose(distances, [3, 0, 2, 2, 1])
+    np.testing.assert_array_equal(mesh.vertices, vertices)
+    np.testing.assert_array_equal(mesh.faces, faces)
+
+
+def test_mixed_mesh_distance_retains_collapsed_geometry():
+    mesh = trimesh.Trimesh(vertices=[[0, 0, 0], [2, 0, 0], [0, 2, 0],
+                                     [10, 0, 0], [12, 0, 0]],
+                           faces=[[0, 1, 2], [3, 3, 4]], process=False)
+    with np.errstate(divide="raise", invalid="raise"):
+        distances = _nearest_surface_distances(mesh, np.array([[0.5, 0.5, 1], [11, 2, 0]]))
+    np.testing.assert_allclose(distances, [1, 2])

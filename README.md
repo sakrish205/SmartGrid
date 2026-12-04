@@ -6,16 +6,37 @@
 
 SmartGrid is an offline Windows desktop application for geometric spray-paint trajectory planning on STL, OBJ and STEP workpieces. It combines four path modes, interactive 3D visualization, a single robot settings configuration, geometric validation and trajectory export. It is not a certified robot controller.
 
-## Installation
+## Installation (Windows)
 
-Use Python 3.12 and install the project dependencies from the repository root:
+### Windows executable installer (when available)
+
+Run `SmartGrid_Setup.exe` from a trusted distribution. The wizard checks for 64-bit Python 3.12, installs the application in a dedicated folder, creates `.venv\smartgrid`, installs dependencies there, runs compatibility checks and creates a desktop shortcut using `run.bat`. Internet access is required for first-time dependency installation. The shortcut starts SmartGrid without installing dependencies again. Repair refreshes packaged files and updates the local environment; use a dedicated installation directory, not a source checkout. Back up personal files before repair or uninstall. Uninstall removes the dedicated installation and its environment, not the shared Python packages.
+
+### First-time setup from source
+
+1. Install 64-bit Python 3.12 from [python.org](https://www.python.org/downloads/). Enable the Python launcher or Add Python to PATH during installation.
+2. Clone this repository or download and extract its source ZIP. Open the extracted folder containing `main.py`, `requirements.txt`, `setup.bat` and `run.bat`.
+3. Double-click `setup.bat`. This creates `.venv\smartgrid`, installs project dependencies into that environment and checks package consistency and VTK/NumPy conversion. Internet access and additional disk space are required for this step. Wait for the setup success message.
+4. Double-click `run.bat` to launch SmartGrid. Repeat only this step for normal use; no environment activation or internet connection is required for ordinary offline operation.
+
+The setup script uses Python 3.12 and does not install, remove or downgrade global Python packages. Do not copy a virtual environment between computers; create it locally. The ignored `.venv/` folder must not be committed or included in a source distribution. Private builder sources and generated installers are excluded from Git; the public source setup does not depend on them. If project requirements change, run `setup.bat` again to update the local environment. If setup fails, read the displayed error before trying again.
+
+### Command-line alternative
+
+From the repository root in PowerShell:
 
 ```powershell
-python -m pip install -r requirements.txt
-python main.py
+py -3.12 -m venv .venv\smartgrid
+.\.venv\smartgrid\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\smartgrid\Scripts\python.exe -m pip check
+.\run.bat
 ```
 
-Alternatively, launch `run.bat`. A virtual environment is recommended. SmartGrid starts in a maximized, resizable window (not fullscreen). Mesh dependencies preload after viewer readiness; the first import may still wait. Startup and mesh loading stages are recorded in `smartgrid.log`. Optional exporters load on demand.
+If the Windows Python launcher is unavailable, use `python` instead of `py -3.12` only after confirming `python --version` reports Python 3.12. Use the local environment interpreter for all development commands. NumPy is pinned below the shape-assignment deprecation introduced in NumPy 2.5; VTK and the core geometry dependencies use the tested versions. This is not a complete transitive dependency lock.
+
+SmartGrid starts in a maximized, resizable window (not fullscreen). Mesh dependencies preload after viewer readiness; the first import may still wait. Startup and mesh loading stages are recorded in `smartgrid.log`. Optional exporters load on demand.
+
+The `olp review details/` folder is **not required to build, install, launch, generate paths or export**. It is optional private development test data. Neither the GitHub source distribution nor the executable installer includes it. The normal setup and installer compatibility checks run without it; no reference programs need to be downloaded or supplied by end users.
 
 ## Workflow
 
@@ -88,14 +109,21 @@ Known open issues:
 
 JSON and CSV provide neutral trajectory data; STL exports path-only geometry. OLP options include RoboDK CSV, Visual Components CSV, DELMIA APT, G-code, FANUC LS, ABB RAPID, Dürr TID/TIP and industrial process CSV where available. Controller-specific conventions and native export validation remain separate work. Do not execute unvalidated output on a robot.
 
+### Neutral trajectory data
+
+- CSV: `seq_id` is execution order; `Trigger` is ON for spray passes and OFF for connections. `X/Y/Z` are TCP coordinates in mm, `NX/NY/NZ` are outward normals (gun approach is their negative), and `TX/TY/TZ` are corrected tangents when available. `region` identifies the actual pass region, or the source pass region for a connection. Segment `length_mm` appears only on its first row.
+- JSON: `execution_sequence` gives pass/connection order; `tcp_waypoints`, `normals` and optional `tangents` carry geometry. Use pass normals rather than the representative route normal for orientation. `spray_length_mm` and `connector_length_mm` sum the respective exported segment lengths; `total_length_mm` is their sum (complete exported travel, not the mode-dependent historical route length). Length totals use the exported segment precision of 0.001 mm.
+- Neutral CSV uses generation-time paint speed in mm/min (currently 2000 in the GUI), with connector speeds blank; JSON records the generation speed as metadata. The direct CSV API can accept an explicit waypoint speed map. The separate OLP dialog selects controller export speeds, including profile speed in mm/s converted to mm/min. These are not automatically applied to neutral exports.
+- Boundary Box ignores standoff; neutral exports use the generation up-axis to resolve each planar region normal when no per-waypoint normal is available. Direct API callers should supply `GenerationParams`. These files describe geometric trajectories, not validated robot programs.
+
 ## Testing
 
 ```powershell
-python -m compileall app
-python -m pytest tests -q -rs
+.\.venv\smartgrid\Scripts\python.exe -m compileall app
+.\.venv\smartgrid\Scripts\python.exe -m pytest tests -q -rs -W error
 ```
 
-Run the full suite after changes. Six reference tests are skipped because `olp review details/` is absent locally. They require the original authorized ABB `Exercise_2.mod`, FANUC `S1_100.LS` and Dürr `Aleta_Ptras` and `xpos_test` reference programs. Do not commit client data or substitute invented reference fixtures. Warnings include VTK/NumPy shape deprecation and an intentionally degenerate Trimesh fixture. Run the full suite and manual UI checks after changes.
+With the authorized reference data present, the Windows strict regression run reported 310 passed, no failures, no skips and no warnings. Without those files, the expected strict regression result is 304 passed and six skipped (no failures or warnings); these skips are intentional and do not block installation or building the executable. This is a recorded result, not a guarantee for a fresh installation. Six reference tests require the original authorized ABB `Exercise_2.mod`, FANUC `S1_100.LS` and Dürr `Aleta_Ptras` and `xpos_test` programs in the ignored local `olp review details/` folder. They are skipped when the folder is absent. Do not commit client data or invent reference fixtures. Collapsed triangle distances are measured as edges or points without modifying the mesh. Run the full suite and manual UI checks after changes.
 
 Manual verification should cover startup, model import, all four modes, robot settings, view settings, coverage, clearance and export. External reference and industrial validation remain separate requirements.
 
@@ -112,7 +140,7 @@ Manual verification should cover startup, model import, all four modes, robot se
 
 ## Development priorities
 
-Improve Adaptive and Conform mathematics and trajectory quality; then review export formats, approach speed, controller conventions and optional reference tests. Industrial cell validation and dependency compatibility remain outstanding. Track development checkpoints in Git.
+Review export formats, approach speed and controller conventions. Maintain regression coverage and dependency compatibility. Industrial cell validation remains outstanding. Track development checkpoints in Git.
 
 ## License
 

@@ -232,7 +232,7 @@ def test_abb_rapid_one_proc_per_region():
     with tempfile.TemporaryDirectory() as tmp:
         out = f'{tmp}/multi.mod'
         export_abb_rapid(routes, out)
-        content = open(out, encoding='utf-8').read()
+        content = __import__('pathlib').Path(out).read_text(encoding='utf-8')
     assert 'PROC mvFront()' in content
     assert 'PROC mvRear()' in content
     assert '    mvFront;' in content and '    mvRear;' in content
@@ -248,7 +248,7 @@ def test_durr_part_name_and_pattern_vary_per_region():
     with tempfile.TemporaryDirectory() as tmp:
         out = f'{tmp}/Aleta_Ptras.tid'
         export_durr(routes, out, params=params)
-        tip_content = open(f'{tmp}/Aleta_Ptras.tip', encoding='utf-8').read()
+        tip_content = __import__('pathlib').Path(f'{tmp}/Aleta_Ptras.tip').read_text(encoding='utf-8')
     assert 'SETOBJECT(MAZDA_MX5)' in tip_content
     assert 'SETBRUSH(GUN1, 1,' in tip_content
     assert 'SETBRUSH(GUN1, 2,' in tip_content

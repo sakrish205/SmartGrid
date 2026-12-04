@@ -192,6 +192,52 @@ class DirectionalDeviation:
     bound_mm: float      # estimate_mm + covering_radius_mm — a REAL guaranteed upper bound
 
 
+def _nearest_surface_distances(mesh: trimesh.Trimesh, points: np.ndarray) -> np.ndarray:
+    """Distance to the original triangle set, including collapsed faces.
+
+    Trimesh's triangle-interior projection can divide by zero for collapsed
+    faces. Their geometry is exactly the union of their three edges (including
+    zero-length point edges). Query ordinary triangles as before and measure
+    those edges separately; do not repair or mutate the input mesh.
+    """
+    points = np.asarray(points, dtype=float)
+    if len(points) == 0:
+        return np.empty(0, dtype=float)
+    triangles = np.asarray(mesh.triangles, dtype=float)
+    if len(triangles) == 0:
+        raise ValueError("Cannot measure distance to a mesh without faces")
+    collapsed = np.all(np.cross(triangles[:, 1] - triangles[:, 0],
+                                triangles[:, 2] - triangles[:, 0]) == 0.0, axis=1)
+    if not collapsed.any():
+        return np.asarray(mesh.nearest.on_surface(points)[1])
+
+    if (~collapsed).any():
+        regular = trimesh.Trimesh(vertices=mesh.vertices.copy(),
+                                  faces=mesh.faces[~collapsed].copy(), process=False)
+        distances = np.asarray(regular.nearest.on_surface(points)[1]).copy()
+    else:
+        distances = np.full(len(points), np.inf)
+
+    edges = triangles[collapsed][:, [[0, 1], [1, 2], [2, 0]]].reshape(-1, 2, 3)
+    # Bound temporary memory even on large meshes with many collapsed faces.
+    for i in range(0, len(points), 256):
+        query = points[i:i + 256]
+        best = distances[i:i + len(query)] ** 2
+        for j in range(0, len(edges), 256):
+            block = edges[j:j + 256]
+            starts = block[:, 0]
+            vectors = block[:, 1] - starts
+            length_sq = np.einsum('ij,ij->i', vectors, vectors)
+            delta = query[:, None, :] - starts[None, :, :]
+            projection = np.einsum('ijk,jk->ij', delta, vectors)
+            fraction = np.divide(projection, length_sq[None, :],
+                                 out=np.zeros_like(projection), where=length_sq[None, :] > 0.0)
+            residual = delta - np.clip(fraction, 0.0, 1.0)[..., None] * vectors[None, :, :]
+            best = np.minimum(best, np.einsum('ijk,ijk->ij', residual, residual).min(axis=1))
+        distances[i:i + len(query)] = np.sqrt(best)
+    return distances
+
+
 def simplification_deviation(
     original: trimesh.Trimesh,
     simplified: trimesh.Trimesh,
@@ -229,8 +275,8 @@ def simplification_deviation(
     forward_batch = _sample_mesh_faces(original, scale_mm, max_subdivision_depth)
     reverse_batch = _sample_mesh_faces(simplified, scale_mm, max_subdivision_depth)
 
-    _closest, forward_dists, _tri = simplified.nearest.on_surface(forward_batch.points)
-    _closest, reverse_dists, _tri = original.nearest.on_surface(reverse_batch.points)
+    forward_dists = _nearest_surface_distances(simplified, forward_batch.points)
+    reverse_dists = _nearest_surface_distances(original, reverse_batch.points)
 
     forward_idx = int(np.argmax(forward_dists)) if len(forward_dists) else 0
     reverse_idx = int(np.argmax(reverse_dists)) if len(reverse_dists) else 0

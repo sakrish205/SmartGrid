@@ -12,7 +12,7 @@ Neutral column layout (essential columns first):
   X, Y, Z      – TCP position in mm
   NX, NY, NZ   – outward surface normal (tool approach = -N; OLP computes W/P/R)
   length_mm    – segment total length in mm (written on pt_idx=0 only)
-  region       – face region (TOP / BOTTOM / FRONT / REAR / LEFT / RIGHT)
+  region       – pass face region; source pass region for connections
   is_forward   – True = forward sweep, False = reversed (blank for connections)
 
 OLP mapping guide (comment block in every export):
@@ -32,6 +32,7 @@ import csv
 
 import numpy as np
 from app.path.path_model import PaintRoute, GenerationParams
+from app.export.neutral_geometry import pass_normal
 
 _FIELDS = [
     'seq_id',        # global execution order (0, 1, 2, …)
@@ -71,6 +72,8 @@ def _write_metadata(f, params: GenerationParams) -> None:
         '#   Tool X   = TX/TY/TZ               (Noether createTransform)',
         '#   Tool Y   = cross(Tool_Z, Tool_X)   (right-hand rule)',
         '#',
+        '# region: pass region; source pass region for connections.',
+        '# speed_mmpm: generation speed in mm/min (or explicit API speed map); blank for connections.',
         '# OLP mapping:',
         '#   RoboDK drag-drop : X Y Z NX NY NZ  (6-col curve import)',
         '#   VC / DELMIA      : seq_id + X Y Z NX NY NZ + Trigger',
@@ -102,8 +105,6 @@ def export_route_csv(
         fixed_speed = (params.paint_speed_mmpm if params and params.paint_speed_mmpm else 1000.0)
 
         for route in routes:
-            sn = route.spray_normal  # fallback when per-waypoint normals absent
-
             conn_by_from = {c.from_pass_id: c for c in route.connections}
 
             for p in route.passes:
@@ -114,11 +115,7 @@ def export_route_csv(
                 pass_speeds = (speeds_map[p.id] if speeds_map and p.id in speeds_map
                                else np.full(len(p.points), fixed_speed))
                 for i, pt in enumerate(p.points):
-                    # Per-waypoint normal (Conform/Mesh Surface); falls back to route normal
-                    if p.normals is not None and i < len(p.normals):
-                        n = p.normals[i]
-                    else:
-                        n = sn
+                    n = pass_normal(p, route, params, i)
                     nx = round(float(n[0]), 6)
                     ny = round(float(n[1]), 6)
                     nz = round(float(n[2]), 6)
@@ -141,7 +138,7 @@ def export_route_csv(
                         'TX': tx, 'TY': ty, 'TZ': tz,
                         'speed_mmpm': round(float(pass_speeds[i]), 1),
                         'length_mm':  seg_len if i == 0 else '',
-                        'region':     route.region_id,
+                        'region':     p.region_id,
                         'is_forward': p.is_forward,
                     })
                     seq_id += 1
@@ -166,7 +163,7 @@ def export_route_csv(
                             'TX': '', 'TY': '', 'TZ': '',
                             'speed_mmpm': '',
                             'length_mm':  c_len if i == 0 else '',
-                            'region':     route.region_id,
+                            'region':     p.region_id,
                             'is_forward': '',
                         })
                         seq_id += 1

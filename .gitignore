@@ -1,53 +1,45 @@
+# Python generated files
 __pycache__/
 *.pyc
 *.pyo
-.pytest_cache/
 *.egg-info/
-dist/
-build/
+.pytest_cache/
+# Python virtual environments
 .venv/
 venv/
+# Build and distribution outputs
+build/
+dist/
+SmartGrid_Setup.exe
+/build_installer.py
+/builder/
+# Private reference data and mesh files
+/olp review details/
 *.stl
 *.obj
-3d-mesh-paint-path-crystalline-falcon.md
-AGENTS.md
-build_installer.py
-SmartGrid_Setup.exe
-settings.json
-brag-output/
+# Local application settings and logs
+/settings.json
 smartgrid.log*
-olp review details/
-.agents/
-.claude/
-convertmdfiles/
-graphify-out/
-.graphify_python
-
+*.log
+# Archives and backups
 /archive/
-/graphify-out/
-/convertmdfiles/
-/olp review details/
+*.zip
+*.bak
+*.bak.*
+# Local AI and development tools
 /.agents/
 /.claude/
-/build/
-/dist/
-/venv/
-/.venv/
+/AGENTS.md
+/graphify-out/
+/.graphify_python
+/convertmdfiles/
+/brag-output/
+# Local verification and benchmark scripts
 /verify_smartgrid_v*.py
 /verify_v53_transfers.py
 /benchmark_smartgrid_v*.py
-*.log
-*.bak
-*.bak.*
+# Local development reports
+/3d-mesh-paint-path-crystalline-falcon.md
 /V4_V5_diff.txt
 /SmartGrid_Audit.txt
-/.graphify_python
-/AGENTS.md
-/3d-mesh-paint-path-crystalline-falcon.md
-/build_installer.py
-/settings.json
-
-*.zip
-
-
 /REGRESSION_AUDIT.md
