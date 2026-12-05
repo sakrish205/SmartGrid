@@ -161,3 +161,8 @@ Apache-2.0 — © 2026 Saketha Krishna B S. Verify the intended LICENSE file bef
 ### Conform candidate diagnostics
 
 Conform retains conservative regional visibility filtering and tries additional bounded alternative spray axes at failed offsets without widening surface eligibility. Candidate rejection counts alone do not trigger a modal warning; empty selected regions still warn. The coverage report and console show candidate counts and unrecovered slice lengths (not uncovered area). Inspect estimated coverage and connector clearance independently. The common coverage reference remains conservative; no guarantee of complete exterior coverage or physical robot safety is implied.
+
+
+## Recent Models
+
+File → Recent Models lists up to 10 successfully displayed imports (including drag-and-drop). Up to five may be pinned; pinned entries stay above ordinary recents. Missing entries are disabled and can be removed. Clear History removes pinned and unpinned history, not model files. Paths are stored in local Qt settings under `recent_models/v1/`, separate from robot and STL settings. Opening an entry uses the normal model import and up-axis workflow. No mesh geometry is cached or preloaded by history.

@@ -683,6 +683,9 @@ class MainWindow(QMainWindow):
         open_act.setShortcut('Ctrl+O')
         open_act.triggered.connect(self._open_file)
         file_menu.addAction(open_act)
+        from app.ui.recent_models_menu import RecentModelsMenu
+        self._recent_models_menu = RecentModelsMenu(self, self._load)
+        file_menu.addMenu(self._recent_models_menu)
         file_menu.addSeparator()
         file_menu.addAction('View Settings...', self._open_view_settings)
         file_menu.addAction('Exit', self.close)
@@ -1026,6 +1029,10 @@ class MainWindow(QMainWindow):
             f'  |  {n_faces:,} triangles  |  Unit: {detected} (auto-detected)'
             f'  —  click a bounding box face to select a region.'
         )
+        try:
+            self._recent_models_menu.record(model.data.source_path)
+        except Exception:
+            _STARTUP_LOG.exception('Could not save recent model history')
 
     def _on_load_error(self, message: str) -> None:
         if self._load_worker:
@@ -1830,7 +1837,7 @@ class MainWindow(QMainWindow):
 <h3>2. Choose mode and regions</h3><ul><li><b>Boundary Box:</b> flat bounding-face raster; no standoff.</li><li><b>Adaptive:</b> variable-pitch raster; fixed regional spray axis.</li><li><b>Conform:</b> surface slices with local spray axes.</li><li><b>Mesh Flow:</b> automatic exterior raster; checked sides are excluded.</li><li>Other modes include checked sides. Mesh Flow: no selection paints all eligible sides; checked sides are excluded.</li></ul>
 <h3>3. Set parameters</h3><ul><li>Set pitch and standoff; Mesh Flow requires positive standoff.</li><li>Save Robot Settings or use Custom standoff.</li><li>Waypoints are automatic.</li></ul>
 <h3>4. Generate and inspect</h3><ul><li>Generate: Ctrl+G or F5.</li><li>Show Coverage: Adaptive, Conform and Mesh Flow.</li><li>Green: covered; yellow: partial; red: missed; grey: excluded/unselected.</li><li>Help › Coverage Report: estimated coverage, not paint deposition.</li><li>Show Connectors and waypoint visibility affect display only.</li></ul>
-<h3>5. Export</h3><ul><li>JSON/CSV: neutral TCP data; lengths in mm, speed in mm/min.</li><li>JSON total length = spray + connectors.</li><li>OLP spray speed: 450 mm/s if no saved settings; custom or saved speed; optional Auto 400–500 mm/s. Neutral exports retain generation speed. Mesh STL: editable path and waypoint diameters (defaults 2 mm and 5 mm); spray only, no connectors or workpiece.</li><li>Global Mesh Flow OLP is preview-only.</li><li>Resolve validation findings and verify the robot cell before execution.</li></ul>
+<h3>5. Export</h3><ul><li>JSON/CSV: neutral TCP data; lengths in mm, speed in mm/min.</li><li>JSON total length = spray + connectors.</li><li>OLP spray speed: 450 mm/s if no saved settings; custom or saved speed; optional Auto 400–500 mm/s. Neutral exports retain generation speed. Mesh STL: editable path and waypoint diameters (defaults 3 mm and 6 mm); spray only, no connectors or workpiece.</li><li>Global Mesh Flow OLP is preview-only.</li><li>Resolve validation findings and verify the robot cell before execution.</li></ul>
 ''')
         vl.addWidget(tb)
 
