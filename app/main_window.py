@@ -30,6 +30,11 @@ from PySide6.QtGui import QAction, QDragEnterEvent, QDropEvent, QDesktopServices
 
 # Keep optional exporters and mesh imports off the initial UI import path.
 from app.path.path_model import PaintRoute, GenerationParams
+from app.spray_speed import (
+    DEFAULT_SPRAY_SPEED_MMPS,
+    AUTO_MIN_SPRAY_SPEED_MMPS, AUTO_MAX_SPRAY_SPEED_MMPS,
+    compute_dynamic_speeds as _compute_dynamic_speeds, spray_speed_mmpm,
+)
 from app.ui.ribbon import SmartRibbon
 from app.robot.robot_profile import get_active_profile
 from app.ui.view_settings_dialog import ViewSettingsDialog, DEFAULTS as _COLOR_DEFAULTS
@@ -61,50 +66,6 @@ def _detect_unit(max_extent: float) -> str:
 
 
 # ---------------------------------------------------------------------------
-# Dynamic speed — one place to tune all auto-speed behaviour
-# ---------------------------------------------------------------------------
-
-_SPEED_CURVE = {
-    'max_mmpm':        2000.0,   # speed on perfectly straight segments
-    'min_mmpm':         300.0,   # floor at maximum curvature
-    'angle_threshold':   30.0,   # degrees — at or above this angle → min speed
-}
-
-
-def _compute_dynamic_speeds(points: np.ndarray) -> np.ndarray:
-    """Per-waypoint speed derived from local turning angle. Straight=fast, curved=slow."""
-    n = len(points)
-    max_s = _SPEED_CURVE['max_mmpm']
-    min_s = _SPEED_CURVE['min_mmpm']
-    if n < 3:
-        return np.full(n, max_s)
-
-    threshold_rad = np.radians(_SPEED_CURVE['angle_threshold'])
-
-    v1 = points[1:-1] - points[:-2]     # (n-2, 3) — incoming vectors
-    v2 = points[2:]   - points[1:-1]    # (n-2, 3) — outgoing vectors
-
-    n1 = np.linalg.norm(v1, axis=1, keepdims=True)
-    n2 = np.linalg.norm(v2, axis=1, keepdims=True)
-
-    valid = (n1.ravel() > 1e-9) & (n2.ravel() > 1e-9)
-    cos_a = np.ones(n - 2)
-    cos_a[valid] = np.clip(
-        np.sum((v1[valid] / n1[valid]) * (v2[valid] / n2[valid]), axis=1),
-        -1.0, 1.0,
-    )
-    angles = np.arccos(cos_a)
-    t = np.minimum(angles / threshold_rad, 1.0)
-    mid_speeds = max_s - t * (max_s - min_s)
-
-    speeds = np.empty(n)
-    speeds[0]    = max_s
-    speeds[-1]   = max_s
-    speeds[1:-1] = mid_speeds
-    return speeds
-
-
-# ---------------------------------------------------------------------------
 # Export OLP dialog
 # ---------------------------------------------------------------------------
 
@@ -121,35 +82,41 @@ class _OlpExportDialog(QDialog):
         self._fmt_combo = QComboBox()
         self._fmt_combo.addItems(list(formats.keys()))
         vl.addWidget(self._fmt_combo)
+        note = QLabel('Robot programs are review templates. Verify cell frames, recipes, '
+                      'configuration and motion before execution.')
+        note.setWordWrap(True)
+        vl.addWidget(note)
 
         vl.addWidget(QLabel('Spray Speed:'))
 
-        max_s = int(_SPEED_CURVE['max_mmpm'])
-        min_s = int(_SPEED_CURVE['min_mmpm'])
+        max_s = int(AUTO_MAX_SPRAY_SPEED_MMPS)
+        min_s = int(AUTO_MIN_SPRAY_SPEED_MMPS)
         self._auto_radio    = QRadioButton(
-            f'Auto  ({min_s}–{max_s} mm/min)  — varies with path curvature')
+            f'Auto ({min_s}–{max_s} mm/s) — varies with path curvature')
+        self._auto_radio.setToolTip('Geometric speed estimate; validate for the actual paint process.')
         self._profile_radio = QRadioButton(
-            f'From Robot Settings  ({int(profile_speed_mmpm)} mm/min)'
+            f'From Robot Settings  ({profile_speed_mmpm / 60.0:g} mm/s)'
             if profile_speed_mmpm else 'From Robot Settings  (not saved)')
-        self._custom_radio  = QRadioButton('Custom')
+        self._custom_radio  = QRadioButton('Custom / fixed')
 
         self._profile_radio.setEnabled(profile_speed_mmpm is not None)
         self._profile_speed = profile_speed_mmpm or 0.0
 
-        # default: profile speed when available, else auto
+        # Default to a saved speed, or nominal fixed speed; Auto is opt-in.
         if profile_speed_mmpm:
             self._profile_radio.setChecked(True)
         else:
-            self._auto_radio.setChecked(True)
+            self._custom_radio.setChecked(True)
 
         self._speed_spin = QDoubleSpinBox()
-        self._speed_spin.setRange(1.0, 100_000.0)
-        self._speed_spin.setDecimals(0)
-        self._speed_spin.setSingleStep(100.0)
-        self._speed_spin.setValue(profile_speed_mmpm or 1000.0)
-        self._speed_spin.setSuffix('  mm/min')
+        self._speed_spin.setDecimals(3)
+        self._speed_spin.setRange(1.0 / 60.0, max(100_000.0, profile_speed_mmpm or 0.0) / 60.0)
+        self._speed_spin.setSingleStep(10.0)
+        self._speed_spin.setValue(
+            profile_speed_mmpm / 60.0 if profile_speed_mmpm else DEFAULT_SPRAY_SPEED_MMPS)
+        self._speed_spin.setSuffix('  mm/s')
         self._speed_spin.setMinimumWidth(120)
-        self._speed_spin.setEnabled(False)
+        self._speed_spin.setEnabled(self._custom_radio.isChecked())
 
         custom_row = QHBoxLayout()
         custom_row.addWidget(self._custom_radio)
@@ -161,6 +128,9 @@ class _OlpExportDialog(QDialog):
         vl.addWidget(self._auto_radio)
         vl.addWidget(self._profile_radio)
         vl.addLayout(custom_row)
+        geometry_note = QLabel('Curve CSV and DXF contain geometry only; speed is not exported.')
+        geometry_note.setWordWrap(True)
+        vl.addWidget(geometry_note)
 
         btns = QDialogButtonBox(
             QDialogButtonBox.StandardButton.Ok |
@@ -171,7 +141,7 @@ class _OlpExportDialog(QDialog):
         vl.addWidget(btns)
 
     def values(self):
-        """Returns (fmt_label: str, speed_mode: str, custom_speed: float | None)."""
+        """Returns (fmt_label: str, speed_mode: str, custom_speed_mmpm: float | None)."""
         if self._profile_radio.isChecked():
             mode = 'profile'
         elif self._custom_radio.isChecked():
@@ -181,7 +151,7 @@ class _OlpExportDialog(QDialog):
         return (
             self._fmt_combo.currentText(),
             mode,
-            self._speed_spin.value() if mode == 'custom' else None,
+            self._speed_spin.value() * 60.0 if mode == 'custom' else None,
         )
 
 
@@ -1148,7 +1118,7 @@ class MainWindow(QMainWindow):
             waypoint_spacing_mm = 0.0,
             direction           = 'automatic' if path_target == 'mesh_flow' else self._ribbon.get_direction(),
             sweep               = 'automatic' if path_target == 'mesh_flow' else ('CCW' if self._ribbon.is_direction_flipped() else 'CW'),
-            paint_speed_mmpm    = _SPEED_CURVE['max_mmpm'],   # overridden at OLP export time
+            paint_speed_mmpm    = spray_speed_mmpm(get_active_profile()),  # neutral generation metadata
         )
 
     def _on_generate(self) -> None:
@@ -1858,7 +1828,7 @@ class MainWindow(QMainWindow):
 <h3>2. Choose mode and regions</h3><ul><li><b>Boundary Box:</b> flat bounding-face raster; no standoff.</li><li><b>Adaptive:</b> variable-pitch raster; fixed regional spray axis.</li><li><b>Conform:</b> surface slices with local spray axes.</li><li><b>Mesh Flow:</b> automatic exterior raster; checked sides are excluded.</li><li>Other modes include checked sides. Mesh Flow: no selection paints all eligible sides; checked sides are excluded.</li></ul>
 <h3>3. Set parameters</h3><ul><li>Set pitch and standoff; Mesh Flow requires positive standoff.</li><li>Save Robot Settings or use Custom standoff.</li><li>Waypoints are automatic.</li></ul>
 <h3>4. Generate and inspect</h3><ul><li>Generate: Ctrl+G or F5.</li><li>Show Coverage: Adaptive, Conform and Mesh Flow.</li><li>Green: covered; yellow: partial; red: missed; grey: excluded/unselected.</li><li>Help › Coverage Report: estimated coverage, not paint deposition.</li><li>Show Connectors and waypoint visibility affect display only.</li></ul>
-<h3>5. Export</h3><ul><li>JSON/CSV: neutral TCP data; lengths in mm, speed in mm/min.</li><li>JSON total length = spray + connectors.</li><li>OLP export has separate speed options; Mesh STL is path geometry.</li><li>Global Mesh Flow OLP is preview-only.</li><li>Resolve validation findings and verify the robot cell before execution.</li></ul>
+<h3>5. Export</h3><ul><li>JSON/CSV: neutral TCP data; lengths in mm, speed in mm/min.</li><li>JSON total length = spray + connectors.</li><li>OLP spray speed: 450 mm/s if no saved settings; custom or saved speed; optional Auto 400–500 mm/s. Neutral exports retain generation speed. Mesh STL: 0.5 mm paths, 3 mm waypoints; spray only, no connectors or workpiece.</li><li>Global Mesh Flow OLP is preview-only.</li><li>Resolve validation findings and verify the robot cell before execution.</li></ul>
 ''')
         vl.addWidget(tb)
 
@@ -1901,7 +1871,7 @@ class MainWindow(QMainWindow):
 
     def _show_robot_settings_help(self) -> None:
         self._show_help_page('Robot Settings Help', '''
-<h2>Robot Settings</h2><h3>Motion</h3><ul><li>Spray speed: OLP speed (mm/s × 60 = mm/min).</li><li>Max orientation change: geometric warning threshold.</li><li>Approach speed: saved only; not exported.</li><li>Waypoints: automatic.</li></ul><h3>Standoff</h3><ul><li>Optimal: default distance.</li><li>Minimum / maximum: saved control range.</li><li>Minimum ≤ optimal ≤ maximum.</li><li>Custom: override saved distance.</li><li>Boundary Box ignores standoff.</li></ul><h3>Clearance</h3><ul><li>Nozzle radius: geometric clearance approximation.</li><li>Save to apply settings; regenerate paths.</li><li>Verify TCP calibration, reachability, joint limits and cell clearance separately.</li></ul>
+<h2>Robot Settings</h2><h3>Motion</h3><ul><li>Spray speed: nominal 450 mm/s for new settings; saved values retained. Neutral generation speed and OLP profile option (mm/s × 60 = mm/min).</li><li>Max orientation change: geometric warning threshold.</li><li>Approach speed: saved only; not exported.</li><li>Waypoints: automatic.</li></ul><h3>Standoff</h3><ul><li>Optimal: default distance.</li><li>Minimum / maximum: saved control range.</li><li>Minimum ≤ optimal ≤ maximum.</li><li>Custom: override saved distance.</li><li>Boundary Box ignores standoff.</li></ul><h3>Clearance</h3><ul><li>Nozzle radius: geometric clearance approximation.</li><li>Save to apply settings; regenerate paths.</li><li>Verify TCP calibration, reachability, joint limits and cell clearance separately.</li></ul>
 ''')
 
     def _show_view_settings_help(self) -> None:
@@ -2001,7 +1971,7 @@ class MainWindow(QMainWindow):
 
     _OLP_FORMATS = {
         'ABB RAPID (.mod)':          ('abb_rapid', 'ABB RAPID (*.mod)',      '.mod'),
-        'Fanuc TP / Karel (.LS)':    ('fanuc_ls',  'Fanuc LS (*.ls)',        '.ls'),
+        'FANUC ASCII (.LS)':    ('fanuc_ls',  'Fanuc LS (*.ls)',        '.ls'),
         'Dürr EcoScreen (.tid/.tip)': ('durr',      'Dürr EcoScreen (*.tid)', '.tid'),
         'CAD 3D Curve (.dxf)':        ('cad_dxf',   'AutoCAD DXF (*.dxf)',    '.dxf'),
         'RoboDK (6-col curve CSV)':  ('robodk',    'CSV (*.csv)',            '.csv'),
@@ -2028,7 +1998,7 @@ class MainWindow(QMainWindow):
                 if rdlg.exec() != QDialog.DialogCode.Accepted:
                     return
 
-        profile_speed = (profile.tcp_spray_speed_mmps * 60.0) if profile else None
+        profile_speed = spray_speed_mmpm(profile) if profile is not None else None
         dlg = _OlpExportDialog(self._OLP_FORMATS, profile_speed_mmpm=profile_speed, parent=self)
         if dlg.exec() != QDialog.DialogCode.Accepted:
             return
@@ -2044,8 +2014,8 @@ class MainWindow(QMainWindow):
 
         # Build per-pass speeds map (auto) or None (custom → fixed)
         if speed_mode == 'auto':
-            speeds_map: dict[int, np.ndarray] = {
-                p.id: _compute_dynamic_speeds(p.points)
+            speeds_map: dict[tuple[int, int], np.ndarray] = {
+                (id(route), p.id): _compute_dynamic_speeds(p.points)
                 for route in self._current_routes
                 for p in route.passes
             }
@@ -2060,13 +2030,14 @@ class MainWindow(QMainWindow):
             elif speed_mode == 'profile' and profile_speed:
                 fixed = profile_speed
             else:
-                fixed = _SPEED_CURVE['max_mmpm']
+                fixed = AUTO_MAX_SPRAY_SPEED_MMPS * 60.0
             params = _dc_replace(params, paint_speed_mmpm=fixed)
 
         self.statusBar().showMessage('Exporting OLP...')
         try:
             fn = _olp_exporter(fmt_key)
-            fn(self._current_routes, path, params=params, speeds_map=speeds_map)
+            fn(self._current_routes, path, params=params,
+               speeds_map=None if fmt_key == 'robodk' else speeds_map)
             self.statusBar().showMessage(f'Exported: {path}')
         except Exception as exc:
             QMessageBox.critical(self, 'Export error', str(exc))

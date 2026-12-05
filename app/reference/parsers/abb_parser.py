@@ -27,7 +27,7 @@ _TARGET_RE = re.compile(
 )
 _PROC_RE = re.compile(r'PROC\s+(?P<name>\w+)\s*\(\s*\)')
 _MOTION_RE = re.compile(
-    r'^\s*(?P<instr>PaintL|MoveL|MoveJ)\s+(?P<target>\w+)\s*,\s*(?P<speed>v\d+|\d+(?:\.\d+)?)'
+    r'^\s*(?P<instr>PaintL|MoveL|MoveJ)\s+(?P<target>\w+)\s*,\s*(?P<speed>(?:v|sgSpeed)\d+|\d+(?:\.\d+)?)'
     r'(?P<ext>(?:\\E\d+:=\[[^\]]*\])*)\s*,\s*z(?P<zone>\S+?)\s*,'
 )
 _EXT_AXIS_RE = re.compile(r'\\E(?P<n>\d+):=\[(?P<vals>[^\]]*)\]')

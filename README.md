@@ -71,7 +71,7 @@ Open the menu-bar Robot Settings action. There is one configuration, not multipl
 
 | Category | Setting | Function |
 |---|---|---|
-| Motion | Spray speed (mm/s) | OLP profile-speed option, converted to mm/min |
+| Motion | Spray speed (mm/s) | Generation metadata and OLP profile-speed option; nominal 450 mm/s for new settings; saved values retained |
 | Motion | Max orientation change (degrees) | Within-pass geometric orientation warning threshold; also guides Conform knot selection |
 | Motion | Approach speed (mm/s) | Saved only; not yet consumed by exporters |
 | Standoff | Optimal standoff (mm) | Default ribbon offset, where applicable |
@@ -107,14 +107,26 @@ Known open issues:
 
 ## Export formats
 
-JSON and CSV provide neutral trajectory data; STL exports path-only geometry. OLP options include RoboDK CSV, Visual Components CSV, DELMIA APT, G-code, FANUC LS, ABB RAPID, Dürr TID/TIP and industrial process CSV where available. Controller-specific conventions and native export validation remain separate work. Do not execute unvalidated output on a robot.
+JSON and CSV provide neutral trajectory data; STL exports spray-only geometry: 0.5 mm diameter path cylinders and 3 mm diameter waypoint markers at TCP positions, without connectors or the workpiece. Coincident positions share a marker. STL is a triangulated visual representation, not editable curves or robot program data. OLP options include RoboDK CSV, Visual Components CSV, DELMIA APT, G-code, FANUC LS, ABB RAPID, Dürr TID/TIP and CAD DXF. ABB, FANUC and Dürr native exports are reference-inspired engineering review templates, not commissioned robot programs. Do not execute unvalidated output on a robot.
+
+### Native OLP review templates
+
+- ABB RAPID: procedures for contiguous pass regions, quaternion targets and declared `speeddata` identifiers. TCP speed is in mm/s; other speeddata components use RAPID standard defaults, not measured robot limits. PaintL events, tool/work-object calibration, robot configuration and external axes require cell-specific review.
+- FANUC LS: `/MN`, `/POS`, `/END`, consistent numbered positions and final gun-off line. `LAST_CYCLE_TIME` and `LAST_GUN_ON_TIME` contain geometric linear-travel estimates only, not measured controller statistics. The first/last synthetic joint moves are excluded from timing; actual trigger timing, blending and robot configuration are unverified.
+- Dürr TID/TIP: paired point/trigger tables, region comments, closing robot deselection and motion commands; speed changes are emitted before the corresponding destination motion. Robot, tool, acceleration, velocity symbols, trigger frames and brush recipes must be resolved in the target cell.
+- Native speed values are rounded from mm/min to whole mm/s; values rounding to zero are rejected. Empty, zero-length or explicitly spray-off passes cannot be exported as spray strokes. Region-ordinal preset/brush IDs are provisional placeholders, not actual paint recipes.
+- Boundary Box regional normals use the generation up-axis in OLP geometry and native orientation outputs. The Euler representation preserves the existing XYZ convention; controller-specific orientation and reachability still require validation.
+- Region boundaries retain existing execution order, including repeated visits to a region. The existing Mesh Flow export gate remains unchanged. STL alone excludes connectors; other trajectory outputs retain their existing connectors.
+- The private reference folder is not needed for export or distribution. Reference programs guide formatting; their cell-specific signals, conveyor positions and calibration values are not copied.
+
 
 ### Neutral trajectory data
 
 - CSV: `seq_id` is execution order; `Trigger` is ON for spray passes and OFF for connections. `X/Y/Z` are TCP coordinates in mm, `NX/NY/NZ` are outward normals (gun approach is their negative), and `TX/TY/TZ` are corrected tangents when available. `region` identifies the actual pass region, or the source pass region for a connection. Segment `length_mm` appears only on its first row.
 - JSON: `execution_sequence` gives pass/connection order; `tcp_waypoints`, `normals` and optional `tangents` carry geometry. Use pass normals rather than the representative route normal for orientation. `spray_length_mm` and `connector_length_mm` sum the respective exported segment lengths; `total_length_mm` is their sum (complete exported travel, not the mode-dependent historical route length). Length totals use the exported segment precision of 0.001 mm.
-- Neutral CSV uses generation-time paint speed in mm/min (currently 2000 in the GUI), with connector speeds blank; JSON records the generation speed as metadata. The direct CSV API can accept an explicit waypoint speed map. The separate OLP dialog selects controller export speeds, including profile speed in mm/s converted to mm/min. These are not automatically applied to neutral exports.
-- Boundary Box ignores standoff; neutral exports use the generation up-axis to resolve each planar region normal when no per-waypoint normal is available. Direct API callers should supply `GenerationParams`. These files describe geometric trajectories, not validated robot programs.
+- Spray speed: nominal fixed 450 mm/s (27,000 mm/min) when no Robot Settings are saved. Existing saved values remain authoritative for generation metadata and the profile-speed option. The OLP dialog uses mm/s; custom fixed speeds are editable. Optional Auto uses the existing curvature rule with a 400–500 mm/s range. This range is a proposed process setting, not a validated motion limit. The internal speed map remains in mm/min; ABB/FANUC/Dürr native spray speeds use whole mm/s; VC CSV, DELMIA APT and G-code use mm/min. Existing connector/rapid speeds are unchanged and require cell validation.
+- Neutral CSV uses the generation-time paint speed in mm/min, with connector speeds blank; JSON records the generation speed as metadata. Regenerate after changing Robot Settings to refresh this snapshot. Per-export OLP overrides do not retroactively modify the neutral trajectory or settings. The direct CSV API can accept an explicit waypoint speed map. RoboDK curve CSV, STL and CAD DXF contain geometry only.
+- Boundary Box ignores standoff; neutral exports use the generation up-axis to resolve each planar region normal when no per-waypoint normal is available. Direct API callers should supply `GenerationParams`. These files describe geometric trajectories, not validated robot programs. RoboDK GUI curve CSV contains six numeric XYZ/IJK columns only; the legacy seven-column direct API extension is for custom importers.
 
 ## Testing
 
@@ -123,7 +135,7 @@ JSON and CSV provide neutral trajectory data; STL exports path-only geometry. OL
 .\.venv\smartgrid\Scripts\python.exe -m pytest tests -q -rs -W error
 ```
 
-With the authorized reference data present, the Windows strict regression run reported 310 passed, no failures, no skips and no warnings. Without those files, the expected strict regression result is 304 passed and six skipped (no failures or warnings); these skips are intentional and do not block installation or building the executable. This is a recorded result, not a guarantee for a fresh installation. Six reference tests require the original authorized ABB `Exercise_2.mod`, FANUC `S1_100.LS` and Dürr `Aleta_Ptras` and `xpos_test` programs in the ignored local `olp review details/` folder. They are skipped when the folder is absent. Do not commit client data or invent reference fixtures. Collapsed triangle distances are measured as edges or points without modifying the mesh. Run the full suite and manual UI checks after changes.
+With the authorized reference data present, the Windows strict regression run reported 331 passed, no failures, no skips and no warnings. Without those files, the expected strict regression result for that baseline is 325 passed and six skipped (no failures or warnings); these skips are intentional and do not block installation or building the executable. This is a recorded result, not a guarantee for a fresh installation. Six reference tests require the original authorized ABB `Exercise_2.mod`, FANUC `S1_100.LS` and Dürr `Aleta_Ptras` and `xpos_test` programs in the ignored local `olp review details/` folder. They are skipped when the folder is absent. Do not commit client data or invent reference fixtures. Collapsed triangle distances are measured as edges or points without modifying the mesh. Run the full suite and manual UI checks after changes.
 
 Manual verification should cover startup, model import, all four modes, robot settings, view settings, coverage, clearance and export. External reference and industrial validation remain separate requirements.
 
@@ -140,7 +152,7 @@ Manual verification should cover startup, model import, all four modes, robot se
 
 ## Development priorities
 
-Review export formats, approach speed and controller conventions. Maintain regression coverage and dependency compatibility. Industrial cell validation remains outstanding. Track development checkpoints in Git.
+Review controller-specific configuration and approach speed integration. Maintain regression coverage and dependency compatibility. Industrial cell validation remains outstanding. Track development checkpoints in Git.
 
 ## License
 

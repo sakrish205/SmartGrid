@@ -80,9 +80,9 @@ def test_explicit_normals_and_tangents_preserved(tmp_path):
     p.normals = np.tile([0., 1., 0.], (len(p.points), 1))
     p.tangent = np.tile([1., 0., 0.], (len(p.points), 1))
     rows, data = _export(tmp_path, [route], _params('Z', 'Conform', 0.0))
-    assert data['generation_params']['paint_speed_mmpm'] == 1000.0
+    assert data['generation_params']['paint_speed_mmpm'] == 27000.0
     segment = data['routes'][0]['passes'][0]
     assert np.allclose(segment['normals'], p.normals)
     assert np.allclose(segment['tangents'], p.tangent)
     assert [float(rows[0][k]) for k in ('NX','NY','NZ','TX','TY','TZ')] == [0., 1., 0., 1., 0., 0.]
-    assert float(rows[0]['speed_mmpm']) == 1000.0
+    assert float(rows[0]['speed_mmpm']) == 27000.0

@@ -4,13 +4,14 @@ import json
 
 from dataclasses import dataclass, asdict, field
 from pathlib import Path
+from app.spray_speed import DEFAULT_SPRAY_SPEED_MMPS, DEFAULT_SPRAY_SPEED_MMPM
 
 
 @dataclass
 class RobotProfile:
     name: str
     # Speed
-    tcp_spray_speed_mmps: float = 500.0
+    tcp_spray_speed_mmps: float = DEFAULT_SPRAY_SPEED_MMPS
     approach_speed_mmps: float = 1000.0
     max_joint_speed_degps: float = 60.0
     # Angle limits
@@ -30,7 +31,7 @@ class RobotProfile:
     spray_cone_deg: float = 30.0
     overlap_factor_pct: float = 15.0
     # Export
-    default_speed_mmpm: float = 30000.0
+    default_speed_mmpm: float = DEFAULT_SPRAY_SPEED_MMPM
     speed_units: str = 'mm/min'
 
 

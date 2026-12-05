@@ -3,6 +3,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from enum import Enum
 import numpy as np
+from app.spray_speed import DEFAULT_SPRAY_SPEED_MMPM
 
 UNIT_TO_MM: dict[str, float] = {
     'mm': 1.0,
@@ -29,7 +30,7 @@ class GenerationParams:
     waypoint_spacing_mm: float      # 0.0 = automatic geometry-based targets; positive = legacy interval
     direction:           str        # 'horizontal' | 'vertical' | 'both'
     sweep:               str        # 'CW' | 'CCW'
-    paint_speed_mmpm:    float      = 1000.0   # robot TCP speed during spray passes (mm/min)
+    paint_speed_mmpm:    float      = DEFAULT_SPRAY_SPEED_MMPM   # robot TCP speed during spray passes (mm/min)
     generated_at:        str = field(default_factory=lambda: datetime.now().isoformat(timespec='seconds'))
     software:            str = field(default=_SOFTWARE)
 

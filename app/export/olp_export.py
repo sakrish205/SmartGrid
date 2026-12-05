@@ -1,13 +1,8 @@
-"""OLP-specific exporters derived from the neutral CSV/JSON data.
+"""Neutral-to-OLP geometry converters and reference-inspired robot templates.
 
-Three thin converters — each reads p.points and route.spray_normal and writes
-the exact format the target OLP expects.  No logic here; all path data is
-already correct in the route objects.
-
-RoboDK  — 6-col CSV, no header: X,Y,Z,NX,NY,NZ  (Utilities > Import Curve)
-VC      — CSV with header: seq_id,X,Y,Z,NX,NY,NZ,Trigger
-DELMIA  — APT text: GOTO/X,Y,Z,I,J,K  (I,J,K = tool-Z = -spray_normal)
-           connector moves: RAPID/X,Y,Z  (travel, no orientation)
+ABB, FANUC and Durr outputs are engineering review templates, not commissioned
+robot programs. Cell frames, process recipes, configuration and physical motion
+limits require independent verification. Generated waypoints are not replanned.
 """
 from __future__ import annotations
 import csv
@@ -19,9 +14,51 @@ import numpy as np
 from scipy.spatial.transform import Rotation
 
 from app.path.path_model import PaintRoute, GenerationParams
+from app.spray_speed import DEFAULT_SPRAY_SPEED_MMPM
+from app.export.neutral_geometry import pass_normal
 
 
 _APPROACH_RETREAT_MARGIN_MM = 150.0
+_FANUC_TRAVEL_MMPS = 1500  # Existing template value, not a verified cell limit.
+_DURR_TRAVEL_MMPS = 1000  # Existing template value; V symbols must exist in the cell.
+
+
+def _native_speed_mmps(value: float) -> int:
+    """Native formats use whole mm/s; reject values that round to zero."""
+    if not math.isfinite(float(value)) or value <= 0:
+        raise ValueError('Native export requires finite positive spray speeds.')
+    speed = int(round(float(value) / 60.0))
+    if speed < 1:
+        raise ValueError('Native export speed rounds to zero mm/s; increase the speed.')
+    return speed
+
+
+def _validate_native_input(routes, speeds_map, fixed):
+    """Reject input that cannot represent a complete spray stroke in these templates."""
+    count = 0
+    for route in routes:
+        for p in route.passes:
+            count += 1
+            pts = np.asarray(p.points, dtype=float)
+            if pts.ndim != 2 or pts.shape[1] != 3 or len(pts) < 2 or not np.isfinite(pts).all():
+                raise ValueError('Native export requires at least two finite XYZ points per spray pass.')
+            if not np.any(np.linalg.norm(np.diff(pts, axis=0), axis=1) > 1e-9):
+                raise ValueError('Native export cannot represent a zero-length spray pass.')
+            state = getattr(p, 'process_state', None)
+            if state is not None and not state.gun_on:
+                raise ValueError('Native export cannot treat a spray-off pass as a spray stroke.')
+            speeds = _pass_speeds(p, speeds_map, fixed, route)
+            if np.asarray(speeds).shape != (len(pts),):
+                raise ValueError('Native export speed array does not match the waypoint count.')
+            for speed in speeds:
+                _native_speed_mmps(speed)
+        for conn in route.connections:
+            pts = np.asarray(conn.points, dtype=float)
+            if pts.ndim != 2 or pts.shape[1] != 3 or not np.isfinite(pts).all():
+                raise ValueError('Native export requires finite connector XYZ coordinates.')
+    if not count:
+        raise ValueError('No spray passes to export.')
+
 
 
 def _part_identifier(params: GenerationParams | None, max_len: int = 16, fallback: str = 'PART') -> str:
@@ -35,28 +72,22 @@ def _part_identifier(params: GenerationParams | None, max_len: int = 16, fallbac
     return name[:max_len] or fallback
 
 
-def _route_preset_numbers(routes: list[PaintRoute]) -> dict[int, int]:
-    """1-based zone/preset number per route, in route order.
+def _region_blocks(route: PaintRoute):
+    """Group only adjacent passes of the same region; never reorder a trajectory."""
+    from itertools import groupby
+    for region, group in groupby(route.passes, key=lambda p: p.region_id):
+        yield region, list(group)
 
-    S1_100.LS switches Preset[n] per zone and Aleta_Ptras.tip switches its
-    SETBRUSH pattern id per zone — both real, OEM-confirmed signals that a
-    single fixed value (Preset[1] / pattern 1) for the whole program doesn't
-    carry. PaintRoute doesn't expose a real spray-pattern id yet, so the
-    honestly-derivable substitute is route order itself: one region = one
-    route = one real physical zone already, which is exactly the boundary a
-    preset/pattern change happens at. Not a fabricated number — route index.
-    """
-    return {id(route): i + 1 for i, route in enumerate(routes)}
+
+def _region_preset_numbers(routes: list[PaintRoute]) -> dict[str, int]:
+    """Provisional region-ordinal identifiers, not calibrated paint recipes."""
+    return {region: i + 1 for i, region in enumerate(dict.fromkeys(
+        p.region_id for route in routes for p in route.passes
+    ))}
 
 
 def _corner_cnt(points: np.ndarray, idx: int) -> int:
-    """Continuous-path blend tolerance (Fanuc CNT) for waypoint idx.
-
-    S1_100.LS tightens CNT (75/80/85) at its sharper direction changes and
-    leaves CNT100 on straight runs — a real, geometry-derived choice (a wide
-    blend radius overshoots a sharp corner). Computed from the actual turn
-    angle between the incoming and outgoing segments, not fabricated.
-    """
+    """Reference-inspired geometry heuristic; not a validated blend setting."""
     if idx <= 0 or idx >= len(points) - 1:
         return 100
     v1 = points[idx] - points[idx - 1]
@@ -89,19 +120,19 @@ def _meta_header(fmt: str, params: GenerationParams | None) -> str:
     return '\n'.join(lines) + '\n'
 
 
-def _pass_speeds(p, speeds_map: dict[int, np.ndarray] | None, fixed: float) -> np.ndarray:
-    """Return per-waypoint speeds for pass p — array of len(p.points)."""
-    if speeds_map is not None and p.id in speeds_map:
-        return speeds_map[p.id]
+def _pass_speeds(p, speeds_map: dict | None, fixed: float, route=None) -> np.ndarray:
+    """Route-qualified keys avoid collisions; retain the legacy pass-ID API."""
+    if speeds_map is not None:
+        if route is not None and (id(route), p.id) in speeds_map:
+            return speeds_map[(id(route), p.id)]
+        if p.id in speeds_map:
+            return speeds_map[p.id]
     return np.full(len(p.points), fixed)
 
 
-def _get_normal(route: 'PaintRoute', p, pt_idx: int) -> tuple[float, float, float]:
-    """Per-waypoint surface normal if available, else route spray_normal."""
-    if p.normals is not None and pt_idx < len(p.normals):
-        n = p.normals[pt_idx]
-    else:
-        n = route.spray_normal
+def _get_normal(route: 'PaintRoute', p, pt_idx: int, params=None) -> tuple[float, float, float]:
+    """Use the same per-pass normal convention as neutral CSV/JSON."""
+    n = pass_normal(p, route, params, pt_idx)
     return round(float(n[0]), 6), round(float(n[1]), 6), round(float(n[2]), 6)
 
 
@@ -118,6 +149,8 @@ def _get_tcp_orientation(
     p,
     pt_idx: int,
     points: np.ndarray | None = None,
+    params: GenerationParams | None = None,
+    source_pass=None,
 ) -> tuple[tuple[float, float, float, float], tuple[float, float, float], tuple[float, float, float]]:
     """Compute orthonormal TCP orientation frame at waypoint pt_idx.
 
@@ -126,13 +159,17 @@ def _get_tcp_orientation(
         fanuc_wpr: (W, P, R) in degrees (extrinsic XYZ).
         durr_abc: (A, B, C) in degrees.
     """
-    if p is not None and getattr(p, 'normals', None) is not None and pt_idx < len(p.normals):
-        n = np.asarray(p.normals[pt_idx], dtype=float)
+    if p is not None:
+        n = np.asarray(pass_normal(p, route, params, pt_idx), dtype=float)
+    elif source_pass is not None and params is not None and params.path_mode == 'Boundary Box':
+        n = np.asarray(pass_normal(source_pass, route, params, len(source_pass.points)-1), dtype=float)
     elif hasattr(route, 'spray_normal') and route.spray_normal is not None:
         n = np.asarray(route.spray_normal, dtype=float)
     else:
         n = np.array([0.0, 0.0, 1.0])
 
+    if n.shape != (3,) or not np.isfinite(n).all():
+        raise ValueError('Native export requires finite three-component normals.')
     n_len = np.linalg.norm(n)
     n = n / n_len if n_len > 1e-9 else np.array([0.0, 0.0, 1.0])
 
@@ -142,6 +179,8 @@ def _get_tcp_orientation(
     tx = None
     if p is not None and getattr(p, 'tangent', None) is not None and pt_idx < len(p.tangent):
         t_cand = np.asarray(p.tangent[pt_idx], dtype=float)
+        if t_cand.shape != (3,) or not np.isfinite(t_cand).all():
+            raise ValueError('Native export requires finite three-component tangents.')
         if np.linalg.norm(t_cand) > 1e-6:
             tx = t_cand / np.linalg.norm(t_cand)
 
@@ -180,7 +219,17 @@ def _get_tcp_orientation(
     # ABB RAPID expects [w, x, y, z]
     q_wxyz = (round(float(q_xyzw[3]), 6), round(float(q_xyzw[0]), 6),
               round(float(q_xyzw[1]), 6), round(float(q_xyzw[2]), 6))
-    eulers = rot.as_euler('xyz', degrees=True)
+    # XYZ extrinsic (Rz @ Ry @ Rx); at gimbal lock choose R=0 and
+    # recover an equivalent W. This is a representation choice, not IK.
+    cy = math.hypot(float(R[0, 0]), float(R[1, 0]))
+    pitch = math.atan2(-float(R[2, 0]), cy)
+    if cy > 1e-8:
+        roll = math.atan2(float(R[2, 1]), float(R[2, 2]))
+        yaw = math.atan2(float(R[1, 0]), float(R[0, 0]))
+    else:
+        roll = math.atan2(-float(R[1, 2]), float(R[1, 1]))
+        yaw = 0.0
+    eulers = np.degrees([roll, pitch, yaw])
     wpr = (round(float(eulers[0]), 3), round(float(eulers[1]), 3), round(float(eulers[2]), 3))
     abc = (round(float(eulers[0]), 3), round(float(eulers[1]), 3), round(float(eulers[2]), 3))
     return q_wxyz, wpr, abc
@@ -194,19 +243,19 @@ def export_robodk(
 ) -> None:
     """6-col or 7-col CSV — drag-drop into RoboDK via Utilities > Import Curve.
 
-    No header row — RoboDK rejects non-numeric lines.
+    No header row — Use numeric XYZ and IJK columns for the standard curve import.
     6-col: X,Y,Z,NX,NY,NZ  (when no speeds_map)
-    7-col: X,Y,Z,NX,NY,NZ,speed_mmpm  (when speeds_map provided)
+    7-col: X,Y,Z,NX,NY,NZ,speed_mmpm (legacy custom API extension only; not standard curve import)
     NX/NY/NZ = outward surface normal; RoboDK uses it as the curve approach direction.
     """
-    fixed = params.paint_speed_mmpm if params and params.paint_speed_mmpm else 1000.0
+    fixed = params.paint_speed_mmpm if params and params.paint_speed_mmpm else DEFAULT_SPRAY_SPEED_MMPM
     with open(filepath, 'w', newline='', encoding='utf-8') as f:
         writer = csv.writer(f)
         for route in routes:
             for p in route.passes:
-                speeds = _pass_speeds(p, speeds_map, fixed)
+                speeds = _pass_speeds(p, speeds_map, fixed, route)
                 for i, pt in enumerate(p.points):
-                    nx, ny, nz = _get_normal(route, p, i)
+                    nx, ny, nz = _get_normal(route, p, i, params)
                     row = [
                         round(float(pt[0]), 4),
                         round(float(pt[1]), 4),
@@ -232,7 +281,7 @@ def export_vc(
     Passes = Trigger ON; connectors = Trigger OFF.
     """
     _FIELDS = ['seq_id', 'X', 'Y', 'Z', 'NX', 'NY', 'NZ', 'TX', 'TY', 'TZ', 'Trigger', 'speed_mmpm']
-    fixed = params.paint_speed_mmpm if params else 1000.0
+    fixed = params.paint_speed_mmpm if params else DEFAULT_SPRAY_SPEED_MMPM
     with open(filepath, 'w', newline='', encoding='utf-8') as f:
         writer = csv.DictWriter(f, fieldnames=_FIELDS)
         writer.writeheader()
@@ -240,9 +289,9 @@ def export_vc(
         for route in routes:
             conn_by_from = {c.from_pass_id: c for c in route.connections}
             for p in route.passes:
-                speeds = _pass_speeds(p, speeds_map, fixed)
+                speeds = _pass_speeds(p, speeds_map, fixed, route)
                 for i, pt in enumerate(p.points):
-                    nx, ny, nz = _get_normal(route, p, i)
+                    nx, ny, nz = _get_normal(route, p, i, params)
                     tang = _get_tangent(p, i)
                     tx, ty, tz = tang if tang else ('', '', '')
                     writer.writerow({
@@ -284,7 +333,7 @@ def export_delmia_apt(
     RAPID/X,Y,Z        — connector travel moves (no orientation)
     FEDRAT written only on speed change (dynamic) or once per pass (fixed).
     """
-    fixed = params.paint_speed_mmpm if params else 1000.0
+    fixed = params.paint_speed_mmpm if params else DEFAULT_SPRAY_SPEED_MMPM
     with open(filepath, 'w', encoding='utf-8') as f:
         f.write(_meta_header('DELMIA APT', params))
         f.write('$$\n')
@@ -298,7 +347,7 @@ def export_delmia_apt(
             f.write(f'$$ Region: {route.region_id}\n')
             for p in route.passes:
                 f.write(f'$$ Pass {p.id}  Trigger=ON\n')
-                speeds = _pass_speeds(p, speeds_map, fixed)
+                speeds = _pass_speeds(p, speeds_map, fixed, route)
                 f.write('SPINDL/ON\n')
                 prev_sp: float | None = None
                 for i, pt in enumerate(p.points):
@@ -306,7 +355,7 @@ def export_delmia_apt(
                     if sp != prev_sp:
                         f.write(f'FEDRAT/{sp:.1f},MMPM\n')
                         prev_sp = sp
-                    nx, ny, nz = _get_normal(route, p, i)
+                    nx, ny, nz = _get_normal(route, p, i, params)
                     x = round(float(pt[0]), 4)
                     y = round(float(pt[1]), 4)
                     z = round(float(pt[2]), 4)
@@ -345,7 +394,7 @@ def export_gcode(
     G0           — rapid connectors
     # ponytail: tool orientation (A,B,C) skipped — controller-specific, add post-processor when needed
     """
-    fixed = params.paint_speed_mmpm if params else 1000.0
+    fixed = params.paint_speed_mmpm if params else DEFAULT_SPRAY_SPEED_MMPM
 
     with open(filepath, 'w', encoding='utf-8') as f:
         f.write('%\n')
@@ -363,7 +412,7 @@ def export_gcode(
             for p in route.passes:
                 f.write(f'( Pass {p.id} )\n')
                 f.write('M8\n')
-                speeds = _pass_speeds(p, speeds_map, fixed)
+                speeds = _pass_speeds(p, speeds_map, fixed, route)
                 prev_sp: float | None = None
                 for i, pt in enumerate(p.points):
                     sp = round(float(speeds[i]), 1)
@@ -394,52 +443,57 @@ def export_abb_rapid(
     params: GenerationParams | None = None,
     speeds_map: dict[int, np.ndarray] | None = None,
 ) -> None:
-    """ABB RAPID (.mod) program matching Exercise_2.mod OEM standard.
+    """ABB RAPID (.mod) review template inspired by Exercise_2.mod.
 
     Generates:
       - CONST robtarget declarations with unit quaternions [w, x, y, z]
       - PERS wobjdata named after the source part (e.g. wobjMazdaMX5 in the reference)
       - PROC runJob() calling one PROC per region (mvTOP/mvFRONT/... — Exercise_2.mod
         splits motion into mvHood/mvSideA/... one real body zone per PROC, not one
-        flat list; route.region_id is the same real zone boundary)
-      - One PaintL/MoveL motion PROC per route
+        flat list; preserve contiguous pass-region blocks)
+      - One PaintL/MoveL motion PROC per contiguous region block
     """
-    fixed = params.paint_speed_mmpm if params else 1000.0
+    fixed = params.paint_speed_mmpm if params else DEFAULT_SPRAY_SPEED_MMPM
+    _validate_native_input(routes, speeds_map, fixed)
     wobj_name = 'wobj' + _part_identifier(params, max_len=20, fallback='Part')
 
     targets: list[tuple[str, tuple[float, float, float], tuple[float, float, float, float]]] = []
-    # One motion list per route (region) — the real zone boundary a real program splits on.
+    # One motion list per contiguous region block; never reorder passes.
     route_procs: list[tuple[str, list[tuple[str, str, int]]]] = []
 
     target_idx = 10
     used_proc_names: set[str] = set()
     for route in routes:
-        proc_name = 'mv' + re.sub(r'[^A-Za-z0-9]', '', route.region_id).capitalize()
-        if proc_name in used_proc_names:
-            proc_name += str(len(used_proc_names))
-        used_proc_names.add(proc_name)
-
-        moves: list[tuple[str, str, int]] = []
         conn_by_from = {c.from_pass_id: c for c in route.connections}
-        for p in route.passes:
-            speeds = _pass_speeds(p, speeds_map, fixed)
-            for i, pt in enumerate(p.points):
-                t_name = f'p{target_idx}'
-                target_idx += 10
-                q_wxyz, _, _ = _get_tcp_orientation(route, p, i)
-                targets.append((t_name, (round(float(pt[0]), 3), round(float(pt[1]), 3), round(float(pt[2]), 3)), q_wxyz))
-                sp_mmps = int(round(float(speeds[i]) / 60.0)) if float(speeds[i]) > 0 else 500
-                moves.append(('paint', t_name, sp_mmps))
+        for region, passes in _region_blocks(route):
+            base_name = 'mv' + (re.sub(r'[^A-Za-z0-9]', '', region).capitalize() or 'Region')[:22]
+            proc_name = base_name
+            suffix = 2
+            while proc_name.lower() in used_proc_names:
+                proc_name = f'{base_name}{suffix}'
+                suffix += 1
+            used_proc_names.add(proc_name.lower())
 
-            conn = conn_by_from.get(p.id)
-            if conn is not None:
-                for i, pt in enumerate(conn.points):
+            moves: list[tuple[str, str, int]] = []
+            for p in passes:
+                speeds = _pass_speeds(p, speeds_map, fixed, route)
+                for i, pt in enumerate(p.points):
                     t_name = f'p{target_idx}'
                     target_idx += 10
-                    q_wxyz, _, _ = _get_tcp_orientation(route, None, i, points=conn.points)
+                    q_wxyz, _, _ = _get_tcp_orientation(route, p, i, params=params)
                     targets.append((t_name, (round(float(pt[0]), 3), round(float(pt[1]), 3), round(float(pt[2]), 3)), q_wxyz))
-                    moves.append(('move', t_name, 1500))
-        route_procs.append((proc_name, moves))
+                    sp_mmps = _native_speed_mmps(speeds[i])
+                    moves.append(('paint', t_name, sp_mmps))
+
+                conn = conn_by_from.get(p.id)
+                if conn is not None:
+                    for i, pt in enumerate(conn.points):
+                        t_name = f'p{target_idx}'
+                        target_idx += 10
+                        q_wxyz, _, _ = _get_tcp_orientation(route, None, i, points=conn.points, params=params, source_pass=p)
+                        targets.append((t_name, (round(float(pt[0]), 3), round(float(pt[1]), 3), round(float(pt[2]), 3)), q_wxyz))
+                        moves.append(('move', t_name, 1500))
+            route_procs.append((proc_name, moves))
 
     with open(filepath, 'w', encoding='utf-8') as f:
         f.write('%%%\n')
@@ -447,6 +501,11 @@ def export_abb_rapid(
         f.write('  LANGUAGE:ENGLISH\n')
         f.write('%%%\n\n')
         f.write('MODULE M1\n')
+        f.write('  ! REVIEW TEMPLATE ONLY - NOT VALIDATED FOR ROBOT EXECUTION\n')
+        f.write('  ! Verify frames, configuration, limits, PaintL events and all transitions.\n')
+        f.write('  ! Non-TCP speeddata components use standard RAPID defaults, not cell limits.\n')
+        for sp in sorted({sp for _, moves in route_procs for _, _, sp in moves}):
+            f.write(f'  CONST speeddata sgSpeed{sp}:=[{sp},500,5000,1000];\n')
         f.write('  ! Targets defined at standoff with unit quaternions [q1, q2, q3, q4] = [w, x, y, z]\n')
         for t_name, (x, y, z), (q1, q2, q3, q4) in targets:
             f.write(
@@ -464,9 +523,9 @@ def export_abb_rapid(
             f.write(f'  PROC {proc_name}()\n')
             for move_type, t_name, sp in moves:
                 if move_type == 'paint':
-                    f.write(f'    PaintL {t_name},v{sp},z10,tool0\\wobj:={wobj_name};\n')
+                    f.write(f'    PaintL {t_name},sgSpeed{sp},z10,tool0\\wobj:={wobj_name};\n')
                 else:
-                    f.write(f'    MoveL {t_name},v{sp},z50,tool0\\wobj:={wobj_name};\n')
+                    f.write(f'    MoveL {t_name},sgSpeed{sp},z50,tool0\\wobj:={wobj_name};\n')
             f.write('  ENDPROC\n\n')
         f.write('ENDMODULE\n')
 
@@ -477,7 +536,7 @@ def export_fanuc_ls(
     params: GenerationParams | None = None,
     speeds_map: dict[int, np.ndarray] | None = None,
 ) -> None:
-    """Fanuc TP / Karel ASCII format (.LS) matching S1_100.LS OEM standard.
+    """FANUC ASCII listing (.LS) review template inspired by S1_100.LS.
 
     Generates:
       - /PROG, /ATTR, /APPL headers
@@ -485,47 +544,53 @@ def export_fanuc_ls(
         (see _APPROACH_RETREAT_MARGIN_MM), Gun=ON on pass start, Gun=OFF on pass end
       - /POS Cartesian positions (X,Y,Z in mm) and Euler angles (W,P,R in degrees)
     """
-    fixed = params.paint_speed_mmpm if params else 1000.0
-    preset_by_route = _route_preset_numbers(routes)
+    fixed = params.paint_speed_mmpm if params else DEFAULT_SPRAY_SPEED_MMPM
+    _validate_native_input(routes, speeds_map, fixed)
+    preset_by_region = _region_preset_numbers(routes)
+    if len(preset_by_region) > 40:
+        raise ValueError('FANUC reference template supports at most 40 provisional presets.')
 
     points_data: list[tuple[int, tuple[float, float, float], tuple[float, float, float]]] = []
     # (content, is_gun_off) pairs — line numbers are assigned once the full sequence
     # (including the approach/retract bracketing below) is known.
-    mn_entries: list[tuple[str, bool]] = []
+    mn_entries: list[tuple[str, bool]] = [('  ! REVIEW TEMPLATE ONLY ;', False), ('  ! NOT VALIDATED FOR ROBOT USE ;', False), ('  ! VERIFY FRAMES CONFIG PRESETS ;', False), ('  ! TIMES ARE ESTIMATES ONLY ;', False)]
 
     pt_num = 2   # P[1] reserved for the synthetic joint approach point
 
     cycle_time_sec = 0.0
     gun_on_time_sec = 0.0
-    preset_gun_on_sec: dict[int, float] = {n: 0.0 for n in preset_by_route.values()}
+    preset_gun_on_sec: dict[int, float] = {n: 0.0 for n in preset_by_region.values()}
     prev_xyz: np.ndarray | None = None
     first_xyz = first_wpr = first_normal = None
     last_xyz = last_wpr = last_normal = None
 
+    active_region = None
     for route in routes:
-        preset_n = preset_by_route[id(route)]
-        mn_entries.append((f'  Preset[{preset_n}] ;', False))
-
         conn_by_from = {c.from_pass_id: c for c in route.connections}
         for p in route.passes:
-            speeds = _pass_speeds(p, speeds_map, fixed)
+            preset_n = preset_by_region[p.region_id]
+            if p.region_id != active_region:
+                mn_entries.append((f'  Preset[{preset_n}] ;', False))
+                active_region = p.region_id
+            speeds = _pass_speeds(p, speeds_map, fixed, route)
             n_pts = len(p.points)
             for i, pt in enumerate(p.points):
-                _, wpr, _ = _get_tcp_orientation(route, p, i)
-                normal = np.array(_get_normal(route, p, i))
+                _, wpr, _ = _get_tcp_orientation(route, p, i, params=params)
+                normal = np.array(_get_normal(route, p, i, params))
                 xyz = np.array([float(pt[0]), float(pt[1]), float(pt[2])])
                 points_data.append((pt_num, (xyz[0], xyz[1], xyz[2]), wpr))
-                sp_mmps = int(round(float(speeds[i]) / 60.0)) if float(speeds[i]) > 0 else 500
+                sp_mmps = _native_speed_mmps(speeds[i])
 
                 if first_xyz is None:
                     first_xyz, first_wpr, first_normal = xyz, wpr, normal
                 last_xyz, last_wpr, last_normal = xyz, wpr, normal
 
-                if prev_xyz is not None and sp_mmps > 0:
+                if prev_xyz is not None:
                     seg_sec = float(np.linalg.norm(xyz - prev_xyz)) / sp_mmps
                     cycle_time_sec += seg_sec
-                    gun_on_time_sec += seg_sec
-                    preset_gun_on_sec[preset_n] += seg_sec
+                    if i > 0:  # The segment into a pass is not a spray stroke.
+                        gun_on_time_sec += seg_sec
+                        preset_gun_on_sec[preset_n] += seg_sec
                 prev_xyz = xyz
 
                 if i == 0:
@@ -542,13 +607,13 @@ def export_fanuc_ls(
             conn = conn_by_from.get(p.id)
             if conn is not None:
                 for i, pt in enumerate(conn.points):
-                    _, wpr, _ = _get_tcp_orientation(route, None, i, points=conn.points)
+                    _, wpr, _ = _get_tcp_orientation(route, None, i, points=conn.points, params=params, source_pass=p)
                     xyz = np.array([float(pt[0]), float(pt[1]), float(pt[2])])
                     points_data.append((pt_num, (xyz[0], xyz[1], xyz[2]), wpr))
                     if prev_xyz is not None:
-                        cycle_time_sec += float(np.linalg.norm(xyz - prev_xyz)) / 25.0   # 1500mm/min travel
+                        cycle_time_sec += float(np.linalg.norm(xyz - prev_xyz)) / _FANUC_TRAVEL_MMPS
                     prev_xyz = xyz
-                    mn_entries.append((f'L P[{pt_num}] 1500mm/sec CNT100    ;', False))
+                    mn_entries.append((f'L P[{pt_num}] {_FANUC_TRAVEL_MMPS}mm/sec CNT100    ;', False))
                     pt_num += 1
 
     # Synthetic J approach/retract (S1_100.LS: J P[1] ... Gun=ON ... J P[63]) —
@@ -567,24 +632,28 @@ def export_fanuc_ls(
 
         points_data.insert(0, (1, (approach_xyz[0], approach_xyz[1], approach_xyz[2]), first_wpr))
         points_data.append((retreat_pt_num, (retreat_xyz[0], retreat_xyz[1], retreat_xyz[2]), last_wpr))
-        mn_entries.insert(1, (f'J P[1] 50% CNT100    ;', False))
+        first_preset = next(i for i, (line, _) in enumerate(mn_entries) if 'Preset[' in line)
+        mn_entries.insert(first_preset + 1, (f'J P[1] 50% CNT100    ;', False))
         mn_entries.append((f'J P[{retreat_pt_num}] 50% CNT100    ;', False))
 
     mn_lines = [f'   {i}:{content}' for i, (content, _) in enumerate(mn_entries, start=1)]
-    last_gun_off_line = next(
-        (i for i, (_, is_gun_off) in enumerate(mn_entries, start=1) if is_gun_off), len(mn_entries),
+    last_gun_off_line = max(
+        (i for i, (_, is_gun_off) in enumerate(mn_entries, start=1) if is_gun_off), default=0,
     )
 
     now = datetime.now()
     date_str = now.strftime('%y-%m-%d')
     time_str = now.strftime('%H:%M:%S')
-    prog_name = os.path.splitext(os.path.basename(filepath))[0].upper().replace(' ', '_')[:16] or 'SMARTGRID'
+    prog_name = re.sub(r'[^A-Z0-9_]', '_', os.path.splitext(os.path.basename(filepath))[0].upper()).strip('_') or 'SMARTGRID'
+    if not prog_name[0].isalpha():
+        prog_name = 'SG_' + prog_name
+    prog_name = prog_name[:16]
 
     with open(filepath, 'w', encoding='utf-8') as f:
         f.write(f'/PROG  {prog_name}\t  Process\n')
         f.write('/ATTR\n')
         f.write('OWNER\t\t= MNEDITOR;\n')
-        f.write('COMMENT\t\t= "SmartGrid OLP";\n')
+        f.write('COMMENT\t\t= "SG REVIEW ONLY";\n')
         f.write('PROG_SIZE\t= 0;\n')
         f.write(f'CREATE\t\t= DATE {date_str}  TIME {time_str};\n')
         f.write(f'MODIFIED\t= DATE {date_str}  TIME {time_str};\n')
@@ -630,6 +699,7 @@ def export_fanuc_ls(
             f.write(f'\tX = {x:10.3f}  mm,\tY = {y:10.3f}  mm,\tZ = {z:10.3f}  mm,\n')
             f.write(f'\tW = {w:10.3f} deg,\tP = {p:10.3f} deg,\tR = {r:10.3f} deg\n')
             f.write('};\n')
+        f.write('/END\n')
 
 
 def export_durr(
@@ -638,7 +708,7 @@ def export_durr(
     params: GenerationParams | None = None,
     speeds_map: dict[int, np.ndarray] | None = None,
 ) -> None:
-    """Dürr EcoScreen trajectory (.tid & .tip) matching Aleta_Ptras standard.
+    """Dürr EcoScreen trajectory (.tid & .tip) review template inspired by Aleta_Ptras.
 
     Writes companion pair:
       - .tid: Point table (P1 : POINT := (Object, X, Y, Z, A, B, C, 0, 0, 0)),
@@ -646,8 +716,9 @@ def export_durr(
       - .tip: Motion and brush commands (LIN(P1), SETBRUSH/GUN each with their
         own PT/TR pair, GunOff emitted only after the LIN that reaches it).
     """
-    fixed = params.paint_speed_mmpm if params else 1000.0
-    preset_by_route = _route_preset_numbers(routes)
+    fixed = params.paint_speed_mmpm if params else DEFAULT_SPRAY_SPEED_MMPM
+    _validate_native_input(routes, speeds_map, fixed)
+    preset_by_region = _region_preset_numbers(routes)
 
     base_path, _ = os.path.splitext(filepath)
     tid_path = base_path + '.tid'
@@ -658,6 +729,8 @@ def export_durr(
     # modeled); upgrade once spray-gun response time / lead distance is known.
     trigger_points: list[tuple[int, tuple[float, float, float], tuple[float, float, float]]] = []
     tip_lines: list[str] = [
+        '// REVIEW TEMPLATE ONLY - NOT VALIDATED FOR ROBOT EXECUTION',
+        '// Verify robot, frames, V/ACC symbols, brush recipes and trigger timing.',
         'RSELECT("R11")',
         '  //',
         '  SETTOOL(ECOBELL3E_200)',
@@ -665,59 +738,65 @@ def export_durr(
         '  //',
         '  OVERLAP(NODEC50)',
         '  ACC(A3500)',
-        '  VEL(V1000)',
+        f'  VEL(V{_DURR_TRAVEL_MMPS})',
         '  //',
     ]
 
     pt_num = 1
     tr_num = 1
 
+    active_region = None
     for route in routes:
-        # Aleta_Ptras.tip marks each distinct body zone with a comment (//A_Pillar) —
-        # route.region_id is the same real zone boundary SmartGrid already tracks.
-        tip_lines.append(f'  //{route.region_id}')
-        brush_pattern = preset_by_route[id(route)]
         conn_by_from = {c.from_pass_id: c for c in route.connections}
         for p in route.passes:
-            speeds = _pass_speeds(p, speeds_map, fixed)
+            if p.region_id != active_region:
+                region_comment = re.sub(r'[^A-Za-z0-9_ -]', '_', p.region_id)
+                tip_lines.append(f'  //{region_comment}')
+                active_region = p.region_id
+            brush_pattern = preset_by_region[p.region_id]
+            speeds = _pass_speeds(p, speeds_map, fixed, route)
             n_pts = len(p.points)
+            active_speed = _DURR_TRAVEL_MMPS
             for i, pt in enumerate(p.points):
-                _, _, abc = _get_tcp_orientation(route, p, i)
+                _, _, abc = _get_tcp_orientation(route, p, i, params=params)
                 coords = (float(pt[0]), float(pt[1]), float(pt[2]))
                 points_data.append((pt_num, coords, abc))
-                sp_mmps = int(round(float(speeds[i]) / 60.0)) if float(speeds[i]) > 0 else 500
+                sp_mmps = _native_speed_mmps(speeds[i])
 
                 if i == 0:
                     tip_lines.append(f'  LIN(P{pt_num})')
                     tip_lines.append(f'  VEL(V{sp_mmps})')
+                    active_speed = sp_mmps
                     trigger_points.append((tr_num, coords, abc))
-                    # Pattern id derived from route order (region boundary) — see
-                    # _route_preset_numbers; was hardcoded to 1 for every zone before.
+                    # Provisional region ordinal; the actual cell brush must be mapped.
                     tip_lines.append(f'  SETBRUSH(GUN1, {brush_pattern}, PT{tr_num}, TR{tr_num})')
                     tr_num += 1
                     trigger_points.append((tr_num, coords, abc))
                     tip_lines.append(f'  GUN(GUN1, GunOn, PT{tr_num}, TR{tr_num})')
                     tr_num += 1
-                elif i == n_pts - 1:
+                else:
+                    if sp_mmps != active_speed:
+                        tip_lines.append(f'  VEL(V{sp_mmps})')
+                        active_speed = sp_mmps
                     tip_lines.append(f'  LIN(P{pt_num})')
+                if i == n_pts - 1:
                     trigger_points.append((tr_num, coords, abc))
                     tip_lines.append(f'  GUN(GUN1, GunOff, PT{tr_num}, TR{tr_num})')
                     tr_num += 1
-                    tip_lines.append('  VEL(V1000)')
-                else:
-                    tip_lines.append(f'  LIN(P{pt_num})')
+                    tip_lines.append(f'  VEL(V{_DURR_TRAVEL_MMPS})')
 
                 pt_num += 1
 
             conn = conn_by_from.get(p.id)
             if conn is not None:
                 for i, pt in enumerate(conn.points):
-                    _, _, abc = _get_tcp_orientation(route, None, i, points=conn.points)
+                    _, _, abc = _get_tcp_orientation(route, None, i, points=conn.points, params=params, source_pass=p)
                     points_data.append((pt_num, (float(pt[0]), float(pt[1]), float(pt[2])), abc))
                     tip_lines.append(f'  LIN(P{pt_num})')
                     pt_num += 1
 
     with open(tid_path, 'w', encoding='utf-8') as f:
+        f.write('// REVIEW TEMPLATE ONLY - verify all cell parameters before use.\n')
         f.write('// POINT\n')
         for p_idx, (x, y, z), (a, b, c) in points_data:
             f.write(f'P{p_idx} : POINT := (Object, {x:.3f}, {y:.3f}, {z:.3f}, {a:.3f}, {b:.3f}, {c:.3f}, 0, 0, 0)\n')
@@ -728,6 +807,7 @@ def export_durr(
             f.write(f'TR{tr_idx} : TRIGGERFRAME := (Object, 0, 0, 0, 0)\n')
         f.write('//--------------------------------------------\n')
 
+    tip_lines.append('RDESELECT("R11")')
     with open(tip_path, 'w', encoding='utf-8') as f:
         f.write('\n'.join(tip_lines) + '\n')
 

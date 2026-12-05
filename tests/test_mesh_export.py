@@ -59,3 +59,51 @@ def test_export_route_mesh_writes_stl(tmp_path, sample_route):
 def test_export_route_mesh_raises_on_empty_routes():
     with pytest.raises(ValueError):
         export_route_mesh([], "unused.stl")
+
+
+def test_stl_has_thin_paths_and_original_waypoint_markers(tmp_path, sample_route):
+    out = tmp_path / 'spray.stl'
+    export_route_mesh(sample_route, str(out))
+    mesh = trimesh.load(str(out))
+    parts = mesh.split(only_watertight=False)
+    # Six markers and four independent cylinder segments, no connectors.
+    assert len(parts) == 10
+    markers = [part for part in parts if np.allclose(part.extents, 3.0, atol=1e-4)]
+    tubes = [part for part in parts if part not in markers]
+    assert len(markers) == 6 and len(tubes) == 4
+    expected = sorted(tuple(p) for route in sample_route for lane in route.passes for p in lane.points)
+    actual = sorted(tuple(np.round(part.bounds.mean(axis=0), 4)) for part in markers)
+    assert actual == expected
+    for tube in tubes:
+        assert np.allclose(sorted(tube.extents)[:2], [0.5, 0.5], atol=1e-4)
+    assert mesh.bounds[1, 2] == pytest.approx(301.5)
+
+
+def test_stl_skips_explicit_non_spray_pass_and_preserves_single_point(tmp_path, sample_route):
+    from app.path.path_model import ProcessState
+    route = sample_route[0]
+    route.passes[0].points = np.array([[10., 20., 30.]])
+    route.passes[1].process_state = ProcessState(gun_on=False)
+    out = tmp_path / 'single.stl'
+    export_route_mesh(sample_route, str(out))
+    mesh = trimesh.load(str(out))
+    assert np.allclose(mesh.bounds.mean(axis=0), [10., 20., 30.])
+    assert np.allclose(mesh.extents, 3.)
+
+
+def test_stl_coincident_waypoints_do_not_create_duplicate_geometry(tmp_path, sample_route):
+    route = sample_route[0]
+    route.passes = route.passes[:1]
+    route.passes[0].points = np.array([[0., 0., 0.], [0., 0., 0.], [10., 0., 0.]])
+    out = tmp_path / 'duplicate.stl'
+    export_route_mesh(sample_route, str(out))
+    parts = trimesh.load(str(out)).split(only_watertight=False)
+    assert len(parts) == 3
+
+
+def test_stl_rejects_invalid_waypoints(tmp_path, sample_route):
+    sample_route[0].passes[0].points[0, 0] = np.nan
+    out = tmp_path / 'invalid.stl'
+    with pytest.raises(ValueError, match='finite XYZ'):
+        export_route_mesh(sample_route, str(out))
+    assert not out.exists()

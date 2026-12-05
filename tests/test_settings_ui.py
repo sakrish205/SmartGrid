@@ -170,3 +170,33 @@ def test_standard_ribbon_keeps_coverage_without_algorithm_selector(qapp):
     assert ribbon.coverage_check.isEnabled()
     ribbon.set_model_loaded(False)
     assert not ribbon.coverage_check.isEnabled()
+
+
+def test_olp_dialog_default_and_custom_speed_units(qapp):
+    from app.main_window import _OlpExportDialog
+    dialog = _OlpExportDialog({'ABB': None})
+    assert dialog._custom_radio.isChecked()
+    assert dialog._speed_spin.isEnabled()
+    assert dialog._speed_spin.value() == 450.0
+    assert dialog._speed_spin.suffix().strip() == 'mm/s'
+    assert dialog.values() == ('ABB', 'custom', 27000.0)
+    dialog._speed_spin.setValue(475.0)
+    assert dialog.values() == ('ABB', 'custom', 28500.0)
+    dialog._auto_radio.setChecked(True)
+    assert dialog.values() == ('ABB', 'auto', None)
+    assert not dialog._speed_spin.isEnabled()
+    assert '400–500 mm/s' in dialog._auto_radio.text()
+    dialog.reject()
+
+
+def test_olp_dialog_preserves_saved_speed_choice(qapp):
+    from app.main_window import _OlpExportDialog
+    dialog = _OlpExportDialog({'ABB': None}, profile_speed_mmpm=25500.0)
+    assert dialog._profile_radio.isChecked()
+    assert '425 mm/s' in dialog._profile_radio.text()
+    assert dialog.values() == ('ABB', 'profile', None)
+    assert not dialog._speed_spin.isEnabled()
+    dialog._custom_radio.setChecked(True)
+    assert dialog._speed_spin.isEnabled()
+    assert dialog.values() == ('ABB', 'custom', 25500.0)
+    dialog.reject()

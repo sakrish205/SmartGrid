@@ -31,6 +31,7 @@ import json
 
 import numpy as np
 from app.path.path_model import PaintRoute, GenerationParams
+from app.spray_speed import DEFAULT_SPRAY_SPEED_MMPM
 from app.export.neutral_geometry import pass_normal
 
 
@@ -94,7 +95,7 @@ def export_route_json(
             ),
             "direction":            params.direction,
             "sweep":                params.sweep,
-            "paint_speed_mmpm":     params.paint_speed_mmpm or 1000.0,
+            "paint_speed_mmpm":     params.paint_speed_mmpm or DEFAULT_SPRAY_SPEED_MMPM,
         }
 
     data = {

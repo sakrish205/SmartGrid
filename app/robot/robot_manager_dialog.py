@@ -67,6 +67,8 @@ class RobotSettingsDialog(QDialog):
                 w.setRange(lo, max(hi, original))
                 w.setValue(original)
                 w.setSuffix('  ' + unit)
+                if key == 'tcp_spray_speed_mmps':
+                    w.setToolTip('Nominal 450 mm/s; typical example 400–500 mm/s. Validate for the actual process.')
                 if key == 'approach_speed_mmps':
                     w.setToolTip('Saved only; not exported.')
                 form.addRow(label, w)

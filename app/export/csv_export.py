@@ -32,6 +32,7 @@ import csv
 
 import numpy as np
 from app.path.path_model import PaintRoute, GenerationParams
+from app.spray_speed import DEFAULT_SPRAY_SPEED_MMPM
 from app.export.neutral_geometry import pass_normal
 
 _FIELDS = [
@@ -102,7 +103,7 @@ def export_route_csv(
 
         seq_id = 0
 
-        fixed_speed = (params.paint_speed_mmpm if params and params.paint_speed_mmpm else 1000.0)
+        fixed_speed = (params.paint_speed_mmpm if params and params.paint_speed_mmpm else DEFAULT_SPRAY_SPEED_MMPM)
 
         for route in routes:
             conn_by_from = {c.from_pass_id: c for c in route.connections}
