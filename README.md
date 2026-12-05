@@ -10,6 +10,7 @@
   <a href="#get-started">Get started</a> ·
   <a href="#how-it-works">Workflow</a> ·
   <a href="#take-your-path-further">Exports</a> ·
+  <a href="docs/USER_GUIDE.md">User guide</a> ·
   <a href="docs/TECHNICAL_REFERENCE.md">Technical reference</a>
 </p>
 
@@ -83,15 +84,55 @@ Resolve findings before export. Validate the output against the actual robot cel
 
 ## Four ways to follow a surface
 
-**Boundary Box** — simple axis-aligned raster for a quick geometric reference. Standoff is ignored in this mode.
+### Boundary Box — A quick planar reference
 
-**Adaptive** — directional-depth sampling with inclination compensation for visible surfaces.
+<img align="right" src="docs/images/boundary-box.svg" width="220" alt="Boundary Box conceptual geometry">
 
-**Conform** — mesh-plane slice chains with local-normal standoff and bounded recovery.
+Axis-aligned passes on a bounding-box face; lane step is 0.85 × nominal pitch.
 
-**Mesh Flow** — exterior-envelope planning with fitted waypoints and automatic direction selection. Selected sides are excluded in this mode; no selection means all eligible exterior sides.
+- **Choose it for:** a quick planar reference.
+- **Controls:** Includes checked sides; H/V direction. Ignores standoff.
+- **Watch for:** Does not follow the mesh; coverage display unavailable.
 
-For more detail on spacing, normals and waypoint strategies, see the [technical reference](docs/TECHNICAL_REFERENCE.md).
+<br clear="both">
+
+### Adaptive — Follow visible depth without changing the regional spray axis
+
+<img align="right" src="docs/images/adaptive.svg" width="220" alt="Adaptive conceptual geometry">
+
+Samples first-visible surfaces and adjusts cross-pass spacing for inclination, with density capped before rounding.
+
+- **Choose it for:** follow visible depth without changing the regional spray axis.
+- **Controls:** Includes checked sides; H/V direction. Regional directional standoff.
+- **Watch for:** Deep or hidden surfaces can be excluded; spacing and clearance are sampled approximations.
+
+<br clear="both">
+
+### Conform — Follow changing surface shape and tool orientation
+
+<img align="right" src="docs/images/conform.svg" width="220" alt="Conform conceptual geometry">
+
+Intersects the mesh with planes, stitches eligible chains and offsets along local spray axes. Bounded correction can recover valid intervals.
+
+- **Choose it for:** follow changing surface shape and tool orientation.
+- **Controls:** Includes checked sides; H/V direction. Local-normal offset, subject to bounded correction.
+- **Watch for:** Rejected intervals can leave gaps; local orientation does not establish robot reachability.
+
+<br clear="both">
+
+### Mesh Flow — Plan across the exterior
+
+<img align="right" src="docs/images/mesh-flow.svg" width="220" alt="Mesh Flow conceptual geometry">
+
+Assigns eligible exterior regions, chooses direction automatically and fits directional envelope passes. Connector recovery is bounded.
+
+- **Choose it for:** plan across the exterior.
+- **Controls:** Excludes checked sides; none selected means all eligible sides. Positive directional standoff required.
+- **Watch for:** Directional offset is not nearest-surface distance. Failed validation can reject routes; global OLP remains preview-only.
+
+<br clear="both">
+
+Explore the [illustrated mode guide](docs/USER_GUIDE.md#choose-a-mode) for the step-by-step logic and selection rules.
 
 ### See what the path is doing
 
@@ -142,11 +183,10 @@ V6 recorded regression checkpoints
 Combined exports  ██████████████████████████████  331
 Spray speed       ███████████████████████████████ 341
 STL refinement    ████████████████████████████████ 349
+V6 final          █████████████████████████████████ 357
 ```
 
-**Last confirmed baseline: 349 passed · 0 failures · 0 reported test warnings.**
-
-This is the recorded STL-refinement result, not a claim that subsequent menu or history changes have passed the full suite. The bars show test counts, not performance. NumPy 2.4.6 and VTK 9.6.2 were used.
+**V6 final baseline: 357 passed · 0 failures · 0 reported test warnings.** Recorded on commit `edf6fae` with `tests/ -W error` in 27.67 s. Earlier checkpoints show test counts, not speed. This is historical evidence, not a test result for this documentation patch.
 
 ```powershell
 .\.venv\smartgrid\Scripts\python.exe -m pip check

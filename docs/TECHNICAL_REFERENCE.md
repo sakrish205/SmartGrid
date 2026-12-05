@@ -1,8 +1,8 @@
 # SmartGrid — Technical Reference
 
-[Back to README](../README.md)
+[Back to README](../README.md) · [Illustrated user guide](USER_GUIDE.md)
 
-Latest recorded V6 active-suite run: **349 passed in 13.15 s**, with NumPy 2.4.6 and VTK 9.6.2. The older 331-test baseline below is retained as historical context. External OLP and physical robot validation remain outstanding.
+Latest recorded V6 strict active-suite run: **357 passed in 27.67 s** at `edf6fae` (`tests/ -W error`). The earlier STL checkpoint had 349 passed with NumPy 2.4.6 and VTK 9.6.2. The older 331-test baseline below is retained as historical context. External OLP and physical robot validation remain outstanding.
 
 SmartGrid is an offline Windows desktop application for geometric spray-paint trajectory planning on STL, OBJ and STEP workpieces. It combines four path modes, interactive 3D visualization, a single robot settings configuration, geometric validation and trajectory export. It is not a certified robot controller.
 
@@ -47,6 +47,8 @@ The `olp review details/` folder is **not required to build, install, launch, ge
 5. Use the compact two-row Export ribbon (JSON, CSV, OLP and Mesh) or the Export menu. Export only for the appropriate downstream purpose and validate the actual controller, tool and workcell independently before execution.
 
 ## Path modes
+
+For illustrated mode selection and practical steps, see the [user guide](USER_GUIDE.md#choose-a-mode). The following section describes implemented geometry.
 
 | Mode | Implemented geometry | Standoff | Selection / direction |
 |---|---|---|---|

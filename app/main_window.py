@@ -729,6 +729,7 @@ class MainWindow(QMainWindow):
 
         help_menu = mb.addMenu('Help')
         help_menu.addAction('How to Use SmartGrid...', self._show_help)
+        help_menu.addAction('Path Modes Guide...', self._show_path_modes_guide)
         help_menu.addAction('Path Generation Formulas...', self._show_formulas)
         help_menu.addAction('Robot Settings Help...', self._show_robot_settings_help)
         help_menu.addAction('View Settings Help...', self._show_view_settings_help)
@@ -1832,12 +1833,12 @@ class MainWindow(QMainWindow):
         tb.setOpenExternalLinks(True)
         tb.setStyleSheet('font-family:"Segoe UI",Arial;font-size:12px;')
         tb.setHtml('''
-<h2>Quick Start</h2>
-<h3>1. Open model</h3><ul><li>Open (Ctrl+O) or drag in STL, OBJ or STEP.</li><li>Confirm units and up axis.</li></ul>
+<h2>Quick Start</h2><p><b>Prepare → Generate → Review → Export</b></p><p>Use Help → Path Modes Guide for detailed mode selection and Path Generation Formulas for equations.</p>
+<h3>1. Open model</h3><ul><li>Open (Ctrl+O) or drag in STL, OBJ or STEP.</li><li>Confirm units and up axis; coordinates are not automatically rescaled.</li><li>File → Recent Models: reopen, pin or remove history entries.</li></ul>
 <h3>2. Choose mode and regions</h3><ul><li><b>Boundary Box:</b> flat bounding-face raster; no standoff.</li><li><b>Adaptive:</b> variable-pitch raster; fixed regional spray axis.</li><li><b>Conform:</b> surface slices with local spray axes.</li><li><b>Mesh Flow:</b> automatic exterior raster; checked sides are excluded.</li><li>Other modes include checked sides. Mesh Flow: no selection paints all eligible sides; checked sides are excluded.</li></ul>
 <h3>3. Set parameters</h3><ul><li>Set pitch and standoff; Mesh Flow requires positive standoff.</li><li>Save Robot Settings or use Custom standoff.</li><li>Waypoints are automatic.</li></ul>
 <h3>4. Generate and inspect</h3><ul><li>Generate: Ctrl+G or F5.</li><li>Show Coverage: Adaptive, Conform and Mesh Flow.</li><li>Green: covered; yellow: partial; red: missed; grey: excluded/unselected.</li><li>Help › Coverage Report: estimated coverage, not paint deposition.</li><li>Show Connectors and waypoint visibility affect display only.</li></ul>
-<h3>5. Export</h3><ul><li>JSON/CSV: neutral TCP data; lengths in mm, speed in mm/min.</li><li>JSON total length = spray + connectors.</li><li>OLP spray speed: 450 mm/s if no saved settings; custom or saved speed; optional Auto 400–500 mm/s. Neutral exports retain generation speed. Mesh STL: editable path and waypoint diameters (defaults 3 mm and 6 mm); spray only, no connectors or workpiece.</li><li>Global Mesh Flow OLP is preview-only.</li><li>Resolve validation findings and verify the robot cell before execution.</li></ul>
+<h3>5. Export</h3><ul><li>JSON/CSV: neutral TCP data; lengths in mm, speed in mm/min.</li><li>JSON total length = spray + connectors.</li><li>OLP spray speed: 450 mm/s if no saved settings; custom or saved speed; optional Auto 400–500 mm/s. Neutral exports retain generation speed. Mesh STL: editable path and waypoint diameters (defaults 3 mm and 6 mm); spray only, no connectors or workpiece. Edit diameters in Export → STL Export Settings; Export Mesh opens the save dialog directly.</li><li>Global Mesh Flow OLP is preview-only.</li><li>Resolve validation findings and verify the robot cell before execution.</li></ul>
 ''')
         vl.addWidget(tb)
 
@@ -1865,6 +1866,11 @@ class MainWindow(QMainWindow):
         buttons.button(QDialogButtonBox.StandardButton.Close).clicked.connect(dlg.accept)
         layout.addWidget(buttons)
         dlg.exec()
+
+    def _show_path_modes_guide(self) -> None:
+        self._show_help_page('Path Modes Guide', '''
+<h2>Choose a path mode</h2><p>All examples are geometric planning aids, not robot safety guarantees.</p><h3>Boundary Box — A quick planar reference</h3><p><b>Selected bounding face → flat raster → endpoints</b></p><p>Axis-aligned passes on a bounding-box face; lane step is 0.85 × nominal pitch.</p><ul><li>Includes checked sides; H/V direction. Ignores standoff.</li><li>Does not follow the mesh; coverage display unavailable.</li></ul><h3>Adaptive — Follow visible depth without changing the regional spray axis</h3><p><b>Visible depth → compensated spacing → depth-critical knots</b></p><p>Samples first-visible surfaces and adjusts cross-pass spacing for inclination, with density capped before rounding.</p><ul><li>Includes checked sides; H/V direction. Regional directional standoff.</li><li>Deep or hidden surfaces can be excluded; spacing and clearance are sampled approximations.</li></ul><h3>Conform — Follow changing surface shape and tool orientation</h3><p><b>Mesh slices → local normals → validated chains</b></p><p>Intersects the mesh with planes, stitches eligible chains and offsets along local spray axes. Bounded correction can recover valid intervals.</p><ul><li>Includes checked sides; H/V direction. Local-normal offset, subject to bounded correction.</li><li>Rejected intervals can leave gaps; local orientation does not establish robot reachability.</li></ul><h3>Mesh Flow — Plan across the exterior</h3><p><b>Exterior ownership → envelope fits → route validation</b></p><p>Assigns eligible exterior regions, chooses direction automatically and fits directional envelope passes. Connector recovery is bounded.</p><ul><li>Excludes checked sides; none selected means all eligible sides. Positive directional standoff required.</li><li>Directional offset is not nearest-surface distance. Failed validation can reject routes; global OLP remains preview-only.</li></ul><h3>Review before export</h3><p>Inspect spray passes, connectors, orientation and applicable coverage. See Path Generation Formulas for equations and Coverage Report for the current estimate. Validate in the target OLP and robot cell.</p>
+''')
 
     def _show_formulas(self) -> None:
         self._show_help_page('Path Generation Formulas', '''
