@@ -719,6 +719,8 @@ class MainWindow(QMainWindow):
         export_menu.addAction('Export CSV...',  self._export_csv)
         export_menu.addAction('Export OLP...',  self._export_olp)
         export_menu.addAction('Export Mesh...', self._export_mesh)
+        export_menu.addSeparator()
+        export_menu.addAction('STL Export Settings...', self._open_stl_export_settings)
 
         mb.addAction('Robot Settings', self._open_robot_manager)
 
@@ -1828,7 +1830,7 @@ class MainWindow(QMainWindow):
 <h3>2. Choose mode and regions</h3><ul><li><b>Boundary Box:</b> flat bounding-face raster; no standoff.</li><li><b>Adaptive:</b> variable-pitch raster; fixed regional spray axis.</li><li><b>Conform:</b> surface slices with local spray axes.</li><li><b>Mesh Flow:</b> automatic exterior raster; checked sides are excluded.</li><li>Other modes include checked sides. Mesh Flow: no selection paints all eligible sides; checked sides are excluded.</li></ul>
 <h3>3. Set parameters</h3><ul><li>Set pitch and standoff; Mesh Flow requires positive standoff.</li><li>Save Robot Settings or use Custom standoff.</li><li>Waypoints are automatic.</li></ul>
 <h3>4. Generate and inspect</h3><ul><li>Generate: Ctrl+G or F5.</li><li>Show Coverage: Adaptive, Conform and Mesh Flow.</li><li>Green: covered; yellow: partial; red: missed; grey: excluded/unselected.</li><li>Help › Coverage Report: estimated coverage, not paint deposition.</li><li>Show Connectors and waypoint visibility affect display only.</li></ul>
-<h3>5. Export</h3><ul><li>JSON/CSV: neutral TCP data; lengths in mm, speed in mm/min.</li><li>JSON total length = spray + connectors.</li><li>OLP spray speed: 450 mm/s if no saved settings; custom or saved speed; optional Auto 400–500 mm/s. Neutral exports retain generation speed. Mesh STL: 0.5 mm paths, 3 mm waypoints; spray only, no connectors or workpiece.</li><li>Global Mesh Flow OLP is preview-only.</li><li>Resolve validation findings and verify the robot cell before execution.</li></ul>
+<h3>5. Export</h3><ul><li>JSON/CSV: neutral TCP data; lengths in mm, speed in mm/min.</li><li>JSON total length = spray + connectors.</li><li>OLP spray speed: 450 mm/s if no saved settings; custom or saved speed; optional Auto 400–500 mm/s. Neutral exports retain generation speed. Mesh STL: editable path and waypoint diameters (defaults 2 mm and 5 mm); spray only, no connectors or workpiece.</li><li>Global Mesh Flow OLP is preview-only.</li><li>Resolve validation findings and verify the robot cell before execution.</li></ul>
 ''')
         vl.addWidget(tb)
 
@@ -1951,6 +1953,12 @@ class MainWindow(QMainWindow):
             QMessageBox.critical(self, 'Export error', str(exc))
             self.statusBar().showMessage('Export failed.')
 
+    def _open_stl_export_settings(self) -> None:
+        from app.ui.stl_export_dialog import StlExportDialog
+        dlg = StlExportDialog(self)
+        if dlg.exec() == QDialog.DialogCode.Accepted:
+            dlg.save_settings()
+
     def _export_mesh(self) -> None:
         if not self._current_routes:
             QMessageBox.warning(self, 'Nothing to export', 'Generate a path first.')
@@ -1963,7 +1971,8 @@ class MainWindow(QMainWindow):
         self.statusBar().showMessage('Exporting toolpath...')
         try:
             from app.export.mesh_export import export_route_mesh
-            export_route_mesh(self._current_routes, path)
+            from app.ui.stl_export_dialog import load_stl_export_options
+            export_route_mesh(self._current_routes, path, **load_stl_export_options())
             self.statusBar().showMessage(f'Exported: {path}')
         except Exception as exc:
             QMessageBox.critical(self, 'Export error', str(exc))

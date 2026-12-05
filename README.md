@@ -4,26 +4,42 @@
 
 # SmartGrid — Robotic Spray Toolpath Planner
 
-SmartGrid is an offline Windows desktop application for geometric spray-paint trajectory planning on STL, OBJ and STEP workpieces. It combines four path modes, interactive 3D visualization, a single robot settings configuration, geometric validation and trajectory export. It is not a certified robot controller.
+Offline Windows desktop application for generating geometric spray-paint trajectories from **STL, OBJ and STEP** workpieces.
 
-## Installation (Windows)
+**Python 3.12 · Windows · Offline operation · Apache-2.0**
 
-### Windows executable installer (when available)
+> Engineering planning tool, not a certified robot controller. Validate exported motion in the target robot cell before execution.
 
-Run `SmartGrid_Setup.exe` from a trusted distribution. The wizard checks for 64-bit Python 3.12, installs the application in a dedicated folder, creates `.venv\smartgrid`, installs dependencies there, runs compatibility checks and creates a desktop shortcut using `run.bat`. Internet access is required for first-time dependency installation. The shortcut starts SmartGrid without installing dependencies again. Repair refreshes packaged files and updates the local environment; use a dedicated installation directory, not a source checkout. Back up personal files before repair or uninstall. Uninstall removes the dedicated installation and its environment, not the shared Python packages.
+## Contents
 
-### First-time setup from source
+[Quick start](#quick-start) · [Workflow](#workflow) · [Path modes](#path-modes) · [Settings](#settings) · [Exports](#export-formats) · [Validation](#validation-and-limitations) · [Testing](#testing) · [Technical reference](docs/TECHNICAL_REFERENCE.md)
 
-1. Install 64-bit Python 3.12 from [python.org](https://www.python.org/downloads/). Enable the Python launcher or Add Python to PATH during installation.
-2. Clone this repository or download and extract its source ZIP. Open the extracted folder containing `main.py`, `requirements.txt`, `setup.bat` and `run.bat`.
-3. Double-click `setup.bat`. This creates `.venv\smartgrid`, installs project dependencies into that environment and checks package consistency and VTK/NumPy conversion. Internet access and additional disk space are required for this step. Wait for the setup success message.
-4. Double-click `run.bat` to launch SmartGrid. Repeat only this step for normal use; no environment activation or internet connection is required for ordinary offline operation.
+## Key features
 
-The setup script uses Python 3.12 and does not install, remove or downgrade global Python packages. Do not copy a virtual environment between computers; create it locally. The ignored `.venv/` folder must not be committed or included in a source distribution. Private builder sources and generated installers are excluded from Git; the public source setup does not depend on them. If project requirements change, run `setup.bat` again to update the local environment. If setup fails, read the displayed error before trying again.
+- Four geometric path-generation modes.
+- Interactive 3D mesh, spray passes, connectors and orientation visualization.
+- Automatic waypoint placement and configurable pitch, standoff and spray speed.
+- Sampled geometric coverage estimates and clearance diagnostics.
+- Neutral trajectory, STL geometry and industrial OLP exports.
+- Local operation without cloud services after setup.
 
-### Command-line alternative
+## Quick start
 
-From the repository root in PowerShell:
+| Step | Action |
+|---|---|
+| 1 | Install 64-bit [Python 3.12](https://www.python.org/downloads/). |
+| 2 | Clone or extract the repository. |
+| 3 | Run `setup.bat` once to create the dedicated environment and install dependencies. |
+| 4 | Run `run.bat` to launch SmartGrid. |
+
+- Internet access is needed for initial dependency installation, not normal operation.
+- The dedicated environment is `.venv\smartgrid`; do not copy or commit it.
+- Run `setup.bat` again when requirements change.
+- If available, `SmartGrid_Setup.exe` from a trusted distribution offers a dedicated installation and desktop shortcut. Do not install over a source checkout.
+- The private `olp review details/` folder is optional and not needed to install, launch, generate or export.
+
+<details>
+<summary>PowerShell setup alternative</summary>
 
 ```powershell
 py -3.12 -m venv .venv\smartgrid
@@ -32,132 +48,209 @@ py -3.12 -m venv .venv\smartgrid
 .\run.bat
 ```
 
-If the Windows Python launcher is unavailable, use `python` instead of `py -3.12` only after confirming `python --version` reports Python 3.12. Use the local environment interpreter for all development commands. NumPy is pinned below the shape-assignment deprecation introduced in NumPy 2.5; VTK and the core geometry dependencies use the tested versions. This is not a complete transitive dependency lock.
-
-SmartGrid starts in a maximized, resizable window (not fullscreen). Mesh dependencies preload after viewer readiness; the first import may still wait. Startup and mesh loading stages are recorded in `smartgrid.log`. Optional exporters load on demand.
-
-The `olp review details/` folder is **not required to build, install, launch, generate paths or export**. It is optional private development test data. Neither the GitHub source distribution nor the executable installer includes it. The normal setup and installer compatibility checks run without it; no reference programs need to be downloaded or supplied by end users.
+</details>
 
 ## Workflow
 
-1. Open a workpiece and confirm its up-axis. Confirm coordinate units and up-axis; model coordinates are not automatically rescaled. The display-unit suggestion is size-based.
-2. Select a path mode and painting sides. Mesh Flow uses exclusion selection; the other modes use inclusion selection.
-3. Set nominal pitch and standoff. Waypoint placement is automatic: Boundary Box uses endpoints, Adaptive retains directional-depth-critical knots, Conform retains surface-profile and normal-critical knots, and Mesh Flow uses fitted knots. No fixed waypoint field is needed. Standoff Custom still overrides saved settings. Before saving Robot Settings, manual standoff remains editable with a model loaded.
-4. Choose CW or CCW sweep where supported, then generate the path. Inspect travel arrowheads, orientation markers, paint passes, connectors and validation findings. Regenerate after changing geometric settings.
-5. Use the compact two-row Export ribbon (JSON, CSV, OLP and Mesh) or the Export menu. Export only for the appropriate downstream purpose and validate the actual controller, tool and workcell independently before execution.
+```mermaid
+flowchart TD
+    A[Import STL / OBJ / STEP] --> B[Confirm units and up-axis]
+    B --> C[Select path mode and sides]
+    C --> D[Set pitch and standoff]
+    D --> E[Generate trajectory]
+    E --> F[Inspect geometry and validation]
+    F --> G{Review findings}
+    G -->|Revise settings| D
+    G -->|Suitable for downstream review| H[Export JSON / CSV / OLP / STL]
+    H --> I[Independent target software and cell validation]
+```
+
+- Model coordinates are not automatically rescaled; confirm units explicitly.
+- Choose CW or CCW sweep where supported.
+- Regenerate after changing geometric settings.
+- Inspect travel direction, tool orientation, spray passes and connectors before export.
 
 ## Path modes
 
-| Mode | Implemented geometry | Standoff | Selection / direction |
-|---|---|---|---|
-| Boundary Box | Axis-aligned raster, actual step 0.85 × nominal pitch | Ignored; pinned to bounding-box face | Include / H or V |
-| Adaptive | Visible-surface depth grid with inclination-compensated pitch | Regional directional offset | Include / H or V |
-| Conform | Visible selected mesh-plane slice chains | Local-normal offset with bounded spray-axis recovery | Include / H or V |
-| Mesh Flow | Exterior directional envelope, piecewise-linear fits, regional and global sequencing | Positive directional spray-axis offset; not nearest-surface distance | Exclude / automatic |
+| Mode | Geometry | Standoff | Side selection | Direction |
+|---|---|---|---|---|
+| Boundary Box | Axis-aligned raster; step = 0.85 × pitch | Ignored | Include | H / V |
+| Adaptive | Visible depth grid; inclination compensation | Regional directional | Include | H / V |
+| Conform | Visible mesh-plane slice chains | Local normal, bounded axis recovery | Include | H / V |
+| Mesh Flow | Exterior envelope and fitted linear segments | Directional spray-axis offset | Exclude | Automatic |
 
-Mesh Flow needs no face selection: None generates on all eligible exterior sides; checked sides are excluded. All excluded prevents generation. Its lane count uses ceil(span/pitch) and centred lanes; Conform uses ceil(span/pitch) for cross-lane count. Adaptive integrates a sampled cross-pass surface metric before placing centred lanes. Actual spacing depends on mode and extent. Pitch is not a calibrated spray footprint or overlap guarantee. Mesh Flow uses fitted knots instead of uniform waypoint resampling. Adaptive starts with the two endpoints of each continuous spray interval and retains sampled knots when directional depth error would exceed max(1e-8 mm, min(0.5 mm, 5% of standoff)). Nonmonotonic intervals retain necessary source knots. Conform similarly retains profile- and normal-critical knots. Internal mesh sampling remains independent of final robot targets. Endpoints, gaps and straight connector construction are retained. These are sampled approximations, not coating or robot-safety guarantees. The detailed implemented equations and limitations are in Help → Path Generation Formulas.
-
-Mesh Flow uses shared geometry queries, regional ownership, pilot-lane direction selection, exterior linear fits and bounded connector recovery. Failed exterior checks, unresolved intersections or disconnected sequences reject the route rather than bypassing safety checks. Rejected intervals may leave incomplete coverage. Connector recovery does not guarantee every workpiece will succeed.
-
-## Surface following and coverage
-
-Adaptive uses the regional H × V grid, serpentine ordering and straight connector construction, with forward-facing region eligibility, whole-mesh first-hit ray checks and an open-shell selected-half restriction. Visible surface targets receive a regional directional standoff. Local lane samples recover continuous eligible intervals without bridging known openings as spray passes. The open-shell heuristic may exclude legitimate deep surfaces; exact curved-surface pitch and complete coverage are not guaranteed. Adaptive uses g = min(2, sqrt(1 + ((m · s)/(m · n))²)), where m is the visible local normal, s the cross-pass direction and n the fixed regional spray axis. It samples nine along-pass stations per strip, takes the maximum metric, and places centred lanes in integrated metric distance. Density is capped at twice nominal before integer rounding. Flat surfaces retain their original centred spacing. This is sampled geometric compensation, not calibrated paint deposition. Conform retains mesh-plane intersections and stitching, applies the same named-side and first-visible filtering, and offsets along local slice normals. Geometry-based knots retain local position and normal accuracy. Failed sampled standoff or target-ray checks recursively refine the chain and recover validated continuous subintervals; failed raw slice intervals receive bounded subdivision to recover valid portions, without relaxing the same checks. Invalid intervals remain excluded. If the nominal local-normal TCP offset fails nearest-mesh standoff, Conform may try a bounded outward spray-axis correction away from the nearest obstruction (up to 15 degrees, also capped by the orientation-change setting). The original eligible target is retained and all sampled standoff and target-visibility checks are repeated. The alternative is accepted only when all previously validated source intervals are preserved and extra source intervals are recovered. Stored normals then represent actual spray axes, not necessarily exact triangle normals. Diagnostics distinguish rejected intervals, recovered chains, accepted offset corrections and duplicate slice edges. Clearance diagnostics distinguish spray segments and connector segments; flagged transfers are not silently accepted or rerouted. Named-side ownership remains exclusive; identical full TCP/normal passes are deduplicated during multi-region assembly. Region ordering minimizes endpoint travel from the first selected region over subsequent region orders and traversal directions. Local frames are retained, and straight endpoint connectors remain unchanged in construction. Shorter transfers do not guarantee that every crossing or overlap is eliminated.
-
-For Adaptive, Conform and Mesh Flow, Display → Show Coverage (below Show Connectors) shows sampled geometric footprint estimates. Open Help → Coverage Report for details. The generated route pitch is used as the assumed footprint width, not a calibrated spray footprint. Green means covered, yellow partial, red missed and grey excluded or unselected. The common Adaptive and Conform reference uses centroid-visible eligible faces and reports excluded/uncertain area separately. Mesh Flow uses its generated regional ownership masks and nominal-offset target tracks; checked sides are exclusions. Hidden candidate surfaces can remain in the denominator and the estimate does not check individual spray rays. Boundary Box coverage is not supported. These estimates do not establish coating thickness, full occlusion or robot safety. Inspect actual spray and connector geometry.
-
-## Robot Settings
-
-Open the menu-bar Robot Settings action. There is one configuration, not multiple profiles.
-
-| Category | Setting | Function |
+| Mode | Automatic waypoint strategy | Coverage display |
 |---|---|---|
-| Motion | Spray speed (mm/s) | Generation metadata and OLP profile-speed option; nominal 450 mm/s for new settings; saved values retained |
-| Motion | Max orientation change (degrees) | Within-pass geometric orientation warning threshold; also guides Conform knot selection |
-| Motion | Approach speed (mm/s) | Saved only; not yet consumed by exporters |
-| Standoff | Optimal standoff (mm) | Default ribbon offset, where applicable |
-| Standoff | Minimum standoff (mm) | Lower saved-setting ribbon range |
-| Standoff | Maximum standoff (mm) | Upper saved-setting ribbon range |
-| Collision | Nozzle radius (mm) | Geometric collision/near-miss approximation |
+| Boundary Box | Endpoints | Not supported |
+| Adaptive | Directional-depth-critical knots | Supported |
+| Conform | Surface-profile and normal-critical knots | Supported |
+| Mesh Flow | Fitted knots | Supported |
 
-Waypoint placement is automatic; legacy fixed waypoint fields are ignored when old profiles load and removed on the next save. Regenerate to apply changes to geometric settings. Save persists the active configuration and migrates legacy profiles with hidden values retained. Cancel leaves the saved settings untouched. Minimum ≤ optimal ≤ maximum is required. Custom standoff overrides the saved range; a custom value is not a safety authorization. Example settings are not calibrated process recommendations. Help → Robot Settings Help explains each field.
+Mesh Flow: no sides checked means all eligible exterior sides; checking every side prevents generation. Geometry and pitch calculations are sampled approximations, not calibrated coating models.
 
-## View Settings
+### Coverage and clearance
 
-Open File → View Settings (immediately above Exit). The dialog is resizable and supports maximize/restore. Model & Environment and Mesh Display open expanded by default; the other four categories start collapsed. Expand or collapse each vertically stacked category:
+| Coverage colour | Meaning |
+|---|---|
+| 🟩 Green | Covered |
+| 🟨 Yellow | Partial |
+| 🟥 Red | Missed |
+| Grey | Excluded or unselected |
+
+- **Display → Show Coverage** enables the sampled estimate for supported modes.
+- **Help → Coverage Report** provides details.
+- Nominal pitch is the assumed footprint width; actual paint deposition is not measured.
+- Invalid segments are flagged or rejected according to the mode; rejected intervals can leave gaps.
+- **Help → Path Generation Formulas** documents implemented equations.
+
+## Settings
+
+### Robot Settings
+
+One saved configuration; existing values are retained.
+
+| Parameter | Purpose |
+|---|---|
+| Spray speed | Generation metadata and OLP profile option; new default 450 mm/s |
+| Approach speed | Saved only; not consumed by current exporters |
+| Max orientation change | Geometric warning threshold and Conform knot selection |
+| Minimum / optimal / maximum standoff | Ribbon range and default offset |
+| Nozzle radius | Geometric collision approximation |
+
+Custom standoff overrides the saved range. Waypoints are automatic. Regenerate after geometric changes.
+
+### View Settings
+
+Open **File → View Settings**.
 
 | Category | Controls |
 |---|---|
-| Model & Environment | Background, mesh surface, bounding box, grid lines |
-| Path & Connectors | Forward and reverse pass colours, connector colour, pass thickness |
-| Direction & Orientation | Travel arrow colour, tool orientation marker colour, arrow thickness |
-| Waypoints | Colour, size and Show waypoint markers (display only) |
+| Model & Environment | Background, mesh, bounding box, grid |
+| Path & Connectors | Pass and connector colours, thickness |
+| Direction & Orientation | Travel arrows and orientation markers |
+| Waypoints | Colour, size, visibility |
 | Face Selection | Selected and excluded face colours |
-| Mesh Display | Solid, Solid + Edges, Wireframe |
+| Mesh Display | Solid, solid + edges, wireframe |
 
-Press F11 or choose Maximize Mesh View in the viewport context menu to enlarge the mesh workspace; repeat to restore the ribbon and status bar. Ctrl+Home fits the model. Camera controls remain accessible from the viewport. Changes preview live. OK persists preferences, Cancel restores the previous preview, and Reset to defaults restores defaults for review. Marker colours are independent of path colours. Travel arrows indicate execution direction; orientation ticks indicate the geometric tool direction. Display → Show Connectors hides only connector lines, not trajectory data or validation. Help → View Settings Help describes the controls.
-
-## Validation and limitations
-
-Positive-standoff Adaptive and Conform use an additional continuous centreline/nozzle-radius check on spray and connector segments; invalid movements are flagged, not rerouted. Mesh Flow retains its existing geometric checks and fail-closed export validation. Boundary Box and zero-standoff paths intentionally lie on nominal surfaces and retain their historical validation behavior. Review flags and independently validate the physical robot cell before execution. Within-pass orientation measurements include full frame rotation; they do not prove robot reachability or connector orientation safety. Non-watertight meshes may make inside/outside classification indeterminate. Nozzle radius is a geometric approximation, not a full tool or swept-volume model.
-
-Known open issues:
-- Conform stores local frames and uses sampled standoff checks; rejected chains can leave coverage gaps. Neither surface-following mode proves robot reachability or full tool clearance.
-- Approach speed is not integrated into current exporters.
-- Global Mesh Flow OLP output is preview-only. No coating thickness, uniform deposition, joint limits, singularity, controller interpolation, fixture clearance or industrial safety certification is provided.
+`F11` maximizes/restores the mesh view; `Ctrl+Home` fits the model. Hiding connectors affects display only, not trajectory data or validation.
 
 ## Export formats
 
-JSON and CSV provide neutral trajectory data; STL exports spray-only geometry: 0.5 mm diameter path cylinders and 3 mm diameter waypoint markers at TCP positions, without connectors or the workpiece. Coincident positions share a marker. STL is a triangulated visual representation, not editable curves or robot program data. OLP options include RoboDK CSV, Visual Components CSV, DELMIA APT, G-code, FANUC LS, ABB RAPID, Dürr TID/TIP and CAD DXF. ABB, FANUC and Dürr native exports are reference-inspired engineering review templates, not commissioned robot programs. Do not execute unvalidated output on a robot.
+| Format | Purpose | Speed units / data |
+|---|---|---|
+| JSON | Neutral trajectory and metadata | Generation speed metadata |
+| CSV | Neutral ordered TCP and trigger data | mm/min |
+| STL | Spray-only visual geometry | Geometry only |
+| RoboDK CSV | Curve geometry (XYZ/IJK) | Geometry only |
+| Visual Components CSV | OLP trajectory | mm/min |
+| DELMIA APT | OLP trajectory | mm/min |
+| G-code | Motion export | mm/min |
+| CAD DXF | CAD geometry | Geometry only |
+| ABB RAPID | Native review template | mm/s |
+| FANUC LS | Native review template | mm/s |
+| Dürr TID/TIP | Native review template | mm/s |
 
-### Native OLP review templates
+Native ABB, FANUC and Dürr templates require cell-specific review. Global Mesh Flow OLP output remains preview-only. External import compatibility is not established by automated tests alone.
 
-- ABB RAPID: procedures for contiguous pass regions, quaternion targets and declared `speeddata` identifiers. TCP speed is in mm/s; other speeddata components use RAPID standard defaults, not measured robot limits. PaintL events, tool/work-object calibration, robot configuration and external axes require cell-specific review.
-- FANUC LS: `/MN`, `/POS`, `/END`, consistent numbered positions and final gun-off line. `LAST_CYCLE_TIME` and `LAST_GUN_ON_TIME` contain geometric linear-travel estimates only, not measured controller statistics. The first/last synthetic joint moves are excluded from timing; actual trigger timing, blending and robot configuration are unverified.
-- Dürr TID/TIP: paired point/trigger tables, region comments, closing robot deselection and motion commands; speed changes are emitted before the corresponding destination motion. Robot, tool, acceleration, velocity symbols, trigger frames and brush recipes must be resolved in the target cell.
-- Native speed values are rounded from mm/min to whole mm/s; values rounding to zero are rejected. Empty, zero-length or explicitly spray-off passes cannot be exported as spray strokes. Region-ordinal preset/brush IDs are provisional placeholders, not actual paint recipes.
-- Boundary Box regional normals use the generation up-axis in OLP geometry and native orientation outputs. The Euler representation preserves the existing XYZ convention; controller-specific orientation and reachability still require validation.
-- Region boundaries retain existing execution order, including repeated visits to a region. The existing Mesh Flow export gate remains unchanged. STL alone excludes connectors; other trajectory outputs retain their existing connectors.
-- The private reference folder is not needed for export or distribution. Reference programs guide formatting; their cell-specific signals, conveyor positions and calibration values are not copied.
+### STL Export Settings
 
+Use **Export → STL Export Settings** to edit diameters. **Export Mesh** opens the save dialog directly.
 
-### Neutral trajectory data
+| Setting | Default | Editable |
+|---|---|---|
+| Path diameter | 3 mm | Yes |
+| Waypoint diameter | 6 mm | Yes |
+| Representation | Both (path + waypoints) | Fixed |
+| STL contents | Spray path only | Fixed |
+| Connectors and workpiece | Excluded | No |
 
-- CSV: `seq_id` is execution order; `Trigger` is ON for spray passes and OFF for connections. `X/Y/Z` are TCP coordinates in mm, `NX/NY/NZ` are outward normals (gun approach is their negative), and `TX/TY/TZ` are corrected tangents when available. `region` identifies the actual pass region, or the source pass region for a connection. Segment `length_mm` appears only on its first row.
-- JSON: `execution_sequence` gives pass/connection order; `tcp_waypoints`, `normals` and optional `tangents` carry geometry. Use pass normals rather than the representative route normal for orientation. `spray_length_mm` and `connector_length_mm` sum the respective exported segment lengths; `total_length_mm` is their sum (complete exported travel, not the mode-dependent historical route length). Length totals use the exported segment precision of 0.001 mm.
-- Spray speed: nominal fixed 450 mm/s (27,000 mm/min) when no Robot Settings are saved. Existing saved values remain authoritative for generation metadata and the profile-speed option. The OLP dialog uses mm/s; custom fixed speeds are editable. Optional Auto uses the existing curvature rule with a 400–500 mm/s range. This range is a proposed process setting, not a validated motion limit. The internal speed map remains in mm/min; ABB/FANUC/Dürr native spray speeds use whole mm/s; VC CSV, DELMIA APT and G-code use mm/min. Existing connector/rapid speeds are unchanged and require cell validation.
-- Neutral CSV uses the generation-time paint speed in mm/min, with connector speeds blank; JSON records the generation speed as metadata. Regenerate after changing Robot Settings to refresh this snapshot. Per-export OLP overrides do not retroactively modify the neutral trajectory or settings. The direct CSV API can accept an explicit waypoint speed map. RoboDK curve CSV, STL and CAD DXF contain geometry only.
-- Boundary Box ignores standoff; neutral exports use the generation up-axis to resolve each planar region normal when no per-waypoint normal is available. Direct API callers should supply `GenerationParams`. These files describe geometric trajectories, not validated robot programs. RoboDK GUI curve CSV contains six numeric XYZ/IJK columns only; the legacy seven-column direct API extension is for custom importers.
+- Path and waypoints are always exported together.
+- Saving STL Export Settings remembers the diameters.
+- Coincident waypoint positions share a marker.
+- STL is triangulated reference geometry, not a robot program or editable curve.
+
+### Spray speed
+
+| OLP speed option | Value |
+|---|---|
+| Profile | Saved Robot Settings; nominal 450 mm/s when not saved |
+| Custom fixed | Editable |
+| Auto | Curvature-based, 400–500 mm/s |
+
+Auto range is a proposed process setting, not a validated motion limit. Internal speed maps use mm/min; native speed values are rounded to whole mm/s. Connector/rapid speeds are unchanged. OLP overrides do not modify neutral generation metadata or saved settings.
+
+## Validation and limitations
+
+| Capability | Scope / limitation |
+|---|---|
+| Coverage | Sampled geometry; not coating thickness or deposition physics |
+| Clearance | Centreline/nozzle-radius approximation; not full tool swept volume |
+| Orientation | Geometric frame changes; not robot joint limits or reachability |
+| Mesh Flow | Fail-closed validation; global OLP preview-only |
+| Conform | Rejected chains may leave coverage gaps |
+| Native exports | Engineering templates, not commissioned programs |
+| Physical robot safety | Independent cell validation required |
+
+Non-watertight meshes can make inside/outside classification indeterminate. Fixture clearance, singularities, controller interpolation and actual trigger timing remain unverified. Do not execute unvalidated robot output.
 
 ## Testing
 
-```powershell
-.\.venv\smartgrid\Scripts\python.exe -m compileall app
-.\.venv\smartgrid\Scripts\python.exe -m pytest tests -q -rs -W error
+### Recorded V6 regression checkpoints
+
+```text
+Combined export     331 | ###############################
+Spray speed         341 | ################################
+STL refinement      349 | #################################
 ```
 
-With the authorized reference data present, the Windows strict regression run reported 331 passed, no failures, no skips and no warnings. Without those files, the expected strict regression result for that baseline is 325 passed and six skipped (no failures or warnings); these skips are intentional and do not block installation or building the executable. This is a recorded result, not a guarantee for a fresh installation. Six reference tests require the original authorized ABB `Exercise_2.mod`, FANUC `S1_100.LS` and Dürr `Aleta_Ptras` and `xpos_test` programs in the ignored local `olp review details/` folder. They are skipped when the folder is absent. Do not commit client data or invent reference fixtures. Collapsed triangle distances are measured as edges or points without modifying the mesh. Run the full suite and manual UI checks after changes.
+Bars are illustrative; counts are recorded passing tests, not a performance benchmark.
 
-Manual verification should cover startup, model import, all four modes, robot settings, view settings, coverage, clearance and export. External reference and industrial validation remain separate requirements.
+| Latest recorded active-suite result | Value |
+|---|---:|
+| Passed | 349 |
+| Failed | 0 |
+| Warnings reported | 0 |
+| Runtime | 13.15 s |
+| NumPy | 2.4.6 |
+| VTK | 9.6.2 |
+
+Run from the repository root using the dedicated environment:
+
+```powershell
+.\.venv\smartgrid\Scripts\python.exe -m pip check
+.\.venv\smartgrid\Scripts\python.exe -m compileall app
+.\.venv\smartgrid\Scripts\python.exe -m pytest tests/ -q -rs -W error
+```
+
+- Explicit `tests/` collection avoids duplicate tests in archived backups.
+- NumPy is pinned to avoid VTK shape-assignment deprecation in NumPy 2.5.
+- Six authorized private-reference tests may skip when reference data is absent. Never commit client data or invent fixtures.
+- Recorded results are not guarantees for a fresh environment.
+- Manual startup, import, all four modes, settings, coverage, clearance and external OLP checks remain necessary.
 
 ## Source structure
 
-- `app/main_window.py`: application workflow, Help and export dispatch.
-- `app/mesh/`: import, preprocessing and regions.
-- `app/path/`: shared path generators, geometry, collision and orientation.
-- `app/meshflow/`: directional raster, exterior connectors and validation.
-- `app/robot/`: settings persistence and dialog.
-- `app/ui/`: ribbon, viewer and display settings.
-- `app/reference/` and `app/export/`: reference metrics and exporters.
-- `tests/`: regression tests.
+| Location | Responsibility |
+|---|---|
+| `app/main_window.py` | Workflow and export dispatch |
+| `app/mesh/` | Import, preprocessing, regions |
+| `app/path/` | Generators, geometry, collision, orientation |
+| `app/meshflow/` | Exterior raster, connectors, validation |
+| `app/robot/` | Robot settings |
+| `app/ui/` | Ribbon, viewer, dialogs |
+| `app/spray_speed.py` | Spray speed handling |
+| `app/reference/` | Reference parsing and metrics |
+| `app/export/` | Exporters |
+| `tests/` | Regression suite |
 
 ## Development priorities
 
-Review controller-specific configuration and approach speed integration. Maintain regression coverage and dependency compatibility. Industrial cell validation remains outstanding. Track development checkpoints in Git.
+- Controller-specific configuration and approach-speed integration.
+- Dependency compatibility and regression coverage.
+- External OLP import and industrial cell validation.
+
+Detailed algorithms, export conventions, diagnostics and installation notes: [Technical Reference](docs/TECHNICAL_REFERENCE.md).
 
 ## License
 
-Apache-2.0 — © 2026 Saketha Krishna B S. Verify the intended LICENSE file before redistribution.
-
-### Conform candidate diagnostics
-
-Conform retains conservative regional visibility filtering and tries additional bounded alternative spray axes at failed offsets without widening surface eligibility. Candidate rejection counts alone do not trigger a modal warning; empty selected regions still warn. The coverage report and console show candidate counts and unrecovered slice lengths (not uncovered area). Inspect estimated coverage and connector clearance independently. The common coverage reference remains conservative; no guarantee of complete exterior coverage or physical robot safety is implied.
+Apache-2.0 — © 2026 Saketha Krishna B S. Verify the intended `LICENSE` file before redistribution.

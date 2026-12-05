@@ -68,15 +68,15 @@ def test_stl_has_thin_paths_and_original_waypoint_markers(tmp_path, sample_route
     parts = mesh.split(only_watertight=False)
     # Six markers and four independent cylinder segments, no connectors.
     assert len(parts) == 10
-    markers = [part for part in parts if np.allclose(part.extents, 3.0, atol=1e-4)]
+    markers = [part for part in parts if np.allclose(part.extents, 6.0, atol=1e-4)]
     tubes = [part for part in parts if part not in markers]
     assert len(markers) == 6 and len(tubes) == 4
     expected = sorted(tuple(p) for route in sample_route for lane in route.passes for p in lane.points)
     actual = sorted(tuple(np.round(part.bounds.mean(axis=0), 4)) for part in markers)
     assert actual == expected
     for tube in tubes:
-        assert np.allclose(sorted(tube.extents)[:2], [0.5, 0.5], atol=1e-4)
-    assert mesh.bounds[1, 2] == pytest.approx(301.5)
+        assert np.allclose(sorted(tube.extents)[:2], [3.0, 3.0], atol=1e-4)
+    assert mesh.bounds[1, 2] == pytest.approx(303.0)
 
 
 def test_stl_skips_explicit_non_spray_pass_and_preserves_single_point(tmp_path, sample_route):
@@ -88,7 +88,7 @@ def test_stl_skips_explicit_non_spray_pass_and_preserves_single_point(tmp_path, 
     export_route_mesh(sample_route, str(out))
     mesh = trimesh.load(str(out))
     assert np.allclose(mesh.bounds.mean(axis=0), [10., 20., 30.])
-    assert np.allclose(mesh.extents, 3.)
+    assert np.allclose(mesh.extents, 6.)
 
 
 def test_stl_coincident_waypoints_do_not_create_duplicate_geometry(tmp_path, sample_route):
@@ -106,4 +106,37 @@ def test_stl_rejects_invalid_waypoints(tmp_path, sample_route):
     out = tmp_path / 'invalid.stl'
     with pytest.raises(ValueError, match='finite XYZ'):
         export_route_mesh(sample_route, str(out))
+    assert not out.exists()
+
+
+def test_stl_custom_diameters(tmp_path, sample_route):
+    out = tmp_path / 'custom.stl'
+    export_route_mesh(sample_route, str(out), tube_radius_mm=0.4, waypoint_radius_mm=2.0)
+    parts = trimesh.load(str(out)).split(only_watertight=False)
+    assert len(parts) == 10
+    markers = [p for p in parts if np.allclose(p.extents, 4.0, atol=1e-4)]
+    assert len(markers) == 6
+    for p in parts:
+        if p not in markers:
+            assert np.allclose(sorted(p.extents)[:2], [0.8, 0.8], atol=1e-4)
+
+
+@pytest.mark.parametrize('representation', ['path', 'waypoints'])
+def test_stl_representation(tmp_path, sample_route, representation):
+    out = tmp_path / 'representation.stl'
+    export_route_mesh(sample_route, str(out), representation=representation)
+    mesh = trimesh.load(str(out))
+    assert mesh.bounds[1, 2] < 310  # excludes connector-only points at z=350
+    if representation == 'waypoints':
+        assert len(mesh.split(only_watertight=False)) == 6
+    else:
+        assert np.isclose(mesh.extents[2], 3.0)
+
+
+@pytest.mark.parametrize('kwargs', [dict(tube_radius_mm=0), dict(waypoint_radius_mm=-1),
+                                     dict(waypoint_radius_mm=float('nan')), dict(representation='invalid')])
+def test_stl_invalid_settings(tmp_path, sample_route, kwargs):
+    out = tmp_path / 'invalid_settings.stl'
+    with pytest.raises(ValueError):
+        export_route_mesh(sample_route, str(out), **kwargs)
     assert not out.exists()

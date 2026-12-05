@@ -200,3 +200,47 @@ def test_olp_dialog_preserves_saved_speed_choice(qapp):
     assert dialog._speed_spin.isEnabled()
     assert dialog.values() == ('ABB', 'custom', 25500.0)
     dialog.reject()
+
+
+def test_stl_export_dialog_defaults_persistence_and_cancel(qapp, tmp_path):
+    from PySide6.QtCore import QSettings
+    from PySide6.QtWidgets import QComboBox
+    from app.ui.stl_export_dialog import StlExportDialog, load_stl_export_options
+    settings = QSettings(str(tmp_path / 'stl.ini'), QSettings.Format.IniFormat)
+    # Legacy settings must not override the newly requested defaults.
+    settings.setValue('stl_export/path_diameter', 2.0)
+    settings.setValue('stl_export/waypoint_diameter', 5.0)
+    settings.setValue('stl_export/representation', 'waypoints')
+    defaults = dict(tube_radius_mm=1.5, waypoint_radius_mm=3.0, representation='both')
+    assert load_stl_export_options(settings) == defaults
+    dlg = StlExportDialog(settings=settings)
+    assert dlg.export_options() == defaults
+    assert not dlg.findChildren(QComboBox)
+    dlg.path_diameter.setValue(1.2)
+    dlg.waypoint_diameter.setValue(4.2)
+    dlg.reject()
+    assert load_stl_export_options(settings) == defaults
+    dlg = StlExportDialog(settings=settings)
+    dlg.path_diameter.setValue(1.2)
+    dlg.waypoint_diameter.setValue(4.2)
+    dlg.accept()
+    dlg.save_settings()
+    expected = dict(tube_radius_mm=0.6, waypoint_radius_mm=2.1, representation='both')
+    assert load_stl_export_options(settings) == expected
+    reopened = StlExportDialog(settings=settings)
+    assert reopened.export_options() == expected
+    reopened.restore_defaults()
+    assert reopened.export_options() == defaults
+    assert load_stl_export_options(settings) == expected
+    reopened.save_settings()
+    assert load_stl_export_options(settings) == defaults
+
+
+def test_stl_export_options_invalid_settings_fallback(qapp, tmp_path):
+    from PySide6.QtCore import QSettings
+    from app.ui.stl_export_dialog import load_stl_export_options
+    settings = QSettings(str(tmp_path / 'stl.ini'), QSettings.Format.IniFormat)
+    for invalid in ('bad', 'nan', 'inf', -1, 0, 1001):
+        settings.setValue('stl_export/v2/path_diameter', invalid)
+        settings.setValue('stl_export/v2/waypoint_diameter', invalid)
+        assert load_stl_export_options(settings) == dict(tube_radius_mm=1.5, waypoint_radius_mm=3.0, representation='both')

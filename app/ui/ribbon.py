@@ -694,7 +694,7 @@ class SmartRibbon(QWidget):
                 'JSON': 'Neutral TCP data; spray and connector lengths (mm)',
                 'CSV': 'Neutral TCP waypoints; generation speed (mm/min)',
                 'OLP': 'OLP review templates; spray speed in mm/s',
-                'Mesh': 'STL: 0.5 mm spray paths, 3 mm waypoints; no connectors',
+                'Mesh': 'STL: path and waypoints, no connectors; edit sizes in Export > STL Export Settings',
             }[b.text()])
             b.setAccessibleName('Export ' + b.text())
             b.setMinimumSize(66, 28)
