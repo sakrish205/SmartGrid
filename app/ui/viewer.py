@@ -5,7 +5,7 @@ from typing import Callable, Optional, TYPE_CHECKING
 import numpy as np
 import pyvista as pv
 from pyvistaqt import QtInteractor
-from PySide6.QtWidgets import QWidget, QVBoxLayout, QMenu
+from PySide6.QtWidgets import QWidget, QVBoxLayout, QHBoxLayout, QMenu
 from PySide6.QtGui import QAction
 from PySide6.QtCore import Qt
 
@@ -59,7 +59,11 @@ class MeshViewer(QWidget):
 
         self.plotter = QtInteractor(self)
         self.plotter.set_background(self._colors['background'])
-        layout.addWidget(self.plotter)
+        viewport_row = QHBoxLayout()
+        viewport_row.setContentsMargins(0, 0, 0, 0)
+        viewport_row.setSpacing(0)
+        layout.addLayout(viewport_row)
+        viewport_row.addWidget(self.plotter, 1)
 
         self._actors: dict[str, object] = {}
         self._show_connectors = True
@@ -68,6 +72,10 @@ class MeshViewer(QWidget):
         self._picking_mode: str = 'none'
         self._select_mode: bool = False
         self._saved_interactor_style = None
+        from app.ui.view_cube import ViewCube
+        self._cube_regions = {}
+        self._view_cube = ViewCube(self)
+        viewport_row.addWidget(self._view_cube, 0)
 
         # VTK observer handles (two per mode: press + release)
         self._obs_press:   Optional[int] = None
@@ -152,6 +160,7 @@ class MeshViewer(QWidget):
         self._remove_vtk_observers()
         self.plotter.clear()
         self._actors.clear()
+        self._cube_regions.clear()
         self._mesh_data = mesh_data
         self._bbox_solid_mesh = None
         self._picking_mode = 'none'
@@ -198,21 +207,9 @@ class MeshViewer(QWidget):
         self._actors['bbox_solid'] = actor_box
         actor_box.SetPickable(True)
 
-        # 3D orientation axes — top-right corner
-        try:
-            self.plotter.add_axes(
-                line_width=4,
-                xlabel='X', ylabel='Y', zlabel='Z',
-                viewport=(0.75, 0.75, 1.0, 1.0),
-            )
-        except Exception:
-            try:
-                self.plotter.add_axes(line_width=4, xlabel='X', ylabel='Y', zlabel='Z')
-            except Exception:
-                pass
-
         self.plotter.reset_camera(render=False)
         self.plotter.render()
+        self._view_cube.activate()
 
     # ------------------------------------------------------------------
     # VTK observer helpers (reliable single-click with drag detection)
@@ -276,6 +273,11 @@ class MeshViewer(QWidget):
         """Toggle select mode. Swaps the interactor style so camera does not
         rotate while Select Faces is active."""
         self._select_mode = active
+        cube = getattr(self, '_view_cube', None)
+        if cube is not None:
+            cube.setEnabled(not active)
+            if self._mesh_data is not None:
+                cube.activate()
         raw = self._get_vtk_iren()
         if raw is None:
             self.plotter.render()
@@ -477,6 +479,11 @@ class MeshViewer(QWidget):
     def highlight_bbox_region(self, region: str, selected: bool, negative: bool = False) -> None:
         """negative=True paints the Mesh Flow exclusion color instead of the
         normal inclusive-selection color (self._colors['face_highlight'])."""
+        if selected and self._mesh_data is not None:
+            self._cube_regions[region] = bool(negative)
+        else:
+            self._cube_regions.pop(region, None)
+        self._view_cube.update()
         key = f'bbox_face_{region}'
         if key in self._actors:
             self.plotter.remove_actor(self._actors.pop(key))
@@ -510,6 +517,8 @@ class MeshViewer(QWidget):
         self.plotter.render()
 
     def clear_bbox_selection(self) -> None:
+        self._cube_regions.clear()
+        self._view_cube.update()
         keys = [k for k in list(self._actors.keys()) if k.startswith('bbox_face_')]
         for k in keys:
             self.plotter.remove_actor(self._actors.pop(k))
@@ -852,20 +861,12 @@ class MeshViewer(QWidget):
         self.plotter.render()
 
     def set_view(self, direction: str) -> None:
-        views = {
-            'top':    ((0, 0,  1), (0, 1, 0)),
-            'bottom': ((0, 0, -1), (0, 1, 0)),
-            'front':  ((0, -1, 0), (0, 0, 1)),
-            'rear':   ((0,  1, 0), (0, 0, 1)),
-            'left':   ((-1, 0, 0), (0, 0, 1)),
-            'right':  (( 1, 0, 0), (0, 0, 1)),
-            'side':   (( 1, 0, 0), (0, 0, 1)),
-        }
-        if direction not in views:
+        from app.ui.view_cube_geometry import region_target
+        name = 'RIGHT' if direction == 'side' else direction.upper()
+        if name not in ('TOP','BOTTOM','FRONT','REAR','LEFT','RIGHT'):
             return
-        pos_dir, view_up = views[direction]
-        self.plotter.view_vector(pos_dir, viewup=view_up)
-        self.plotter.render()
+        up_axis = self._mesh_data.up_axis if self._mesh_data is not None else 2
+        self._view_cube._align(region_target(name, up_axis))
 
 
 # ------------------------------------------------------------------
