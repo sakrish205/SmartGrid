@@ -54,3 +54,9 @@ def tiles(direction, view_up, up_axis=2, include_region=False):
                 tile = (tuple(target), pts, label, abs(float(d[axis])))
                 result.append(tile + (region,) if include_region else tile)
     return result
+
+
+def home_target(up_axis=2):
+    """Isometric TOP / LEFT / FRONT view for the active workpiece up axis."""
+    return tuple(sum(region_target(name, up_axis)[i] for name in ("TOP", "LEFT", "FRONT"))
+                 for i in range(3))

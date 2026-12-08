@@ -722,6 +722,7 @@ class MainWindow(QMainWindow):
         export_menu.addAction('Export CSV...',  self._export_csv)
         export_menu.addAction('Export OLP...',  self._export_olp)
         export_menu.addAction('Export Mesh...', self._export_mesh)
+        export_menu.addAction('Export Full Pack (ZIP)...', self._export_full_pack)
         export_menu.addSeparator()
         export_menu.addAction('STL Export Settings...', self._open_stl_export_settings)
 
@@ -1923,6 +1924,60 @@ class MainWindow(QMainWindow):
     # ------------------------------------------------------------------
     # Export
     # ------------------------------------------------------------------
+
+    def _export_full_pack(self) -> None:
+        if self._worker or self._load_worker or self._coll_worker:
+            QMessageBox.warning(self, 'Export unavailable', 'Wait until processing finishes.')
+            return
+        if not self._current_routes:
+            QMessageBox.warning(self, 'Nothing to export', 'Generate a path first.')
+            return
+        meshflow = any(getattr(r, '_meshflow_diagnostics', None) is not None for r in self._current_routes)
+        params = self._last_params
+        olp_params, speeds_map = params, None
+        if not meshflow:
+            profile = get_active_profile()
+            if profile:
+                report = _build_orientation_report(self._current_routes, profile)
+                if report['total_exceeded'] > 0:
+                    if OrientationReportDialog(report, self).exec() != QDialog.DialogCode.Accepted:
+                        return
+            profile_speed = spray_speed_mmpm(profile) if profile is not None else None
+            dlg = _OlpExportDialog({'All supported OLP formats': None}, profile_speed_mmpm=profile_speed, parent=self)
+            dlg.setWindowTitle('Full Pack — OLP Spray Speed')
+            if dlg.exec() != QDialog.DialogCode.Accepted:
+                return
+            _, speed_mode, custom_speed = dlg.values()
+            if speed_mode == 'auto':
+                speeds_map = {(id(route), p.id): _compute_dynamic_speeds(p.points)
+                              for route in self._current_routes for p in route.passes}
+            if params is not None:
+                fixed = (custom_speed if speed_mode == 'custom' else profile_speed
+                         if speed_mode == 'profile' and profile_speed else AUTO_MAX_SPRAY_SPEED_MMPS * 60.0)
+                olp_params = _dc_replace(params, paint_speed_mmpm=fixed)
+        path, _ = QFileDialog.getSaveFileName(self, 'Export Full Pack', 'SmartGrid_FullPack.zip', 'ZIP (*.zip)')
+        if not path:
+            return
+        if not path.lower().endswith('.zip'):
+            path += '.zip'
+        self.statusBar().showMessage('Exporting full pack...')
+        try:
+            from app.export.full_pack import export_full_pack
+            from app.ui.stl_export_dialog import load_stl_export_options
+            mesh = self._model.data.trimesh_mesh if meshflow else None
+            result = export_full_pack(self._current_routes, path, params=params,
+                                      olp_params=olp_params, speeds_map=speeds_map,
+                                      mesh=mesh, stl_options=load_stl_export_options())
+            self.statusBar().showMessage(f'Exported: {path}')
+            skipped = result['blocked']
+            message = f'Exported {len(result["exported"])} format folders to:\n{path}'
+            if skipped:
+                message += '\n\nBlocked formats (not written):\n' + '\n'.join(f'{k}: {v}' for k, v in skipped.items())
+                message += '\n\nSee manifest.json for details.'
+            QMessageBox.information(self, 'Full Pack exported', message)
+        except Exception as exc:
+            QMessageBox.critical(self, 'Export error', str(exc))
+            self.statusBar().showMessage('Export failed.')
 
     def _export_json(self) -> None:
         if not self._current_routes:

@@ -36,3 +36,13 @@ def test_camera_basis_does_not_mutate_input():
     assert np.array_equal(d,old)
     basis = np.array([right,up,direction])
     assert np.allclose(basis @ basis.T,np.eye(3))
+
+
+def test_home_shows_top_left_front_for_all_up_axes():
+    from app.ui.view_cube_geometry import home_target
+    for axis in range(3):
+        d, up = orientation(home_target(axis), axis)
+        faces = {label: np.mean(points, axis=0) for _, points, label, _ in tiles(d, up, axis) if label}
+        assert set(faces) == {"TOP", "LEFT", "FRONT"}
+        assert faces["LEFT"][0] < faces["FRONT"][0]
+        assert faces["TOP"][1] > max(faces["LEFT"][1], faces["FRONT"][1])

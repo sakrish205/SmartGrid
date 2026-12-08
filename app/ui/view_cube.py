@@ -2,7 +2,7 @@
 from PySide6.QtCore import Qt, QPointF, QTimer
 from PySide6.QtGui import QColor, QFont, QPainter, QPen, QPolygonF
 from PySide6.QtWidgets import QWidget, QToolButton, QSizePolicy
-from app.ui.view_cube_geometry import orientation, tiles
+from app.ui.view_cube_geometry import orientation, tiles, home_target
 
 
 class ViewCube(QWidget):
@@ -118,7 +118,7 @@ class ViewCube(QWidget):
         self.viewer.plotter.render(); self._sync()
 
     def _home(self):
-        self._align((1,1,1))
+        self._align(home_target(self._up_axis()))
 
     def mousePressEvent(self, event):
         if event.button() == Qt.MouseButton.LeftButton and not self.viewer._select_mode:
