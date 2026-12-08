@@ -633,8 +633,8 @@ class SmartRibbon(QWidget):
         self.coverage_check.setEnabled(False)
         self.coverage_check.setToolTip('Show estimated coverage (not paint thickness).')
         self._connectors_check.setChecked(True)
-        self._connectors_check.setToolTip('Show or hide travel lines.')
-        self._grid_check.setToolTip('Show pitch reference grid.')
+        self._connectors_check.setToolTip('Show or hide travel lines and connector-only waypoint markers.')
+        self._grid_check.setToolTip('Show reference grid and applicable reference/standoff planes.')
         self._arrows_check.setToolTip('Show travel direction markers.')
         for c in (self._grid_check, self._arrows_check, self._connectors_check, self.coverage_check):
             c.setStyleSheet(_CHK_CSS)

@@ -75,7 +75,8 @@ class MeshViewer(QWidget):
         from app.ui.view_cube import ViewCube
         self._cube_regions = {}
         self._view_cube = ViewCube(self)
-        viewport_row.addWidget(self._view_cube, 0)
+        # The cube is a compact sibling overlay, never a layout column.
+        self._view_cube.attach_to_viewport(self.plotter)
 
         # VTK observer handles (two per mode: press + release)
         self._obs_press:   Optional[int] = None
@@ -314,7 +315,7 @@ class MeshViewer(QWidget):
         clear: bool = True,
         suffix: str = '',
     ) -> None:
-        """Show Face Grid reference planes.
+        """Show optional nominal reference overlays only when Grid is enabled.
 
         clear=False + unique suffix lets callers stack planes (one per region).
         """
@@ -324,8 +325,8 @@ class MeshViewer(QWidget):
                 if old is not None:
                     self.plotter.remove_actor(old)
 
-        pair_ref = _render_plane_quad(self.plotter, ref_corners,      self._FACE_PLANE_COLOR,  0.12, 2.5)
-        pair_std = _render_plane_quad(self.plotter, standoff_corners, self._SPRAY_PLANE_COLOR, 0.22, 2.5)
+        pair_ref = _render_plane_quad(self.plotter, ref_corners,      self._FACE_PLANE_COLOR,  0.12, 2.5) if show_grid else None
+        pair_std = _render_plane_quad(self.plotter, standoff_corners, self._SPRAY_PLANE_COLOR, 0.22, 2.5) if show_grid else None
 
         if pair_ref:
             self._actors[f'face_grid_ref_fill{suffix}'] = pair_ref[0]
@@ -360,7 +361,7 @@ class MeshViewer(QWidget):
         suffix: str = '',
         route_points: np.ndarray | None = None,
     ) -> None:
-        """Adaptive mode: blue ref plane + curved red intersection-grid lines.
+        """Adaptive mode: optional blue ref plane + curved red intersection-grid lines.
 
         grid_pts shape (n_h, n_v, 3) — H×V intersection samples.
         Improved Adaptive supplies route_points so rejected samples are not
@@ -374,7 +375,7 @@ class MeshViewer(QWidget):
                 if old is not None:
                     self.plotter.remove_actor(old)
 
-        pair_ref = _render_plane_quad(self.plotter, ref_corners, self._FACE_PLANE_COLOR, 0.12, 2.5)
+        pair_ref = _render_plane_quad(self.plotter, ref_corners, self._FACE_PLANE_COLOR, 0.12, 2.5) if show_grid else None
         if pair_ref:
             self._actors[f'face_grid_ref_fill{suffix}'] = pair_ref[0]
             self._actors[f'face_grid_ref_edge{suffix}'] = pair_ref[1]
@@ -402,7 +403,7 @@ class MeshViewer(QWidget):
 
     def show_face_grid_plane(self, corners: np.ndarray | None) -> None:
         """Show only the Spray Plane (red) — convenience wrapper."""
-        self.show_face_grid_planes(ref_corners=None, standoff_corners=corners)
+        self.show_face_grid_planes(ref_corners=None, standoff_corners=corners, show_grid=True)
 
     # ------------------------------------------------------------------
     # Bbox clicking (default mode)
@@ -749,15 +750,16 @@ class MeshViewer(QWidget):
                     render_points_as_spheres=True, reset_camera=False, render=False,
                 )
                 self._actors[f'wpt_conn_{ri}'] = actor
+                actor.SetVisibility(self._show_connectors)
 
         self.plotter.render()
 
     def set_connectors_visible(self, visible: bool) -> None:
-        """Toggle only travel-line actors, not route data or waypoint dots."""
+        """Toggle travel lines and their interior markers, not painting markers or route data."""
         self._show_connectors = bool(visible)
         changed = False
         for key, actor in self._actors.items():
-            if key.startswith('conn_') and bool(actor.GetVisibility()) != self._show_connectors:
+            if key.startswith(('conn_', 'wpt_conn_')) and bool(actor.GetVisibility()) != self._show_connectors:
                 actor.SetVisibility(self._show_connectors)
                 changed = True
         if changed:

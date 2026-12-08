@@ -4,7 +4,7 @@ import numpy as np
 from scipy.spatial import cKDTree
 
 
-def estimate_coverage(mesh, selected, routes, width, standoff, *, use_stored_normals=True, unsigned_facing=False, normal_field=None):
+def estimate_coverage(mesh, selected, routes, width, standoff, *, use_stored_normals=True, unsigned_facing=False, normal_field=None, return_sample_hits=False):
     """Area-weighted seven-point triangle sampling against spray target tracks.
 
     Checks nearby target samples with compatible normals. Occlusion, material
@@ -41,6 +41,7 @@ def estimate_coverage(mesh, selected, routes, width, standoff, *, use_stored_nor
     ns = np.concatenate(normals) if tracks else None
     bary = np.array([[1/3,1/3,1/3],[.8,.1,.1],[.1,.8,.1],[.1,.1,.8],[.45,.45,.1],[.45,.1,.45],[.1,.45,.45]])
     fractions = np.zeros(len(ids)); state = np.zeros(len(mesh.faces),dtype=np.int8)
+    sample_hits = np.zeros((len(ids),len(bary)),dtype=bool) if return_sample_hits else None
     for start in range(0,len(ids),4096):
         block = ids[start:start+4096]
         pts = np.einsum('ij,fjk->fik',bary,mesh.triangles[block]).reshape(-1,3)
@@ -52,14 +53,19 @@ def estimate_coverage(mesh, selected, routes, width, standoff, *, use_stored_nor
             alignment=np.einsum('ijk,ik->ij',ns[safe],np.repeat(normal_field[block],len(bary),axis=0))
             facing=(np.abs(alignment) if unsigned_facing else alignment) > .5
             hit=np.any(np.isfinite(dist)&facing,axis=1)
+        if sample_hits is not None:
+            sample_hits[start:start+len(block)]=hit.reshape(-1,len(bary))
         fraction=hit.reshape(-1,len(bary)).mean(axis=1)
         fractions[start:start+len(block)]=fraction
         state[block]=np.where(fraction==0,1,np.where(fraction==1,3,2))
     area=mesh.area_faces[ids]; total=float(area.sum())
-    return {'states':state,'percent':float(100*np.dot(area,fractions)/total) if total else 0.,
+    result = {'states':state,'percent':float(100*np.dot(area,fractions)/total) if total else 0.,
             'selected_area':total,'missed_faces':int(np.count_nonzero(state==1)),
             'partial_faces':int(np.count_nonzero(state==2)), 'width':float(width),
             'sample_count':int(len(ids)*len(bary))}
+    if sample_hits is not None:
+        result['sample_hits']=sample_hits
+    return result
 
 
 def estimate_visible_adaptive_coverage(mesh, original_ids, regions, up_axis, routes,

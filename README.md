@@ -11,7 +11,9 @@
   <a href="#how-it-works">Workflow</a> ·
   <a href="#take-your-path-further">Exports</a> ·
   <a href="docs/USER_GUIDE.md">User guide</a> ·
-  <a href="docs/TECHNICAL_REFERENCE.md">Technical reference</a>
+  <a href="docs/TECHNICAL_REFERENCE.md">Technical reference</a> ·
+  <a href="docs/ALGORITHM_REFERENCE.md">Algorithm reference</a> ·
+  <a href="docs/RELEASE_HISTORY.md">Release history</a>
 </p>
 
 ---
@@ -112,7 +114,7 @@ Samples first-visible surfaces and adjusts cross-pass spacing for inclination, w
 
 <img align="right" src="docs/images/conform.svg" width="220" alt="Conform conceptual geometry">
 
-Intersects the mesh with planes, stitches eligible chains and offsets along local spray axes. Bounded correction can recover valid intervals.
+The reference uses eligible mesh-plane slices and local spray axes. The planner may adapt individual lanes, fit validated local TCP chords, remove redundantly supported short strokes and improve fixed-end sequencing. Unaccepted candidates retain the reference; rejected intervals may remain.
 
 - **Choose it for:** follow changing surface shape and tool orientation.
 - **Controls:** Includes checked sides; H/V direction. Local-normal offset, subject to bounded correction.
@@ -124,7 +126,7 @@ Intersects the mesh with planes, stitches eligible chains and offsets along loca
 
 <img align="right" src="docs/images/mesh-flow.svg" width="220" alt="Mesh Flow conceptual geometry">
 
-Assigns eligible exterior regions, chooses direction automatically and fits directional envelope passes. Connector recovery is bounded.
+The directional exterior envelope and uniform raster family remain distinct from Conform. The planner may improve support fits or try a bounded uniform shifted family in eligible fragmented regions. Candidate quality, sampled coverage and existing geometry/export gates remain mandatory; otherwise retain the reference or report failure.
 
 - **Choose it for:** plan across the exterior.
 - **Controls:** Excludes checked sides; none selected means all eligible sides. Positive directional standoff required.
@@ -142,6 +144,10 @@ Explore the [illustrated mode guide](docs/USER_GUIDE.md#choose-a-mode) for the s
 - Grey — excluded or unselected
 
 Coverage is a sampled geometric estimate, not measured paint thickness. Boundary Box does not support the coverage display. Clearance checks approximate the nozzle rather than the full robot/tool swept volume.
+
+The original raster pattern remains the reference for both independent surface planners; read the [implemented algorithms](docs/ALGORITHM_REFERENCE.md) for the bounded candidate checks and fallback.
+
+Grid OFF hides Conform reference/standoff planes and Adaptive reference/grid overlays. Show Connectors OFF hides connector lines and connector-only waypoint markers; paint waypoints remain subject to the waypoint setting. The compact ViewCube provides camera navigation; Home restores the isometric orientation. Narrow projected face labels may be omitted; hover for identification.
 
 ## Make it yours
 
@@ -161,6 +167,10 @@ Coverage is a sampled geometric estimate, not measured paint thickness. Boundary
 
 Global Mesh Flow OLP output remains preview-only. Native exports are engineering review templates, not commissioned programs.
 
+### Full Pack ZIP
+
+Full Pack ZIP bundles JSON, CSV, spray-only STL and permitted OLP outputs into folders, with manifest.json listing exported and blocked formats. Existing export gates still apply; global Mesh Flow OLP remains preview-only.
+
 ### STL: a clean visual reference
 
 **Export Mesh** goes straight to the save dialog. The exported STL contains spray paths and waypoint markers together, with no connectors or workpiece geometry.
@@ -178,6 +188,8 @@ Use the saved profile, a fixed custom speed or opt-in curvature-based Auto (400�
 
 ## Built with care, tested in stages
 
+See the [release history](docs/RELEASE_HISTORY.md) for current verification evidence and limitations. The counts below are historical.
+
 ```text
 V6 recorded regression checkpoints
 Combined exports  ██████████████████████████████  331
@@ -190,7 +202,7 @@ V6 final          ████████████████████�
 
 ```powershell
 .\.venv\smartgrid\Scripts\python.exe -m pip check
-.\.venv\smartgrid\Scripts\python.exe -m pytest -q tests/ -W error
+.\.venv\smartgrid\Scripts\python.exe -B -m pytest tests -q -rs --strict-markers --strict-config -p no:cacheprovider
 ```
 
 Use `tests/` explicitly to avoid collecting archived backup tests. Optional private reference data is not needed to run SmartGrid and must not be committed.

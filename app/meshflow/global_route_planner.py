@@ -102,6 +102,27 @@ def generate_global_route(mesh_data,regions,lane_pitch_strategy,explicit_pitch_m
         geom.checkpoint(f"region {i}/{len(regions)} {r.region_id}: {len(r.face_indices):,} selected faces")
         d=user_direction.get(r.region_id) if isinstance(user_direction,dict) else user_direction
         routes.append(_generate(mesh_data,r,lane_pitch_strategy,explicit_pitch_mm,waypoint_spacing_mm,d,standoff_mm,geometry=geom))
+    references=[getattr(r,'_r5_reference',r) for r in routes]
+    if all(a is b for a,b in zip(references,routes)):
+        return _assemble(routes.copy(),geom,seen,standoff_mm,start)
+    baseline=_assemble(references.copy(),geom,seen,standoff_mm,start)
+    try:
+        candidate=_assemble(routes.copy(),geom,seen,standoff_mm,start)
+        from app.path.r5_pattern import better_route
+        from app.path.r5_conform_planner import NewMotionGuard
+        from app.robot.robot_profile import get_active_profile
+        profile=get_active_profile();clearance=profile.nozzle_radius_mm if profile else 0.
+        if better_route(baseline,candidate) and NewMotionGuard(baseline,geom.mesh,clearance,geometry=geom).accepts(candidate):
+            candidate._meshflow_diagnostics['r5_global_verified']=True
+            return candidate
+    except ValueError:
+        pass
+    baseline._meshflow_diagnostics['r5_global_fallback']=True
+    return baseline
+
+
+def _assemble(routes,geom,seen,standoff_mm,start):
+    from time import perf_counter
     # Preserve regional raster order, select nearest next region by its
     # existing entry point. Never reverse a pass without its frame metadata.
     geom.checkpoint("regional planning complete; inter-region transfers")

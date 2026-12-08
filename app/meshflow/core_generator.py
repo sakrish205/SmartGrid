@@ -65,7 +65,7 @@ def generate_mesh_flow_route(mesh_data: MeshData,region: MeshFlowRegion,
     return _generate(mesh_data,region,lane_pitch_strategy,explicit_pitch_mm,waypoint_spacing_mm,user_direction,standoff_mm)
 
 
-def _generate(mesh_data,region,lane_pitch_strategy,explicit_pitch_mm,waypoint_spacing_mm=0.,user_direction=None,standoff_mm=0.,geometry=None):
+def _generate_raster(mesh_data,region,lane_pitch_strategy,explicit_pitch_mm,waypoint_spacing_mm=0.,user_direction=None,standoff_mm=0.,geometry=None):
     # Reuse the original mesh index across a bounded second direction attempt.
     geom=geometry if geometry is not None else Geometry(mesh_data.trimesh_mesh)
     try:
@@ -83,7 +83,66 @@ def _generate(mesh_data,region,lane_pitch_strategy,explicit_pitch_mm,waypoint_sp
             raise ValueError(f'Mesh Flow: both raster attempts failed: {first}; alternate: {second}') from second
 
 
-def _generate_once(mesh_data,region,lane_pitch_strategy,explicit_pitch_mm,waypoint_spacing_mm=0.,user_direction=None,standoff_mm=0.,geometry=None):
+def _generate(mesh_data,region,lane_pitch_strategy,explicit_pitch_mm,waypoint_spacing_mm=0.,user_direction=None,standoff_mm=0.,geometry=None):
+    """V6 first; one bounded alternative on the same frame if geometry needs it."""
+    from copy import copy
+    from app.path.r5_pattern import better_route
+    from app.path.r5_coverage import keeps_gui_samples
+    from app.path.face_grid_coverage import estimate_coverage
+    from app.path.r5_conform_planner import NewMotionGuard
+    from app.robot.robot_profile import get_active_profile
+    mesh=mesh_data.trimesh_mesh
+    geom=geometry if geometry is not None else Geometry(mesh)
+    base=_generate_raster(mesh_data,region,lane_pitch_strategy,explicit_pitch_mm,waypoint_spacing_mm,user_direction,standoff_mm,geom)
+    diag=base._meshflow_diagnostics
+    def finish(route):
+        for item in (base,route):
+            if hasattr(item,'_meshflow_source_profiles'):del item._meshflow_source_profiles
+        return route
+    if waypoint_spacing_mm!=0 or not 2<=len(base.passes)<=128 or not getattr(region,'_meshflow_named_region',False):return finish(base)
+    d=np.asarray(region.primary_direction).copy();s=np.asarray(region.spacing_direction).copy();n=np.asarray(base.spray_normal).copy()
+    short=sum(abs(float((p.points[-1]-p.points[0])@d))<base.spacing_mm*.5 for p in base.passes)
+    if short<2 or len(base.passes)-diag['visible_lanes']<2:return finish(base)
+    from .r5_support import improve_regional_support
+    profile=get_active_profile();clearance=profile.nozzle_radius_mm if profile else 0.
+    # Fit accepted strokes on their original exact visible profiles. Keep the
+    # baseline lane order and connector endpoints. Only if that yields no
+    # usable result consider a single uniform shifted raster family.
+    try:
+        improved=improve_regional_support(base,mesh,geom,d,s,n,standoff_mm,
+            lane_planner.resolve_lane_pitch(explicit_pitch_mm,lane_pitch_strategy),clearance)
+    except ValueError:
+        improved=base
+    if improved is not base:
+        improved._r5_reference=base
+        return finish(improved)
+    trial_region=copy(region)
+    try:
+        trial=_generate_once(mesh_data,trial_region,lane_pitch_strategy,explicit_pitch_mm,waypoint_spacing_mm,user_direction,standoff_mm,geom,_frame=(d,s,n),_adapt=True)
+        td=trial._meshflow_diagnostics
+        if not (td['r5_shifted_family'] or td['r5_support_fits']):return finish(base)
+        if td['rejected_intervals']>diag['rejected_intervals'] or not better_route(base,trial,d):return finish(base)
+        # Do not alter regional entry/exit on a support-only candidate;
+        # moved families may alter them, so global assembly has its own gate.
+        profile=get_active_profile();clearance=profile.nozzle_radius_mm if profile else 0.
+        if not NewMotionGuard(base,mesh,clearance,geometry=geom).accepts(trial):return finish(base)
+        pitch=lane_planner.resolve_lane_pitch(explicit_pitch_mm,lane_pitch_strategy)
+        ids=base._meshflow_selected_faces
+        before=estimate_coverage(mesh,ids,[base],pitch,standoff_mm,unsigned_facing=True,return_sample_hits=True)
+        after=estimate_coverage(mesh,ids,[trial],pitch,standoff_mm,unsigned_facing=True,return_sample_hits=True)
+        if not keeps_gui_samples(before,after):return finish(base)
+        trial._meshflow_diagnostics.update(r5_verified=True,r5_coverage_delta_pp=after['percent']-before['percent'])
+        trial._r5_reference=base
+        region.primary_direction=trial_region.primary_direction;region.spacing_direction=trial_region.spacing_direction;region.lane_pitch_mm=trial_region.lane_pitch_mm
+        return finish(trial)
+    except (ValueError,TimeoutError):
+        # A timed-out optional candidate cannot bypass the existing global
+        # deadline; its complete V6 reference is still subject to all gates.
+        geom.checkpoint()
+        return finish(base)
+
+
+def _generate_once(mesh_data,region,lane_pitch_strategy,explicit_pitch_mm,waypoint_spacing_mm=0.,user_direction=None,standoff_mm=0.,geometry=None, *, _frame=None, _adapt=False):
     start=perf_counter();mesh=mesh_data.trimesh_mesh
     if not np.isfinite(standoff_mm) or standoff_mm<=0:
         raise ValueError('Mesh Flow requires positive configured spray standoff (mm)')
@@ -102,7 +161,21 @@ def _generate_once(mesh_data,region,lane_pitch_strategy,explicit_pitch_mm,waypoi
     geom=geometry if geometry is not None else Geometry(mesh);diag.timings['index']=perf_counter()-start
     t=perf_counter()
     geom.checkpoint(f"{region.region_id}: selecting raster direction")
-    d,s,n,planes,slicer=_select_pattern(region,mesh,geom,user_direction,pitch)
+    if _frame is None:
+        d,s,n,planes,slicer=_select_pattern(region,mesh,geom,user_direction,pitch)
+    else:
+        d,s,n=_frame;region.primary_direction=d;region.spacing_direction=s
+        planes=lane_planner.generate_lane_planes(region,mesh,pitch)
+        slicer=surface_intersector.LaneSlicer(mesh,region,s,d,n,geom)
+    shifted=False
+    if _adapt and user_direction is None:
+        from app.path.r5_pattern import choose_positions
+        original=np.array([float(o@s) for _,o,_ in planes])
+        changed=choose_positions(mesh,ids,d,s,original,pitch,uniform=True)
+        if np.any(np.abs(changed-original)>1e-8):
+            planes=[(v,o+(b-a)*s,pos+(b-a)) for (v,o,pos),a,b in zip(planes,original,changed)]
+            shifted=True
+    selected_fits=0; source_profiles={}
     region.primary_direction=d;region.spacing_direction=s
     actual_pitch=float(planes[1][2]-planes[0][2]) if len(planes)>1 else pitch
     region.lane_pitch_mm=actual_pitch
@@ -136,6 +209,10 @@ def _generate_once(mesh_data,region,lane_pitch_strategy,explicit_pitch_mm,waypoi
             ti=perf_counter()
             try:
                 pts=fit_external_linear_path(chain,n,standoff_mm,fit_tol,geom)
+                if _adapt and len(pts)>2:
+                    from .r5_support import fit_directional_support
+                    candidate=fit_directional_support(chain,n,standoff_mm,fit_tol,geom,pts)
+                    if candidate is not pts:selected_fits+=1;pts=candidate
             except ValueError as e:
                 # Report failed intervals; do not silently publish partial routes
                 # as complete. Keep valid intervals for diagnostic viewer usage.
@@ -143,6 +220,7 @@ def _generate_once(mesh_data,region,lane_pitch_strategy,explicit_pitch_mm,waypoi
                 if len(diag.rejection_examples)<8:diag.rejection_examples.append(f'lane {position:.3f}, interval {sub_index}: {e}')
                 continue
             finally:fit_time+=perf_counter()-ti
+            source_profiles[(float(position),len(fitted_group))]=chain
             fitted_group.append((len(fitted_group),pts))
         if fitted_group:lane_groups.append((position,fitted_group))
     diag.timings['slice_and_fit']=perf_counter()-t;diag.timings['fit_subset']=fit_time
@@ -233,10 +311,11 @@ def _generate_once(mesh_data,region,lane_pitch_strategy,explicit_pitch_mm,waypoi
     diag.timings['total']=perf_counter()-start
     route=PaintRoute(region_id=region.region_id,passes=passes,connections=connections,unit='mm',
         spacing_mm=actual_pitch,total_passes=len(passes),total_length_mm=paint_len+air_len,spray_normal=n)
+    route._meshflow_source_profiles=source_profiles
     route._meshflow_selected_faces=ids.copy()
     route._meshflow_nominal_standoff=float(standoff_mm)
     route._meshflow_diagnostics=diag.as_dict()
-    route._meshflow_diagnostics.update(duplicate_strokes_removed=removed,
+    route._meshflow_diagnostics.update(r5_shifted_family=bool(shifted),r5_support_fits=int(selected_fits),duplicate_strokes_removed=removed,
         exclusive_region_ownership=bool(getattr(region,'_meshflow_exclusive_ownership',False)))
     route._meshflow_global_start=passes[0].points[0].copy()
     route._meshflow_global_end=passes[-1].points[-1].copy()

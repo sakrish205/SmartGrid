@@ -191,6 +191,46 @@ def _resample(surface, normals, spacing, h, max_angle=15.):
     return p[ix], n[ix], q[ix]
 
 
+def _run_validator(h, locator, probe):
+    """Shared original sampled validation, used by both recovery and R2."""
+    tolerance=max(.001,min(1.,.1*h)) if h>0 else .3
+    distance_cache={}
+    visible_cache={}
+    def dist(x):
+        key=tuple(x)
+        if key not in distance_cache:
+            distance_cache[key]=abs(_distance(locator,x)-h)
+        return distance_cache[key]
+    def visible(x,q,n):
+        key=tuple(np.r_[x,q,n])
+        if key not in visible_cache:
+            visible_cache[key]=_local_target_visible(locator,x,q,n)
+        return visible_cache[key]
+    def check(sampled):
+        if sampled is None: return 'degenerate',0.
+        p,n,q=sampled
+        if len(p)<2 or np.any(np.linalg.norm(np.diff(p,axis=0),axis=1)<1e-9): return 'degenerate',0.
+        dev=max(dist(x) for x in p)
+        if dev>tolerance: return 'waypoint_standoff',dev
+        if h>0 and not all(visible(x,y,z) for x,y,z in zip(p,q,n)):
+            return 'target_visibility',dev
+        if h>0:
+            for a,b,na,nb,qa,qb in zip(p[:-1],p[1:],n[:-1],n[1:],q[:-1],q[1:]):
+                steps=max(1,int(np.ceil(np.linalg.norm(b-a)/probe)))
+                for t in (np.arange(steps)+.5)/steps:
+                    x=a+t*(b-a)
+                    err=dist(x); dev=max(dev,err)
+                    if err>tolerance: return 'segment_standoff',dev
+                    # At interior samples validate the actual interpolated spray ray.
+                    # The interpolated target need not lie exactly on a faceted mesh;
+                    # use a bounded standoff-distance test rather than target equality.
+                    normal=_unit(na+t*(nb-na))
+                    if not _directional_clearance(locator,x,normal,h,tolerance):
+                        return 'segment_visibility',dev
+        return None,dev
+    return check,dist
+
+
 def _validated_runs(surface, normals, spacing, h, locator, probe, diagnostics, max_angle, *, ranges_out=None):
     """Recursively refine/recover from original slice samples, never bridge gaps.
 
@@ -305,9 +345,9 @@ def _directional_clearance(locator, tcp, normal, h, tolerance):
     return bool(hit) and abs(np.linalg.norm(np.asarray(x)-tcp)-h)<=tolerance+1e-6
 
 
-def generate_improved_conform_route(region, face_indices, mesh, up_axis,
+def _generate_raster(region, face_indices, mesh, up_axis,
         spray_width_mm, direction_offset=0, waypoint_spacing_mm=0., standoff_mm=0.,
-        direction='horizontal', *, locator=None, max_orientation_change_deg=15.):
+        direction='horizontal', *, locator=None, max_orientation_change_deg=15., _positions=None, _adapt=False):
     """Plane slicing (not Adaptive grid depth) with strict selected-face eligibility."""
     if not np.isfinite([spray_width_mm,waypoint_spacing_mm,standoff_mm]).all() or spray_width_mm<=0 or waypoint_spacing_mm<0 or standoff_mm<0:
         raise ValueError('Conform requires positive pitch and nonnegative spacing/standoff.')
@@ -319,6 +359,7 @@ def generate_improved_conform_route(region, face_indices, mesh, up_axis,
     n=np.zeros(3); n[axis]=sign
     passes=[]; rejected=0; lane_count=0
     diagnostics=Counter()
+    lane_records=[]
     if len(ids):
         n,d,s=adaptive_surface_basis(region,ids,mesh,up_axis)
         if direction=='vertical': d,s=s,d
@@ -331,56 +372,83 @@ def generate_improved_conform_route(region, face_indices, mesh, up_axis,
         lane_count=max(1,int(np.ceil((hi-lo)/spray_width_mm-1e-10)))
         probe=max(1e-4,min(5.,spray_width_mm/4.))
         visible_count=0
-        for pos in lo+(np.arange(lane_count)+.5)*(hi-lo)/lane_count:
-            local_faces=ids[(low<=pos+1e-8)&(high>=pos-1e-8)]
-            if not len(local_faces): continue
-            segments,fids=trimesh.intersections.mesh_plane(mesh,plane_normal=s,plane_origin=pos*s,return_faces=True,local_faces=local_faces)
-            candidates=[]
-            for chain,normals in _sample_chains(segments,fids,mesh,locator,n,axis,sign,half,probe,diagnostics):
-                # Normalize traversal by projected endpoint order; retain all disjoint chains.
-                if (chain[-1]-chain[0])@d<0: chain,normals=chain[::-1],normals[::-1]
-                chain_diag=Counter()
-                accepted_ranges=[]
-                recovered=_validated_runs(chain,normals,waypoint_spacing_mm,standoff_mm,locator,probe,chain_diag,max_orientation_change_deg,ranges_out=accepted_ranges)
-                # Keep successful nominal-normal chains untouched. Only try an
-                # alternative aim on chains with actual rejected intervals.
-                if standoff_mm>0 and any(k.startswith('rejected_') for k in chain_diag):
-                    trial_diag=Counter()
-                    adjusted=_recover_offset_normals(chain,normals,standoff_mm,locator,trial_diag,n,axis,sign,max_orientation_change_deg)
-                    if trial_diag['corrected_offset_normal']:
-                        trial_ranges=[]
-                        trial=_validated_runs(chain,adjusted,waypoint_spacing_mm,standoff_mm,locator,probe,trial_diag,max_orientation_change_deg,ranges_out=trial_ranges)
-                        # Do not sacrifice previously accepted slice coverage to
-                        # reduce the warning count. Rejected trials are discarded.
-                        if _preserves_ranges(accepted_ranges,trial_ranges):
-                            recovered,chain_diag=trial,trial_diag
-                            accepted_ranges=trial_ranges
-                # Measure omitted original slice length, not failed trial counts.
-                cumulative=np.r_[0.,np.cumsum(np.linalg.norm(np.diff(chain,axis=0),axis=1))]
-                indexes=np.arange(len(chain),dtype=float)
-                retained=sum(float(np.interp(b,indexes,cumulative)-np.interp(a,indexes,cumulative)) for a,b in accepted_ranges)
-                missing=max(0.,float(cumulative[-1])-retained)
-                if missing < 1e-8: missing=0.
-                diagnostics.update(chain_diag)
-                diagnostics['unrecovered_slice_length_mm']+=missing
-                if not recovered:
-                    rejected+=1
-                    diagnostics['fully_rejected_slice_length_mm']+=missing
-                elif any(k.startswith('rejected_') for k in chain_diag): diagnostics['partially_recovered_chains']+=1
-                candidates.extend(recovered)
-            if not candidates: continue
-            forward=(visible_count+direction_offset)%2==0; visible_count+=1
-            candidates.sort(key=lambda item: float(item[0][0 if forward else -1]@d),reverse=not forward)
-            for sub,(p,local,dev) in enumerate(candidates):
-                if not forward: p,local=p[::-1].copy(),local[::-1].copy()
-                # Recompute travel-aligned frames after reversing the pass.
-                tangent=build_tcp_frames(p,local)
-                if np.any(np.linalg.norm(tangent,axis=1)<.99):
-                    rejected+=1; diagnostics['rejected_frame']+=1
-                    diagnostics['rejected_frame_tcp_length_mm']+=float(np.linalg.norm(np.diff(p,axis=0),axis=1).sum())
-                    continue
-                passes.append(PaintPass(len(passes),region,direction,p,forward,sub,float(pos),
-                                        normals=local,tangent=tangent,standoff_deviation_mm=dev))
+        for pos in (lo+(np.arange(lane_count)+.5)*(hi-lo)/lane_count if _positions is None else _positions):
+            before=diagnostics.copy(); start_pass=len(passes); start_rejected=rejected
+            try:
+                local_faces=ids[(low<=pos+1e-8)&(high>=pos-1e-8)]
+                if not len(local_faces): continue
+                segments,fids=trimesh.intersections.mesh_plane(mesh,plane_normal=s,plane_origin=pos*s,return_faces=True,local_faces=local_faces)
+                candidates=[]
+                for chain,normals in _sample_chains(segments,fids,mesh,locator,n,axis,sign,half,probe,diagnostics):
+                    # Normalize traversal by projected endpoint order; retain all disjoint chains.
+                    if (chain[-1]-chain[0])@d<0: chain,normals=chain[::-1],normals[::-1]
+                    chain_diag=Counter()
+                    accepted_ranges=[]
+                    recovered=_validated_runs(chain,normals,waypoint_spacing_mm,standoff_mm,locator,probe,chain_diag,max_orientation_change_deg,ranges_out=accepted_ranges)
+                    # Keep successful nominal-normal chains untouched. Only try an
+                    # alternative aim on chains with actual rejected intervals.
+                    if standoff_mm>0 and any(k.startswith('rejected_') for k in chain_diag):
+                        trial_diag=Counter()
+                        adjusted=_recover_offset_normals(chain,normals,standoff_mm,locator,trial_diag,n,axis,sign,max_orientation_change_deg)
+                        if trial_diag['corrected_offset_normal']:
+                            trial_ranges=[]
+                            trial=_validated_runs(chain,adjusted,waypoint_spacing_mm,standoff_mm,locator,probe,trial_diag,max_orientation_change_deg,ranges_out=trial_ranges)
+                            # Do not sacrifice previously accepted slice coverage to
+                            # reduce the warning count. Rejected trials are discarded.
+                            if _preserves_ranges(accepted_ranges,trial_ranges):
+                                recovered,chain_diag=trial,trial_diag
+                                accepted_ranges=trial_ranges
+                    if _adapt and waypoint_spacing_mm==0 and standoff_mm>0 and len(chain)>=3:
+                        from app.path.r5_math import average_source_aim, better_runs, contains_ranges
+                        from app.path.r5_conform import build_source_links, verify_source_links
+                        aims=average_source_aim(chain,normals,min(spray_width_mm*.5,standoff_mm),max_orientation_change_deg,n,axis,sign)
+                        # Prefer unchanged endpoints on a continuous baseline pass.
+                        if len(recovered)==1 and accepted_ranges==[(0.,float(len(chain)-1))]:
+                            aims[0]=recovered[0][1][0];aims[-1]=recovered[0][1][-1]
+                        proposal=build_source_links(chain,normals,standoff_mm,spray_width_mm,n,axis,sign,d,max_orientation_change_deg)
+                        if proposal is not None and better_runs(recovered,[(proposal[0],proposal[1],0.)],d,max_orientation_change_deg):
+                            check,_=_run_validator(standoff_mm,locator,probe)
+                            candidate=verify_source_links(proposal,chain,standoff_mm,locator,probe,check,_distance,_local_target_visible,_directional_clearance)
+                            if candidate is not None:
+                                p1,n1,_=candidate
+                                if all(np.all(np.linalg.norm(build_tcp_frames(a,b),axis=1)>=.99) for a,b in ((p1,n1),(p1[::-1],n1[::-1]))):
+                                    recovered=[candidate];accepted_ranges=[(0.,float(len(chain)-1))];chain_diag=Counter(r5_source_links=1)
+                        elif np.max(np.linalg.norm(aims-normals,axis=1))>1e-5:
+                            alt_diag=Counter();alt_ranges=[]
+                            trial=_validated_runs(chain,aims,waypoint_spacing_mm,standoff_mm,locator,probe,alt_diag,max_orientation_change_deg,ranges_out=alt_ranges)
+                            if contains_ranges(accepted_ranges,alt_ranges) and better_runs(recovered,trial,d,max_orientation_change_deg):
+                                if all(np.all(np.linalg.norm(build_tcp_frames(a,b),axis=1)>=.99) for p1,n1,_ in trial for a,b in ((p1,n1),(p1[::-1],n1[::-1]))):
+                                    recovered=trial;accepted_ranges=alt_ranges;chain_diag=alt_diag
+                                    chain_diag['r5_source_aim']=1
+                    # Measure omitted original slice length, not failed trial counts.
+                    cumulative=np.r_[0.,np.cumsum(np.linalg.norm(np.diff(chain,axis=0),axis=1))]
+                    indexes=np.arange(len(chain),dtype=float)
+                    retained=sum(float(np.interp(b,indexes,cumulative)-np.interp(a,indexes,cumulative)) for a,b in accepted_ranges)
+                    missing=max(0.,float(cumulative[-1])-retained)
+                    if missing < 1e-8: missing=0.
+                    diagnostics.update(chain_diag)
+                    diagnostics['unrecovered_slice_length_mm']+=missing
+                    if not recovered:
+                        rejected+=1
+                        diagnostics['fully_rejected_slice_length_mm']+=missing
+                    elif any(k.startswith('rejected_') for k in chain_diag): diagnostics['partially_recovered_chains']+=1
+                    candidates.extend(recovered)
+                if not candidates: continue
+                forward=(visible_count+direction_offset)%2==0; visible_count+=1
+                candidates.sort(key=lambda item: float(item[0][0 if forward else -1]@d),reverse=not forward)
+                for sub,(p,local,dev) in enumerate(candidates):
+                    if not forward: p,local=p[::-1].copy(),local[::-1].copy()
+                    # Recompute travel-aligned frames after reversing the pass.
+                    tangent=build_tcp_frames(p,local)
+                    if np.any(np.linalg.norm(tangent,axis=1)<.99):
+                        rejected+=1; diagnostics['rejected_frame']+=1
+                        diagnostics['rejected_frame_tcp_length_mm']+=float(np.linalg.norm(np.diff(p,axis=0),axis=1).sum())
+                        continue
+                    passes.append(PaintPass(len(passes),region,direction,p,forward,sub,float(pos),
+                                            normals=local,tangent=tangent,standoff_deviation_mm=dev))
+            finally:
+                lane_records.append((float(pos),list(passes[start_pass:]),
+                    {k:diagnostics[k]-before[k] for k in diagnostics if diagnostics[k]!=before[k]},rejected-start_rejected))
     connections=[]
     for a,b in zip(passes,passes[1:]):
         pts=np.array([a.points[-1],b.points[0]])
@@ -390,7 +458,31 @@ def generate_improved_conform_route(region, face_indices, mesh, up_axis,
     route=PaintRoute(region,passes,connections,'mm',spray_width_mm,len(passes),total,n.copy())
     route._conform_rejected_chains=rejected
     route._conform_diagnostics=dict(diagnostics)
+    route._r5_lane_records=lane_records
     return route
+
+
+def generate_improved_conform_route(region, face_indices, mesh, up_axis,
+        spray_width_mm, direction_offset=0, waypoint_spacing_mm=0., standoff_mm=0.,
+        direction='horizontal', *, locator=None, max_orientation_change_deg=15.):
+    """V6 raster with bounded R5 adaptation, never a chain of R1–R4 passes."""
+    args=(region,face_indices,mesh,up_axis,spray_width_mm,direction_offset,
+          waypoint_spacing_mm,standoff_mm,direction)
+    if locator is None and len(face_indices) and standoff_mm>0:
+        locator=FirstSurface(mesh)
+    base=_generate_raster(*args,locator=locator,max_orientation_change_deg=max_orientation_change_deg)
+    if waypoint_spacing_mm!=0 or standoff_mm<=0 or not base.passes:
+        del base._r5_lane_records
+        return base
+    from app.path.r5_conform_planner import adapt_conform
+    try:
+        result=adapt_conform(base,args,locator,max_orientation_change_deg)
+    except ValueError:
+        base._conform_diagnostics['r5_optional_fallback']=1
+        result=base
+    for item in (base,result):
+        if hasattr(item,'_r5_lane_records'):del item._r5_lane_records
+    return result
 
 
 def conform_generation_summary(routes):
@@ -448,7 +540,7 @@ def _pass_signature(p):
     return min(coords.tobytes(),coords[::-1].copy().tobytes())
 
 
-def merge_improved_conform_routes(routes):
+def _merge_v6(routes):
     """Preserve regional passes and frames; optimize region order before straight links."""
     nonempty=[r for r in routes if r.passes]
     if not nonempty: return routes[0]
@@ -484,3 +576,26 @@ def merge_improved_conform_routes(routes):
     merged._conform_diagnostics=dict(totals)
     merged._conform_region_order=[nonempty[i].region_id for i,_ in sequence]
     return merged
+
+
+def merge_improved_conform_routes(routes):
+    """Retain V6 merge and independently guard all R5 regional changes."""
+    if len(routes)<=1 or not any(hasattr(r,'_r5_reference') for r in routes):return _merge_v6(routes)
+    references=[getattr(r,'_r5_reference',r) for r in routes]
+    base=_merge_v6(references)
+    candidate=_merge_v6(routes)
+    from app.path.r5_conform_planner import NewMotionGuard
+    from app.path.r5_pattern import better_route
+    from app.path.r5_coverage import keeps_gui_samples
+    from app.path.face_grid_coverage import estimate_coverage
+    from app.path.adaptive_refinement import classify_adaptive_regions,visible_coverage_faces,exterior_normals
+    mesh,_,up,width,h,clearance=next(r._r5_context for r in routes if hasattr(r,'_r5_context'))
+    if not better_route(base,candidate) or not NewMotionGuard(base,mesh,clearance).accepts(candidate):return base
+    classified=classify_adaptive_regions(mesh,up)
+    eligible=visible_coverage_faces(mesh,[(r.region_id,classified[r.region_id]) for r in routes],up)
+    field=exterior_normals(mesh)
+    before=estimate_coverage(mesh,eligible,[base],width,h,normal_field=field,return_sample_hits=True)
+    after=estimate_coverage(mesh,eligible,[candidate],width,h,normal_field=field,return_sample_hits=True)
+    if not keeps_gui_samples(before,after):return base
+    candidate._conform_diagnostics['r5_global_verified']=1
+    return candidate
