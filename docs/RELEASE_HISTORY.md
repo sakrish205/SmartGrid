@@ -42,3 +42,13 @@ Run `python -B -m pytest tests -q -rs --strict-markers --strict-config -p no:cac
 ## Handover to V7.2
 
 Preserve independent generator interfaces and the four modes. Integrate accepted changes deliberately into the separate Factory Mode worktree. Multi-model arrangement, stands, mounting-face selection and batch paths are future V7.2 work. Keep unresolved full-car regression, component coverage/quality, runtime and native overlay verification on the acceptance list. No physical robot execution is authorized by this closeout. Commit/push only after explicit approval.
+
+## V7.2A5 candidate — Factory workspace foundation
+
+Fixed sidebar, quantity arrows, shared context styling, Ctrl+M and Factory Delete routing; documentation and mode-aware Help updated. Factory remains preview-only. Automated Windows regression and final GUI acceptance are required before Phase A closure; no physical robot qualification is implied.
+
+## Factory Phase A acceptance (V7.2A5.1)
+
+The project owner reported A2 GUI acceptance (30/30), A3 (16/16), A5 (31/31) and no remaining issue after the A5.1 arrow-colour patch. This is user-reported GUI evidence, not an independently captured full Windows regression log. Final strict Windows regression: 431 passed, with zero failures or skips. Factory remains a preview workspace with one-dimensional compaction. Physical rows/columns, stands and mounting are reserved for Phase B. No robot qualification is implied.
+
+The technical and algorithm references were refined without changing application code.

@@ -2,11 +2,80 @@
 
 [Back to README](../README.md) · [Illustrated user guide](USER_GUIDE.md) · [Algorithm reference](ALGORITHM_REFERENCE.md) · [Closeout](RELEASE_HISTORY.md)
 
-**V7.1.3 R6:** this document describes the V6-derived foundation and the bounded R5/R6 extensions below. The V6 historical test count is retained; see the closeout for current verification evidence.
+**Scope:** Standard planning at V7.1.3 R6 and the Factory workspace foundation through V7.2A5.1. Earlier test counts are historical; see Release History for acceptance evidence.
 
 Latest recorded V6 strict active-suite run: **357 passed in 27.67 s** at `edf6fae` (`tests/ -W error`). The earlier STL checkpoint had 349 passed with NumPy 2.4.6 and VTK 9.6.2. The older 331-test baseline below is retained as historical context. External OLP and physical robot validation remain outstanding.
 
 SmartGrid is an offline Windows desktop application for geometric spray-paint trajectory planning on STL, OBJ and STEP workpieces. It combines four path modes, interactive 3D visualization, a single robot settings configuration, geometric validation and trajectory export. It is not a certified robot controller.
+
+## Architecture and implementation map
+
+SmartGrid runs a Qt desktop event loop with PySide6 controls and PyVista/VTK viewports. Trimesh and numerical geometry routines supply planning geometry; the renderer is not the authoritative trajectory data model. Standard owns its single-model planning state, while Factory owns a separate collection of preview instances. Switching workspaces does not merge their models or regenerate routes.
+
+```mermaid
+flowchart LR
+ A[MainWindow and ribbon] --> B[Standard model and route state]
+ A --> C[Factory controller and registry]
+ B --> D[Planning and validation]
+ D --> E[Standard viewer and export gates]
+ C --> F[Factory scene and sidebar]
+```
+
+### Source navigation
+
+| Responsibility | Source and entry point |
+|---|---|
+| Main window, mode routing and Standard workflow | [`app/main_window.py`](../app/main_window.py), `MainWindow` |
+| Mesh loading and preprocessing | `app/mesh/loader.py`, `app/mesh/preprocessor.py` |
+| Standard generation entry | [`app/path/generator.py`](../app/path/generator.py), `generate_route` |
+| Route representation | [`app/path/path_model.py`](../app/path/path_model.py), `GenerationParams`, `PaintPass`, `Connection`, `PaintRoute` |
+| Conform candidate construction | `app/path/conform_refinement.py`, `app/path/r5_math.py` |
+| Mesh Flow raster and global assembly | `app/meshflow/core_generator.py`, `app/meshflow/global_route_planner.py` |
+| Sampled coverage | `app/path/face_grid_coverage.py`, `estimate_coverage` and mode-specific entry points |
+| Mesh Flow transfer and export checks | `app/meshflow/transition_planner.py`, `safety_validator.py`, `export_gate.py` |
+| Shared ribbon, viewer and camera cube | `app/ui/ribbon.py`, `viewer.py`, `view_cube.py`, `view_cube_geometry.py` |
+| Factory state and positioning | [`app/factory/workspace.py`](../app/factory/workspace.py), `Workspace`, `Workpiece`, `PaintSettings` |
+| Factory loading and GUI integration | `app/factory/importer.py`, `controller.py`, `scene.py` |
+
+The [Algorithm Reference](ALGORITHM_REFERENCE.md) is the canonical location for mathematical definitions, numerical tolerances, pseudocode and geometric constraints. This document focuses on software ownership and integration. The four path modes are unchanged by the Factory preview implementation.
+
+### Mesh and route lifecycle
+
+The Standard import workflow loads and preprocesses one source mesh. MeshData carries the source path, triangle mesh, face normals and centroids, axis-aligned bounds, up-axis and PyVista representation. Coordinate units must be confirmed; a display-unit suggestion does not rescale the source. Face ownership and visibility are planning concepts, not actor-selection state.
+
+Standard generation constructs passes and connections from the selected mode and parameters. Route data is retained separately from display actors. The viewer projects route geometry and optional coverage overlays; toggling arrows or connectors does not mutate route data. Existing validation and export gates determine permissible output. The application is not a robot controller.
+
+### Factory data ownership and lifecycle
+
+Each `Workpiece` has a UUID (`model_id`), source path, unique case-insensitive name, geometry reference, proper rigid 4×4 transform, independent `PaintSettings`, region set, visibility flag and revision. Geometry can be reused across quantities; settings are copied per instance. `Workspace` maintains insertion order, active ID, selected ID set and a saved visibility map during isolation. IDs—not display names or row positions—are the stable identity.
+
+`ImportWorker` processes requests sequentially in a QThread. It accepts STL/OBJ/STEP/STP, resolves source paths and caches preprocessed geometry within the import run by resolved path, modification time, file size and source up-axis. It emits progress, loaded and failed signals. Cancellation is cooperative at request boundaries; a native load already running is not forcibly interrupted. Each requested quantity is validated as an integer from 1 to 99 by `Workspace.make_instances`.
+
+```mermaid
+flowchart LR
+ A[Import request] --> B[Worker load and preprocess]
+ B --> C[Create independent instances]
+ C --> D[Workspace registry]
+ D --> E[Scene actors and manager rows]
+```
+
+`FactoryScene` extends `MeshViewer` and owns one actor per UUID, applying the instance matrix to the actor. It tracks both the model and actor maps. Left-click selection uses a VTK cell picker restricted to visible actors, converting widget coordinates to render-window coordinates and distinguishing a click from a drag. Right-click opens shared-styled actions without changing selection. Selection and settings belong to the workspace, not the VTK actors.
+
+The controller coordinates sidebar, ribbon and context-menu actions. The fixed 260-pixel sidebar uses a QWidget rather than a dock or splitter. Workpieces toggles its visibility; the ribbon remains full width. Multiple selection disables individual parameter editing. Delete is routed to selected workpieces with confirmation and is guarded against text/numeric field editing. Ctrl+M switches workspaces; Ctrl+W is not assigned to the manager.
+
+### Visibility, positioning and camera invariants
+
+- Rename preserves UUID and transform; duplicate case-insensitive names are rejected.
+- A visibility checkbox applies to one workpiece. Selected-set Hide / Show toggles selected items, and Show All is a distinct sidebar action. Isolation saves prior visibility; explicit visibility changes during isolation update that saved map. Restore uses the map rather than unconditionally showing all. Adding/removing a model exits isolation through restoration.
+- Preview compaction skips hidden models and translates visible models in insertion order along X. The incoming model's maximum transformed extent determines its gap. Rotation, Y/Z translation and settings remain intact. Initial instance creation maps source up-axis to Z, centres Y and sets minimum Z to zero. See [Factory preview geometry](ALGORITHM_REFERENCE.md#8-factory-phase-a--preview-geometry-and-arrangement) for the exact equations.
+- Camera fitting uses aggregate visible actor bounds and viewport aspect ratio. Home aligns LEFT–TOP–FRONT relative to the active up-axis. Factory uses orthographic fitting; camera operations do not alter workpiece transforms. Viewport state is independent of Standard state.
+
+These are preview mechanisms. Phase B must introduce physical placement, row/column arrangement, mounting constraints and stand geometry separately; visibility must not inadvertently move a physically mounted part. No Factory generation, inter-body transfer validation or export exists in Phase A.
+
+### Validation and testing responsibilities
+
+The Factory workspace tests exercise pure state, transform validity, identity, compaction, visibility, selection and camera-fit calculations; some tests check source contracts. These are not native Qt interaction tests. Windows GUI acceptance complements those checks. Standard route regression tests and existing export restrictions remain in force; no physical robot certification is implied.
+
 
 ## Installation (Windows)
 
@@ -69,7 +138,7 @@ The reference uses eligible mesh-plane slices and local spray axes. The planner 
 
 The directional exterior envelope and uniform raster family remain distinct from Conform. The planner may improve support fits or try a bounded uniform shifted family in eligible fragmented regions. Candidate quality, sampled coverage and existing geometry/export gates remain mandatory; otherwise retain the reference or report failure.
 
-See [Algorithm reference](ALGORITHM_REFERENCE.md) for activation bounds, pitch constraints, candidate acceptance and fallback. R6 caches Conform pass scores and optimizes the shared incremental footprint broad phase; final comparison protects unrounded coverage and original hit samples. The foundational equations below still describe the reference raster, not every accepted adapted lane. Existing baseline checks and export restrictions remain authoritative.
+See [Algorithm reference](ALGORITHM_REFERENCE.md) for activation bounds, pitch constraints, candidate acceptance and fallback. R6 caches Conform pass scores and optimizes the shared incremental footprint broad phase; final comparison protects unrounded coverage and original hit samples. The foundational equations in the Algorithm Reference describe the reference raster, not every accepted adapted lane. Existing baseline checks and export restrictions remain authoritative.
 
 ## Surface following and coverage
 

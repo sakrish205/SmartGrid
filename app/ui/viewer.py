@@ -21,6 +21,18 @@ from app.ui.view_settings_dialog import DEFAULTS as _COLOR_DEFAULTS
 from app.ui.mesh_display_helpers import apply_mesh_style, adaptive_marker_points
 
 
+def make_viewport_menu(parent):
+    menu = QMenu(parent)
+    menu.setStyleSheet(
+        'QMenu{background:#ffffff;border:1px solid #c0c0c0;font-size:11px;'
+        'font-family:"Segoe UI",Arial;color:#1f1f1f;}'
+        'QMenu::item{padding:4px 20px 4px 10px;}'
+        'QMenu::item:selected{background:#0078d4;color:#fff;}'
+        'QMenu::separator{height:1px;background:#d0d0d0;margin:2px 0;}'
+    )
+    return menu
+
+
 def _hex_to_rgb(hex_color: str) -> tuple:
     c = hex_color.lstrip('#')
     return tuple(int(c[i:i+2], 16) / 255.0 for i in (0, 2, 4))
@@ -91,34 +103,11 @@ class MeshViewer(QWidget):
     # ------------------------------------------------------------------
 
     def _show_view_menu(self, pos) -> None:
-        menu = QMenu(self)
-        menu.setStyleSheet(
-            'QMenu{background:#ffffff;border:1px solid #c0c0c0;font-size:11px;'
-            '  font-family:"Segoe UI",Arial;color:#1f1f1f;}'
-            'QMenu::item{padding:4px 20px 4px 10px;}'
-            'QMenu::item:selected{background:#0078d4;color:#fff;}'
-            'QMenu::separator{height:1px;background:#d0d0d0;margin:2px 0;}'
-        )
-        title = menu.addAction('— View —')
-        title.setEnabled(False)
-        menu.addSeparator()
-        for label, direction in [
-            ('Fit All',      None),
-            ('Top',         'top'),
-            ('Bottom',      'bottom'),
-            ('Front',       'front'),
-            ('Rear',        'rear'),
-            ('Left',        'left'),
-            ('Right',       'right'),
-        ]:
-            act = menu.addAction(label)
-            if direction is None:
-                act.triggered.connect(self.fit_all)
-            else:
-                act.triggered.connect(lambda _=False, d=direction: self.set_view(d))
-        menu.addSeparator()
-        menu.addAction('Rotate Left  90°').triggered.connect(lambda: self.roll_view(-90))
-        menu.addAction('Rotate Right 90°').triggered.connect(lambda: self.roll_view(+90))
+        menu = make_viewport_menu(self)
+        populate = getattr(self, '_standard_context_actions', None)
+        if populate is not None:
+            populate(menu)
+        menu.addAction('Fit All', self.fit_all)
         maximize_action = self.window().findChild(QAction, 'maximizeMeshViewAction')
         if maximize_action is not None:
             menu.addSeparator()
@@ -211,6 +200,9 @@ class MeshViewer(QWidget):
         self.plotter.reset_camera(render=False)
         self.plotter.render()
         self._view_cube.activate()
+        self._view_cube._home()
+        self.fit_all()
+        self._view_cube._sync()
 
     # ------------------------------------------------------------------
     # VTK observer helpers (reliable single-click with drag detection)

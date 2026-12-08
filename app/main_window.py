@@ -547,6 +547,8 @@ class MainWindow(QMainWindow):
 
         self._coverage_result = None
         self._coverage_context = None
+        self._factory_active = False
+        self._factory = None
         self._build_ui()
         self._build_menus()
         # Start maximized while preserving normal window restore geometry.
@@ -656,6 +658,7 @@ class MainWindow(QMainWindow):
         self._viewer_placeholder = None
 
         self._viewer.installEventFilter(self)
+        self._viewer._standard_context_actions = self._populate_standard_context
 
         # Wire the remaining viewer-dependent signals
         self._ribbon.grid_changed.connect(self._update_grid)
@@ -686,6 +689,11 @@ class MainWindow(QMainWindow):
         from app.ui.recent_models_menu import RecentModelsMenu
         self._recent_models_menu = RecentModelsMenu(self, self._load)
         file_menu.addMenu(self._recent_models_menu)
+        history_action = QAction('Toggle Recent Models', self)
+        history_action.setShortcut('Ctrl+H')
+        history_action.triggered.connect(self._toggle_recent_models)
+        self.addAction(history_action)
+        self._recent_models_menu.installEventFilter(self)
         file_menu.addSeparator()
         file_menu.addAction('View Settings...', self._open_view_settings)
         file_menu.addAction('Exit', self.close)
@@ -693,7 +701,7 @@ class MainWindow(QMainWindow):
         # Keep the fit shortcut without adding a camera item to View.
         fit_act = QAction('Fit All', self)
         fit_act.setShortcut('Ctrl+Home')
-        fit_act.triggered.connect(lambda: self._viewer and self._viewer.fit_all())
+        fit_act.triggered.connect(self._fit_current_workspace)
         self.addAction(fit_act)
         # Viewport focus mode is available from the viewport menu and keyboard,
         # without a separate top-level menu.
@@ -728,13 +736,35 @@ class MainWindow(QMainWindow):
 
         mb.addAction('Robot Settings', self._open_robot_manager)
 
+        self._standard_path_menu = path_menu
+        self._standard_export_menu = export_menu
+        factory_menu = mb.addMenu('Standard Mode')
+        self._workspace_mode_menu = factory_menu
+        from PySide6.QtGui import QActionGroup
+        self._factory_mode_group = QActionGroup(self)
+        self._factory_mode_group.setExclusive(True)
+        self._standard_mode_action = factory_menu.addAction('Standard Mode')
+        self._factory_mode_action = factory_menu.addAction('Factory Mode')
+        for action in (self._standard_mode_action, self._factory_mode_action):
+            action.setCheckable(True)
+            self._factory_mode_group.addAction(action)
+        self._standard_mode_action.setChecked(True)
+        self._standard_mode_action.triggered.connect(lambda: self._switch_factory(False))
+        self._factory_mode_action.triggered.connect(lambda: self._switch_factory(True))
+
+        switch_action = QAction('Switch Standard / Factory Mode', self)
+        switch_action.setShortcut('Ctrl+M')
+        switch_action.triggered.connect(lambda: self._switch_factory(not self._factory_active))
+        self._workspace_mode_menu.addSeparator()
+        self._workspace_mode_menu.addAction(switch_action)
         help_menu = mb.addMenu('Help')
-        help_menu.addAction('How to Use SmartGrid...', self._show_help)
+        help_menu.addAction('How to Use SmartGrid...', self._show_current_workspace_help)
+        help_menu.addAction('Factory Workspace Guide...', self._show_factory_help)
         help_menu.addAction('Path Modes Guide...', self._show_path_modes_guide)
         help_menu.addAction('Path Generation Formulas...', self._show_formulas)
         help_menu.addAction('Robot Settings Help...', self._show_robot_settings_help)
         help_menu.addAction('View Settings Help...', self._show_view_settings_help)
-        help_menu.addAction('Coverage Report...', self._coverage_report)
+        self._standard_coverage_report = help_menu.addAction('Coverage Report...', self._coverage_report)
         help_menu.addSeparator()
         help_menu.addAction('GitHub Repository',
             lambda: QDesktopServices.openUrl(QUrl('https://github.com/sakrish205/SmartGrid')))
@@ -777,6 +807,8 @@ class MainWindow(QMainWindow):
             if r is not None: self._viewer.show_coverage(self._coverage_context[0],r['states'])
 
     def _coverage_report(self):
+        if getattr(self, "_factory_active", False):
+            return
         if self._worker or self._load_worker:
             self.statusBar().showMessage('Coverage report available after processing finishes.', 4000)
             return
@@ -853,6 +885,12 @@ class MainWindow(QMainWindow):
             self.statusBar().showMessage('Navigate — drag to rotate, scroll to zoom.')
 
     def eventFilter(self, obj, event) -> bool:
+        if (obj is getattr(self, '_recent_models_menu', None)
+                and event.type() == QEvent.Type.KeyPress
+                and event.key() == Qt.Key.Key_H
+                and event.modifiers() == Qt.KeyboardModifier.ControlModifier):
+            obj.hide()
+            return True
         return super().eventFilter(obj, event)
 
     # ------------------------------------------------------------------
@@ -880,6 +918,8 @@ class MainWindow(QMainWindow):
             pass
 
     def closeEvent(self, event) -> None:
+        if self._factory is not None:
+            self._factory.shutdown()
         self._save_view_settings()
         # Wait for any in-flight background QThread so Qt doesn't destroy it while
         # its run() is still executing (causes "QThread: Destroyed while thread is
@@ -897,7 +937,9 @@ class MainWindow(QMainWindow):
 
     def _set_mesh_view_maximized(self, enabled: bool) -> None:
         # Keep the camera and model intact; only hide the ribbon and status bar.
-        self._ribbon_scroll.setVisible(not enabled)
+        self._ribbon_scroll.setVisible(not enabled and not self._factory_active)
+        if self._factory is not None and hasattr(self, '_factory_scroll'):
+            self._factory_scroll.setVisible(not enabled and self._factory_active)
         self.statusBar().setVisible(not enabled)
         self._maximize_mesh_action.setText(
             'Restore Mesh View' if enabled else 'Maximize Mesh View')
@@ -911,6 +953,8 @@ class MainWindow(QMainWindow):
         # On cancel the dialog restores the original colours live, without saving.
 
     def _on_colors_changed(self, colors: dict[str, str]) -> None:
+        if self._factory is not None and self._factory.scene is not None:
+            self._factory.scene.apply_colors(colors)
         if self._viewer is None:
             return
         # Representation-only changes should not rebuild the existing path actors.
@@ -935,6 +979,8 @@ class MainWindow(QMainWindow):
             self._on_generate()
 
     def _flip_direction(self) -> None:
+        if getattr(self, "_factory_active", False):
+            return
         self._ribbon.flip_sweep_direction()
 
 
@@ -942,7 +988,103 @@ class MainWindow(QMainWindow):
     # File loading
     # ------------------------------------------------------------------
 
+    def _populate_standard_context(self, menu):
+        if self._factory_active:
+            return
+        menu.addAction('Load Model', self._open_file).setEnabled(not self._load_worker and not self._worker)
+        menu.addSeparator()
+        generate = menu.addAction('Generate Path', self._on_generate)
+        generate.setEnabled(bool(self._model and self._model.is_loaded and not self._worker and not self._load_worker))
+        menu.addAction('Clear Path', self._clear_paths).setEnabled(bool(self._model and self._model.is_loaded and not self._worker and not self._load_worker))
+        menu.addSeparator()
+        for title, control in (('Show / Hide Connectors', self._ribbon._connectors_check),
+                               ('Show / Hide Arrows', self._ribbon._arrows_check)):
+            action = menu.addAction(title)
+            action.setCheckable(True)
+            action.setChecked(control.isChecked())
+            action.setEnabled(control.isEnabled())
+            action.toggled.connect(control.setChecked)
+        menu.addSeparator()
+
+    def _toggle_recent_models(self):
+        menu = self._recent_models_menu
+        if menu.isVisible():
+            menu.hide()
+        else:
+            bar = self.menuBar()
+            menu.popup(bar.mapToGlobal(bar.actionGeometry(bar.actions()[0]).bottomLeft()))
+
+    def _fit_current_workspace(self):
+        if self._factory_active:
+            self._factory.fit_all()
+        elif self._viewer is not None:
+            self._viewer.fit_all()
+
+    def _switch_factory(self, enabled):
+        if enabled == self._factory_active:
+            return
+        def reset_actions():
+            self._factory_mode_action.setChecked(self._factory_active)
+            self._standard_mode_action.setChecked(not self._factory_active)
+        workers = (self._worker, self._load_worker, self._coll_worker,
+                   self._norm_worker, self._import_worker, self._preload_worker,
+                   *self._zombie_workers)
+        if (self._viewer is None or any(w is not None and w.isRunning() for w in workers)
+                or (self._factory is not None and self._factory.busy)
+                or (self._prog_timer is not None and self._prog_timer.isActive())):
+            reset_actions()
+            self.statusBar().showMessage('Finish the current operation before switching workspace.')
+            return
+        if enabled:
+            try:
+                if self._factory is None:
+                    from app.factory.controller import FactoryController
+                    self._factory = FactoryController(self, _mesh_dependencies)
+                if self._factory.scene is None:
+                    scene = self._factory.create_scene()
+                    self._viewer_vl.addWidget(self._factory.container, stretch=1)
+                    self._factory_scroll = QScrollArea()
+                    self._factory_scroll.setWidget(self._factory.ribbon)
+                    self._factory_scroll.setWidgetResizable(True)
+                    self._factory_scroll.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+                    self._factory_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
+                    from app.ui.ribbon import RIBBON_H
+                    factory_scrollbar = self._factory_scroll.horizontalScrollBar()
+                    def adjust_factory_height(low, high):
+                        extra = factory_scrollbar.sizeHint().height() if high > low else 0
+                        self._factory_scroll.setFixedHeight(RIBBON_H + 4 + extra)
+                    factory_scrollbar.rangeChanged.connect(adjust_factory_height)
+                    adjust_factory_height(factory_scrollbar.minimum(), factory_scrollbar.maximum())
+                    self._factory_scroll.setFrameShape(QFrame.Shape.NoFrame)
+                    self._viewer_vl.insertWidget(0, self._factory_scroll)
+            except Exception as exc:
+                reset_actions()
+                QMessageBox.critical(self, 'Factory Mode', str(exc))
+                return
+            self._standard_status = self.statusBar().currentMessage()
+        self._factory_active = enabled
+        self._workspace_mode_menu.setTitle("Factory Mode" if enabled else "Standard Mode")
+        self._viewer.setVisible(not enabled)
+        self._factory.container.setVisible(enabled)
+        self._factory.set_workspace_visible(enabled)
+        maximized = self._maximize_mesh_action.isChecked()
+        self._ribbon_scroll.setVisible(not enabled and not maximized)
+        self._factory_scroll.setVisible(enabled and not maximized)
+        self._standard_path_menu.setEnabled(not enabled)
+        self._standard_export_menu.setEnabled(not enabled)
+        for menu in (self._standard_path_menu, self._standard_export_menu):
+            for action in menu.actions(): action.setEnabled(not enabled)
+        self._standard_coverage_report.setEnabled(not enabled)
+        if enabled:
+            self._factory.refresh()
+        else:
+            self.statusBar().showMessage(self._standard_status)
+        reset_actions()
+
     def _open_file(self) -> None:
+        if self._factory_active:
+            self._factory.open_files()
+            return
         path, _ = QFileDialog.getOpenFileName(
             self, 'Open Mesh File', '',
             'Mesh Files (*.stl *.obj *.step *.stp);;All Files (*)')
@@ -958,6 +1100,11 @@ class MainWindow(QMainWindow):
                 event.acceptProposedAction()
 
     def dropEvent(self, event: QDropEvent) -> None:
+        if self._factory_active:
+            paths = [u.toLocalFile() for u in event.mimeData().urls()
+                     if u.toLocalFile().lower().endswith(self._MESH_EXTS)]
+            self._factory.request_files(paths)
+            return
         for url in event.mimeData().urls():
             path = url.toLocalFile()
             if path.lower().endswith(self._MESH_EXTS):
@@ -965,6 +1112,9 @@ class MainWindow(QMainWindow):
                 break
 
     def _load(self, filepath: str) -> None:
+        if self._factory_active:
+            self._factory.request_files([filepath])
+            return
         if self._load_worker or self._worker:
             return
         dlg = _UpAxisDialog(filepath, self)
@@ -1133,6 +1283,8 @@ class MainWindow(QMainWindow):
         )
 
     def _on_generate(self) -> None:
+        if getattr(self, "_factory_active", False):
+            return
         if self._model is None or not self._model.is_loaded:
             return
         if self._worker or self._load_worker or self._viewer is None:  # no concurrent model replacement
@@ -1735,6 +1887,8 @@ class MainWindow(QMainWindow):
         self.statusBar().showMessage('Generation failed.')
 
     def _clear_paths(self) -> None:
+        if getattr(self, "_factory_active", False):
+            return
         if self._worker or self._load_worker:
             return
         if self._prog_timer:
@@ -1822,6 +1976,30 @@ class MainWindow(QMainWindow):
     # ------------------------------------------------------------------
     # Help / About
     # ------------------------------------------------------------------
+
+    def _show_current_workspace_help(self):
+        if getattr(self, '_factory_active', False):
+            self._show_factory_help()
+        else:
+            self._show_help()
+
+    def _show_factory_help(self):
+        self._show_help_page('Factory Workspace Guide', """
+        <h2>Factory Mode</h2><p>Ctrl+M switches workspaces without discarding models or paths.</p>
+        <p>Open STL, OBJ or STEP files, set quantities and source up-axis. Confirm source units;
+        coordinates are not automatically rescaled.</p>
+        <p>Use the Workpieces ribbon button to hide or display the fixed left panel.
+        Left-click selects; Ctrl+click adds to selection; Shift+click selects a list range.
+        Double-click fits the selection. Search filters the list, not the scene.</p>
+        <p>Use visibility checkboxes or Hide / Show for individual workpieces. Show All is in the panel.
+        Isolate / Restore preserves previous visibility. Delete removes selected workpieces after confirmation.
+        Visibility changes compact the preview layout; this is not a physical mounting layout.</p>
+        <p>Select one workpiece to configure Adaptive, Conform or Mesh Flow, pitch and standoff.
+        These settings are stored independently. Factory path generation, stands, mounting and exports are not available yet.</p>
+        <p>Ctrl+O opens models; Ctrl+H opens recent models; Ctrl+Home fits visible models;
+        F11 maximizes or restores the mesh view. Home on the ViewCube restores LEFT–TOP–FRONT.</p>
+        <p>Standard Mode retains its four path modes and existing export safety gates.
+        Factory preview does not establish robot reachability or collision safety.</p>""")
 
     def _show_help(self) -> None:
         dlg = QDialog(self)
@@ -1927,6 +2105,8 @@ class MainWindow(QMainWindow):
     # ------------------------------------------------------------------
 
     def _export_full_pack(self) -> None:
+        if getattr(self, "_factory_active", False):
+            return
         if self._worker or self._load_worker or self._coll_worker:
             QMessageBox.warning(self, 'Export unavailable', 'Wait until processing finishes.')
             return
@@ -1981,6 +2161,8 @@ class MainWindow(QMainWindow):
             self.statusBar().showMessage('Export failed.')
 
     def _export_json(self) -> None:
+        if getattr(self, "_factory_active", False):
+            return
         if not self._current_routes:
             QMessageBox.warning(self, 'Nothing to export', 'Generate a path first.')
             return
@@ -2002,6 +2184,8 @@ class MainWindow(QMainWindow):
                 self.statusBar().showMessage('Export failed.')
 
     def _export_csv(self) -> None:
+        if getattr(self, "_factory_active", False):
+            return
         if not self._current_routes:
             QMessageBox.warning(self, 'Nothing to export', 'Generate a path first.')
             return
@@ -2029,6 +2213,8 @@ class MainWindow(QMainWindow):
             dlg.save_settings()
 
     def _export_mesh(self) -> None:
+        if getattr(self, "_factory_active", False):
+            return
         if not self._current_routes:
             QMessageBox.warning(self, 'Nothing to export', 'Generate a path first.')
             return
@@ -2059,6 +2245,8 @@ class MainWindow(QMainWindow):
     }
 
     def _export_olp(self) -> None:
+        if getattr(self, "_factory_active", False):
+            return
         if self._worker or self._load_worker or self._coll_worker:
             QMessageBox.warning(self, 'Export unavailable', 'Wait until processing finishes.')
             return

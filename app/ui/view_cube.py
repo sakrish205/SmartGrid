@@ -145,8 +145,10 @@ class ViewCube(QWidget):
         cx = sum(x for x, _ in points) / len(points)
         cy = sum(y for _, y in points) / len(points)
         # Draw only complete readable words, never clipped fragments.
-        for size in (8, 7):
-            font = QFont('Segoe UI', size, QFont.Weight.DemiBold)
+        for size in (11, 10, 9, 8, 7, 6):
+            font = QFont('Segoe UI')
+            font.setPixelSize(size)
+            font.setWeight(QFont.Weight.DemiBold)
             fm = QFontMetricsF(font)
             width = max(fm.horizontalAdvance(label), fm.boundingRect(label).width()) + 2
             height = fm.height() + 1

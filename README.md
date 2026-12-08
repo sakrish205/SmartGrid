@@ -49,6 +49,19 @@ py -3.12 -m venv .venv\smartgrid
 The virtual environment stays local. Run setup again when requirements change. Internet access is needed for dependency installation, not regular use.
 </details>
 
+## Choose your workspace
+
+**Standard Mode** opens by default: prepare one model, generate a path, inspect coverage and export through the existing validation gates.
+
+**Factory Mode** prepares multiple workpieces and quantities in an independent preview workspace. Press **Ctrl+M** to switch without discarding either workspace. Use the fixed Workpieces sidebar to select, rename, hide, show, isolate and remove instances. The ribbon retains individual mode, pitch and standoff settings. Visible models automatically compact in the preview.
+
+```mermaid
+flowchart LR
+ A[Open models and quantities] --> B[Arrange preview] --> C[Manage and configure workpieces]
+```
+
+Factory physical mounting, path generation and exports are not yet available. Read the [Factory workspace guide](docs/FACTORY_GUIDE.md) for details and shortcuts.
+
 ## How it works
 
 ### 01 · Prepare the part

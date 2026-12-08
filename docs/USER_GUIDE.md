@@ -2,7 +2,7 @@
 
 [README](../README.md) · [Technical reference](TECHNICAL_REFERENCE.md) · [Algorithm reference](ALGORITHM_REFERENCE.md) · [Closeout](RELEASE_HISTORY.md)
 
-**V7.1.3 R6 — single-model workflow.** Factory Mode and multi-model work belong to V7.2.
+**Standard Mode** is the single-model path workflow described below. **Factory Mode** prepares multiple workpieces in a separate preview workspace; see the [Factory workspace guide](FACTORY_GUIDE.md). Ctrl+M switches modes; Ctrl+H opens Recent Models.
 
 Start with a workpiece, generate a geometric spray trajectory, then inspect it before taking it into your OLP environment.
 
