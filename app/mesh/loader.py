@@ -40,10 +40,23 @@ def _load_step(filepath: str, mesh_size_factor: float = 0.05, *, target_unit: st
     return mesh
 
 
-def load_mesh(filepath: str, *, step_target_unit: str | None = None) -> trimesh.Trimesh:
+def load_mesh(filepath: str, *, step_target_unit: str | None = None,
+              preserve_indexed_obj: bool = False) -> trimesh.Trimesh:
     """Load STL, OBJ, or STEP, repair winding/normals, validate."""
     if os.path.splitext(filepath)[1].lower() in ('.step', '.stp'):
         return _load_step(filepath) if step_target_unit is None else _load_step(filepath, target_unit=step_target_unit)
+    # Factory-only opt-in: retain explicit indices and signed shell winding
+    # for already closed, consistently oriented OBJ sources. Open or damaged
+    # OBJ inputs keep the existing repair path, as do STL and Standard Mode.
+    if preserve_indexed_obj and os.path.splitext(filepath)[1].lower() == '.obj':
+        import numpy as np
+        indexed = trimesh.load(filepath, force='mesh', process=False)
+        if (isinstance(indexed, trimesh.Trimesh) and len(indexed.faces) >= 4
+                and np.isfinite(indexed.vertices).all()
+                and indexed.is_watertight and indexed.is_winding_consistent
+                and np.all(indexed.area_faces > 0)):
+            indexed.metadata['_smartgrid_preserve_indexed_obj'] = True
+            return indexed
     raw = trimesh.load(filepath, force='mesh')
 
     # OBJ with material groups returns a Scene; merge into one Trimesh

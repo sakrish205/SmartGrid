@@ -190,3 +190,7 @@ The documentation closeout separates architecture, algorithm procedures and the 
 ### State-machine documentation closeout
 
 The [State Machine Reference](STATE_MACHINE_REFERENCE.md) records existing state domains, transition guards, worker lifecycle and proposed Phase C revision contracts. No application code or export policy is changed by this addition. The native Windows release regression remains the publication gate.
+
+## V7.2B.1 — Indexed OBJ maintenance
+
+Factory import preserves indexed connectivity and signed shell orientation for eligible closed OBJ sources. Existing STL and Standard Mode processing and validation gates remain unchanged. See [Indexed OBJ maintenance](INDEXED_OBJ_MAINTENANCE.md) for scope and limitations. Windows verification: 719 strict regression tests, including eight new tests, and the actual R5.7 source audit passed. The original v7.2B tag remains immutable; no Phase C implementation is included.

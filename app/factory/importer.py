@@ -46,7 +46,12 @@ class ImportWorker(QThread):
                     previous = self.cache.get(key)
                     if previous is not None: cache[key] = previous
                 if key not in cache:
-                    mesh = load_mesh(str(path), step_target_unit='MM') if unit=='STEP' else load_mesh(str(path))
+                    if unit=='STEP':
+                        mesh = load_mesh(str(path), step_target_unit='MM')
+                    elif path.suffix.lower()=='.obj':
+                        mesh = load_mesh(str(path), preserve_indexed_obj=True)
+                    else:
+                        mesh = load_mesh(str(path))
                     mesh = normalize_mesh_mm(mesh,unit)
                     self.progress.emit(f'Analyzing topology: {path.name}…')
                     topology = analyze_mesh(mesh, repair=self.repair, cancelled=self.isInterruptionRequested)

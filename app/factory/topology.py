@@ -165,7 +165,12 @@ def analyze_mesh(mesh, repair=True, cancelled=lambda:False):
     source_closed=bool(mesh.is_watertight); source_winding=bool(mesh.is_winding_consistent)
     v=source_v.copy(); f=source_f.copy(); source_ids=np.arange(len(f),dtype=np.int64)
     merged=duplicates=degenerate=rewound=seams=sheet_edges=fan_splits=0
-    if repair:
+    preserve_indexed=bool(mesh.metadata.get('_smartgrid_preserve_indexed_obj',False))
+    # Do not merge, reorient, cap or otherwise reconstruct an explicitly
+    # indexed closed OBJ. Geometric coincidence is still an ambiguity, not
+    # evidence of a verified solid. Keep its actual signed shell orientation.
+    repair_geometry=repair and not preserve_indexed
+    if repair_geometry:
         v,inverse=np.unique(v,axis=0,return_inverse=True); f=inverse.reshape(-1)[f]; merged=len(source_v)-len(v)
         tri=v[f]; cross=np.cross(tri[:,1]-tri[:,0],tri[:,2]-tri[:,0]); keep=np.any(cross!=0.,axis=1)
         degenerate=int(np.count_nonzero(~keep)); f=f[keep]; source_ids=source_ids[keep]
@@ -176,10 +181,15 @@ def analyze_mesh(mesh, repair=True, cancelled=lambda:False):
     diag=float(np.linalg.norm(np.ptp(source_v,axis=0))); cap_limit=min(1.,diag*.001)
     near_pairs,near_gap=diagnose_near_seams(v,f,min(.05,diag*1e-4),cancelled) if repair else (0,0.)
     groups=_component_groups(f); components=[]
-    if repair: groups,sheet_edges=_separate_sheet_groups(f,groups,cancelled)
+    if repair_geometry: groups,sheet_edges=_separate_sheet_groups(f,groups,cancelled)
     # Edge-disconnected components sharing vertices cannot be assumed to be separate manifold solids.
     used=[np.unique(f[g]) for g in groups]
     shared_count=np.bincount(np.concatenate(used),minlength=len(v)) if used else np.zeros(len(v),dtype=int)
+    coincident=np.zeros(len(v),dtype=bool)
+    if preserve_indexed:
+        referenced=np.unique(f)
+        _, inverse, counts=np.unique(v[referenced],axis=0,return_inverse=True,return_counts=True)
+        coincident[referenced]=counts[inverse.reshape(-1)]>1
     total_area=float(np.sum(mesh.area_faces))
     for index,(g,vids) in enumerate(zip(groups,used),1):
         _check(cancelled)
@@ -187,6 +197,7 @@ def analyze_mesh(mesh, repair=True, cancelled=lambda:False):
         c=trimesh.Trimesh(vertices=cv,faces=cf,process=False); notes=[]
         cluster,boundary,nonmanifold=_boundary_clusters(cv,cf)
         singular=int(np.count_nonzero(shared_count[vids]>1)); original_boundary=boundary
+        local_defects=0
         if cluster:
             simple=[x for x in cluster if len(x[0])==len(x[1]) and np.all(x[2]==2)]
             notes.append(f"Source boundary clusters: {len(cluster)}; simple cycles: {len(simple)}; "
@@ -195,22 +206,31 @@ def analyze_mesh(mesh, repair=True, cancelled=lambda:False):
         if singular:
             notes.append(f"{singular} vertex contacts with other edge-connected components; "
                          "component-local copies already separate their connectivity, but geometric touching remains ambiguous")
+        if preserve_indexed:
+            # Count distinct vertex identities at coincident coordinates, even
+            # within a single edge-connected component. Do not weld them.
+            contacts=int(np.count_nonzero(coincident[vids]))
+            if contacts:
+                singular=int(np.count_nonzero((shared_count[vids]>1)|coincident[vids]))
+                notes.append(f'{contacts} indexed vertices at repeated geometric coordinates; '
+                             'connectivity retained; geometric coincidence remains ambiguous')
         if nonmanifold:
             notes.append(f"{nonmanifold} edges with more than two incident faces; "
                          "automatic edge splitting would require an ambiguous sheet assignment and is not applied")
         if not nonmanifold:
             defects=_vertex_link_defects(cf)
+            local_defects=defects
             singular+=defects
-            if repair and defects:
+            if repair_geometry and defects:
                 cv,cf,splits=_split_vertex_fans(cv,cf); fan_splits+=splits
                 c=trimesh.Trimesh(vertices=cv,faces=cf,process=False)
                 cluster,boundary,nonmanifold=_boundary_clusters(cv,cf)
                 notes.append(f'{splits} independent vertex fan index split(s); exact coordinates retained; geometric touching remains ambiguous')
-        if repair and not nonmanifold and not c.is_winding_consistent:
+        if repair_geometry and not nonmanifold and not c.is_winding_consistent:
             trimesh.repair.fix_winding(c); rewound+=1
             cf=np.asarray(c.faces).copy(); cluster,boundary,nonmanifold=_boundary_clusters(cv,cf)
         caps=loops=0
-        if repair and orig_count>=3 and boundary and not nonmanifold and not singular and c.is_winding_consistent and cap_limit>0:
+        if repair_geometry and orig_count>=3 and boundary and not nonmanifold and not singular and c.is_winding_consistent and cap_limit>0:
             new,loops=_small_caps(cv,cf,cluster,cap_limit,cancelled)
             if len(new):
                 trial=np.vstack((cf,new)); tc=trimesh.Trimesh(vertices=cv,faces=trial,process=False)
@@ -223,14 +243,18 @@ def analyze_mesh(mesh, repair=True, cancelled=lambda:False):
                 else: loops=0
         winding=bool(c.is_winding_consistent)
         volume=None
-        if not boundary and not nonmanifold and not singular and winding:
+        if (not boundary and not nonmanifold and winding
+                and (not singular or (preserve_indexed and not local_defects))):
             tri=cv[cf]-cv.mean(axis=0)
             vol=float(np.einsum('ij,ij->i',tri[:,0],np.cross(tri[:,1],tri[:,2])).sum()/6.)
             scale=float(np.linalg.norm(np.ptp(cv,axis=0)))
             floor=max(1e-15,np.finfo(float).eps*scale**3*32.)
-            if repair and vol < -floor:
+            if repair_geometry and vol < -floor:
                 cf=cf[:,[0,2,1]].copy(); vol=-vol; rewound+=1
             if vol>floor: volume=vol
+            elif preserve_indexed and vol < -floor:
+                volume=vol
+                notes.append('Negative signed shell volume preserved; cavity containment not certified')
             else: notes.append('No positive enclosed volume established')
         area=float(c.area)
         # Tiny disconnected pieces are retained in source collision checks.
@@ -246,4 +270,7 @@ def analyze_mesh(mesh, repair=True, cancelled=lambda:False):
     notes=(f'Small-hole diagnostic cap limit: {cap_limit:.4g} mm; simple planar convex loops of 3–32 corners only.',
            'No vertex movement, global remeshing, convex-hull replacement or large-hole filling. Exact seam retriangulation only. '
            'Closed components pass edge/vertex-link, winding and signed-volume checks; global self-intersection is not exhaustively established.')
+    if preserve_indexed:
+        notes+=('Indexed OBJ connectivity and signed orientation preserved; automatic geometric repairs bypassed for this closed source. '
+                'Coincident coordinates and negative shells remain unresolved for solid containment.',)
     return TopologyReport(bool(repair),len(source_f),len(source_v),merged,duplicates,degenerate,rewound,tuple(components),source_closed,source_winding,notes,seams,sheet_edges,fan_splits,near_pairs,near_gap)
