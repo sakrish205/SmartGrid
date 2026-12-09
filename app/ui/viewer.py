@@ -8,6 +8,7 @@ from pyvistaqt import QtInteractor
 from PySide6.QtWidgets import QWidget, QVBoxLayout, QHBoxLayout, QMenu
 from PySide6.QtGui import QAction
 from PySide6.QtCore import Qt
+from shiboken6 import isValid
 
 try:
     from vtkmodules.vtkRenderingCore import vtkCellPicker
@@ -69,6 +70,7 @@ class MeshViewer(QWidget):
 
         self._colors: dict[str, str] = dict(_COLOR_DEFAULTS)
 
+        self._closing = False
         self.plotter = QtInteractor(self)
         self.plotter.set_background(self._colors['background'])
         viewport_row = QHBoxLayout()
@@ -97,6 +99,19 @@ class MeshViewer(QWidget):
 
         self.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self.customContextMenuRequested.connect(self._show_view_menu)
+
+    def shutdown(self) -> None:
+        """Close the native renderer once, on the GUI thread, before Qt teardown."""
+        if self._closing:
+            return
+        self._closing = True
+        if isValid(self._view_cube):
+            self._view_cube.shutdown()
+        if isValid(self.plotter):
+            self.plotter.removeEventFilter(self)
+            self._remove_vtk_observers()
+            # QtInteractor owns its interactor, timers and render-window finalization.
+            self.plotter.close()
 
     # ------------------------------------------------------------------
     # View context menu

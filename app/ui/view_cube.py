@@ -2,6 +2,7 @@
 from PySide6.QtCore import Qt, QPoint, QPointF, QRect, QRectF, QTimer, QEvent
 from PySide6.QtGui import QColor, QFont, QPainter, QPen, QPolygonF, QRegion, QFontMetricsF
 from PySide6.QtWidgets import QWidget, QToolButton
+from shiboken6 import isValid
 from app.ui.view_cube_geometry import orientation, tiles, home_target
 from app.ui.view_cube_overlay import overlay_origin, label_fits
 
@@ -13,8 +14,10 @@ class ViewCube(QWidget):
         self.setFixedSize(148, 196)
         # A native child can stack above the VTK native render window.
         # The mask exposes the renderer outside the visible controls.
+        self.setAttribute(Qt.WidgetAttribute.WA_DontCreateNativeAncestors, True)
         self.setAttribute(Qt.WidgetAttribute.WA_NativeWindow, True)
         self._viewport = None
+        self._closing = False
         self._active = False
         self.setMouseTracking(True)
         self.setToolTip('View only: faces, edges, corners or drag to orbit')
@@ -40,14 +43,28 @@ class ViewCube(QWidget):
         viewport.installEventFilter(self)
         self._place()
 
+    def shutdown(self):
+        """Detach before the renderer or its parent is destroyed."""
+        if self._closing:
+            return
+        self._closing = True
+        self._active = False
+        self._timer.stop()
+        viewport, self._viewport = self._viewport, None
+        if viewport is not None and isValid(viewport):
+            viewport.removeEventFilter(self)
+        self.hide()
+
     def eventFilter(self, obj, event):
+        if self._closing or not isValid(self.viewer):
+            return False
         if obj is self._viewport and event.type() in (QEvent.Type.Resize, QEvent.Type.Move, QEvent.Type.Show, QEvent.Type.Hide):
             self._place()
         return super().eventFilter(obj, event)
 
     def _place(self):
         v = self._viewport
-        if v is None:
+        if self._closing or v is None or not isValid(v) or not isValid(self.viewer):
             return
         p = v.mapTo(self.viewer, QPoint(0, 0))
         self.move(*overlay_origin(p.x(), p.y(), v.width(), v.height(), self.width(), self.height()))
@@ -78,7 +95,9 @@ class ViewCube(QWidget):
         self._place(); self._sync()
 
     def showEvent(self, event):
-        super().showEvent(event); self._timer.start()
+        super().showEvent(event)
+        if not self._closing:
+            self._timer.start()
 
     def hideEvent(self, event):
         self._timer.stop(); super().hideEvent(event)
@@ -88,7 +107,7 @@ class ViewCube(QWidget):
         return data.up_axis if data is not None else 2
 
     def _sync(self):
-        if not self.isVisible():
+        if self._closing or not isValid(self.viewer) or not self.isVisible():
             return
         background = QColor(self.viewer._colors['background'])
         if background != self._background:
@@ -116,6 +135,8 @@ class ViewCube(QWidget):
             self.update()
 
     def paintEvent(self, event):
+        if self._closing or not isValid(self.viewer):
+            return
         p = QPainter(self); p.setRenderHint(QPainter.RenderHint.Antialiasing)
         p.fillRect(self.rect(), QColor(self.viewer._colors['background']))
         for target, poly, label, shade, region in self._polygons:

@@ -1,8 +1,14 @@
 # SmartGrid — Illustrated user guide
 
+[Mathematical reference](MATHEMATICAL_REFERENCE.md) — equations, symbols, units, tolerances and source functions.
+
+**Current Factory baseline:** V7.2B5.5, scope frozen 10 December 2026. [Release evidence](RELEASE_HISTORY.md#phase-b-scope-freeze--10-december-2026) · [Phase C handover](PHASE_C_HANDOVER.md). Older candidate descriptions are historical; the final correction section governs current behavior.
+
 [README](../README.md) · [Technical reference](TECHNICAL_REFERENCE.md) · [Algorithm reference](ALGORITHM_REFERENCE.md) · [Closeout](RELEASE_HISTORY.md)
 
-**Standard Mode** is the single-model path workflow described below. **Factory Mode** prepares multiple workpieces in a separate preview workspace; see the [Factory workspace guide](FACTORY_GUIDE.md). Ctrl+M switches modes; Ctrl+H opens Recent Models.
+**Standard Mode** is the single-model path workflow described below. **Factory Mode** prepares multiple workpieces with automatic grid arrangement, configurable virtual stands and mounting in a separate workspace. Select units during import, use Factory Setup (Arrange → Mount → Review) and global path settings with per-workpiece overrides; see the [Factory workspace guide](FACTORY_GUIDE.md).
+
+Ctrl+M switches modes; Ctrl+H opens Recent Models.
 
 Start with a workpiece, generate a geometric spray trajectory, then inspect it before taking it into your OLP environment.
 
@@ -56,7 +62,9 @@ flowchart LR
 
 ![Mesh Flow conceptual geometry](images/mesh-flow.svg)
 
-**Plan across the exterior.** The directional exterior envelope and uniform raster family remain distinct from Conform. The planner may improve support fits or try a bounded uniform shifted family in eligible fragmented regions. Candidate quality, sampled coverage and existing geometry/export gates remain mandatory; otherwise retain the reference or report failure.
+**Plan across the exterior.** The directional exterior envelope and uniform raster family remain distinct from Conform. The planner may improve support fits or try a bounded uniform shifted family in eligible fragmented regions.
+
+Candidate quality, sampled coverage and existing geometry/export gates remain mandatory; otherwise retain the reference or report failure.
 
 **Planning sequence:** Exterior ownership → directional envelope → uniform raster/support fits → candidate and route validation.
 
@@ -70,11 +78,15 @@ flowchart LR
  A[Set pitch and standoff] --> B[Generate] --> C[Inspect passes and transfers]
 ```
 
-Use Ctrl+G or F5. Regenerate when geometric settings change. Inspect waypoints, direction and orientation, and show connectors when reviewing travel. Coverage is available for Adaptive, Conform and Mesh Flow; green is covered, yellow partial, red missed, grey excluded/unselected. Help → Coverage Report explains the estimate. Nominal pitch is not a calibrated spray footprint. Clearance approximates the nozzle, not the complete robot.
+Use Ctrl+G or F5. Regenerate when geometric settings change. Inspect waypoints, direction and orientation, and show connectors when reviewing travel. Coverage is available for Adaptive, Conform and Mesh Flow; green is covered, yellow partial, red missed, grey excluded/unselected.
+
+Help → Coverage Report explains the estimate. Nominal pitch is not a calibrated spray footprint. Clearance approximates the nozzle, not the complete robot.
 
 ### Display controls
 
-Grid OFF hides Conform reference/standoff planes and Adaptive reference/grid overlays. Show Connectors OFF hides connector lines and connector-only waypoint markers; paint waypoints remain subject to the waypoint setting. The compact ViewCube provides camera navigation; Home restores the isometric orientation. Narrow projected face labels may be omitted; hover for identification.
+Grid OFF hides Conform reference/standoff planes and Adaptive reference/grid overlays. Show Connectors OFF hides connector lines and connector-only waypoint markers; paint waypoints remain subject to the waypoint setting. The compact ViewCube provides camera navigation; Home restores the isometric orientation.
+
+Narrow projected face labels may be omitted; hover for identification.
 
 ### Read the coverage report
 
@@ -98,3 +110,33 @@ Do not execute unvalidated outputs. Actual gun timing, reachability, joint limit
 ## Help inside SmartGrid
 
 Use Help → How to Use SmartGrid, Path Modes Guide, Path Generation Formulas, Robot Settings Help, View Settings Help or Coverage Report. The formula page retains detailed implemented equations. See the technical reference for conventions and limitations.
+
+### Earlier topology processing (historical baseline)
+
+Automatic Mesh Repair in Factory Settings applies to subsequent imports. Exact-coordinate cleanup and component winding correction operate on an auxiliary containment representation. Original source files and contact, paint and interference triangles are retained.
+
+Small inferred boundary caps are diagnostic only, not proof of a closed source solid. Closed oriented components are checked independently; detached fragments outside the reviewed fixture scope remain in surface checks. Large openings and ambiguous non-manifold geometry remain unresolved.
+
+Global self-intersection is not exhaustively certified. Workpiece topology summaries and detailed review reports describe remaining defects and repair outcomes. Directional mounting uses bounded alternative contact seeds. Geometric review is not mechanical certification.
+
+### Current Factory mesh processing and review
+
+Keep Automatic Mesh Repair enabled in Factory Mode Settings and reimport the original files to see reconstructed working geometry. Exact seam and independent connectivity repairs do not move original vertices. Any orange closure patches are diagnostic display only and are excluded from paint targets and mounting picks.
+
+Not every open shell can be made into a reliable closed solid. Use the workpiece context menu → Model representation if the CAD intent is known; Auto is the default, and declaring a surface does not remove containment uncertainty.
+
+Automatic adaptive fixtures retain their independently calculated main post width. A narrower contact pad may connect through a separate tapered adapter. Apply remains a provisional geometric proposal. Lock & Validate checks the complete support assembly, the original surface and the locked arrangement.
+
+Show Details now groups workpieces with expandable findings and topology components; Copy Report retains the full text. The Review panel also reports eligibility for the future Phase C geometric preview. VALID or topology-only UNCERTAIN may be eligible, but Phase B does not generate Factory robot paths.
+
+Any other uncertainty or invalid geometry blocks eligibility. No executable robot output is authorized by this review.
+
+## Factory quick start — current workflow
+
+1. Switch with Ctrl+M; import models and quantities with correct units and source up-axis.
+2. In Factory Settings, keep Automatic Mesh Repair enabled for subsequent imports. Use Model representation in the unlocked Workpieces context menu to record intended surface/solid type if known.
+3. Arrange with physical gaps; choose a mount direction, stand type, height and XYZ rotations; Apply to create a provisional fixture.
+4. Inspect the post, pad and adapter, then Lock & Validate. Open Show Details and expand findings; Copy Report for support.
+5. If the result is INVALID or uncertainty is not exclusively TOP-001, correct the arrangement before further planning. Topology-only uncertainty supports restricted *future* geometric preview eligibility, not executable export.
+
+The Factory workflow is documented in the [Factory guide](FACTORY_GUIDE.md). Standard Mode still provides the four existing path modes and its established export gates. Factory path generation is planned for Phase C.

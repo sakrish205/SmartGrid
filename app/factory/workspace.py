@@ -3,6 +3,8 @@ from dataclasses import dataclass, field, replace
 from uuid import uuid4
 from pathlib import Path
 import numpy as np
+from .layout import LayoutConfig, propose_transforms
+from .validation import Report, Status
 
 @dataclass
 class PaintSettings:
@@ -24,6 +26,11 @@ class Workpiece:
     regions: set = field(default_factory=set)
     visible: bool = True
     revision: int = 0
+    fixture: object = None
+    fixture_visible: bool = True
+    source_unit: str | None = None  # None = legacy/unconfirmed; otherwise geometry already in mm
+    individual_path: bool = False
+    surface_intent: str = "AUTO"  # metadata only; never waives containment
 
 
 def rigid_matrix(value):
@@ -49,6 +56,11 @@ class Workspace:
         self.selected_ids = set()
         self.revision = 0
         self._isolation = None
+        self.layout_config = LayoutConfig()
+        self.global_settings = PaintSettings()
+        self.layout_locked = False
+        self.layout_plan = None
+        self.layout_report = Report(Status.NOT_CHECKED)
 
     def ordered_models(self):
         return tuple(self._models.values())
@@ -73,6 +85,8 @@ class Workspace:
         self.active_id = active if active in ids else next((m for m in self._models if m in ids), None)
 
     def add(self, model):
+        if self.layout_locked:
+            raise ValueError("Unlock the layout before importing")
         if model.model_id in self._models:
             raise ValueError('Duplicate model ID')
         if any(m.name.casefold() == model.name.casefold() for m in self._models.values()):
@@ -80,7 +94,19 @@ class Workspace:
         model.transform = rigid_matrix(model.transform)
         if self._isolation is not None:
             self.restore_visibility()
+        if model.source_unit is not None:
+            from .units import source_unit_for
+            source_unit_for(model.source,model.source_unit)
+            if not model.individual_path: self._set_path(model,self._path_values(self.global_settings))
         self._models[model.model_id] = model
+        # UI imports are normalized before preprocessing. Legacy/programmatic
+        # callers can still create unconfirmed geometry, but cannot lock it.
+        confirmed=all(m.source_unit is not None for m in self.ordered_models())
+        cfg=self.layout_config
+        self.layout_config = replace(cfg, confirmed_mm=confirmed,
+                                     gap_x=(300. if cfg.gap_x is None else cfg.gap_x) if confirmed else cfg.gap_x,
+                                     gap_y=(300. if cfg.gap_y is None else cfg.gap_y) if confirmed else cfg.gap_y)
+        self.invalidate_layout()
         if self.active_id is None:
             self.activate(model.model_id)
         self.revision += 1
@@ -89,6 +115,7 @@ class Workspace:
         if self._isolation is not None:
             self.restore_visibility()
         model = self._models.pop(model_id)
+        self.invalidate_layout()
         self.selected_ids.discard(model_id)
         if self.active_id == model_id:
             self.select(self.selected_ids or set(list(self._models)[:1]))
@@ -98,13 +125,25 @@ class Workspace:
     def clear(self):
         self._isolation = None
         self._models.clear()
+        self.layout_locked = False
+        self.layout_config = LayoutConfig()
+        self.layout_plan = None
+        self.invalidate_layout()
         self.selected_ids.clear()
         self.active_id = None
         self.revision += 1
 
     def set_transform(self, model_id, value):
+        if self.layout_locked: raise ValueError('Unlock positions before transforming workpieces')
+        model=self.get(model_id); T=rigid_matrix(value)
+        if model.fixture is not None and (not np.array_equal(T[:3,:3],model.transform[:3,:3]) or T[2,3]!=model.transform[2,3]):
+            raise ValueError('Use Mount to change a mounted rotation or elevation')
+        self._commit_transform(model_id,T)
+
+    def _commit_transform(self, model_id, value):
         model = self.get(model_id)
         model.transform = rigid_matrix(value)
+        self.invalidate_layout()
         model.revision += 1
         self.revision += 1
 
@@ -118,6 +157,7 @@ class Workspace:
 
     def set_visible(self, model_id, visible):
         self.get(model_id).visible = bool(visible)
+        if not self.layout_locked: self.invalidate_layout()
         if self._isolation is not None:
             self._isolation[model_id] = bool(visible)
 
@@ -134,6 +174,7 @@ class Workspace:
         self.isolate_many([model_id])
 
     def isolate_many(self, ids):
+        if not self.layout_locked: self.invalidate_layout()
         ids = set(ids)
         if not ids or not ids.issubset(self._models): raise ValueError("Invalid isolation selection")
         if self._isolation is None:
@@ -142,18 +183,169 @@ class Workspace:
             m.visible = m.model_id in ids
 
     def restore_visibility(self):
+        if not self.layout_locked: self.invalidate_layout()
         if self._isolation is not None:
             for m in self.ordered_models():
                 m.visible = self._isolation.get(m.model_id, True)
             self._isolation = None
 
     def show_all(self):
+        if not self.layout_locked: self.invalidate_layout()
         self._isolation = None
         for m in self.ordered_models():
             m.visible = True
 
+    def set_surface_intent(self,ids,intent):
+        if self.layout_locked: raise ValueError('Unlock before changing representation intent')
+        if intent not in ('AUTO','OPEN_SURFACE','SOLID'): raise ValueError('Unknown representation intent')
+        ids=set(ids)
+        if not ids or not ids.issubset(self._models): raise ValueError('Select valid workpieces')
+        changed=False
+        for mid in ids:
+            model=self.get(mid)
+            if model.surface_intent!=intent:
+                model.surface_intent=intent; model.revision+=1; changed=True
+        if changed: self.invalidate_layout(); self.revision+=1
+
+    def preview_eligibility(self):
+        from .validation import preview_eligibility
+        if not self._models or not self.layout_config.confirmed_mm or any(m.fixture is None for m in self.ordered_models()):
+            return False, 'All workpieces must have confirmed units and fixtures.'
+        return preview_eligibility(self.layout_report, self.layout_locked, self.revision, tuple(self._models))
+
+    def invalidate_layout(self):
+        self.layout_report = Report(Status.NOT_CHECKED)
+
+    def _apply_layout(self, transforms, plan):
+        # Validate every proposed matrix before changing the first workpiece.
+        checked = {mid: rigid_matrix(t) for mid,t in transforms.items()}
+        for mid,t in checked.items():
+            if not np.array_equal(t,self.get(mid).transform):
+                self._commit_transform(mid,t)
+        self.layout_plan = plan
+
+    def arrange_preview(self):
+        if self.layout_locked:
+            return self.layout_plan
+        visible = tuple(m for m in self.ordered_models() if m.visible)
+        config=self.layout_config if self.layout_config.confirmed_mm else replace(self.layout_config,gap_x=None,gap_y=None)
+        transforms,plan = propose_transforms(visible,config)
+        self._apply_layout(transforms,plan)
+        return plan
+
+    def configure_layout(self, config, locked=False):
+        if not config.confirmed_mm and (config.gap_x is not None or config.gap_y is not None):
+            raise ValueError('Confirm source coordinates before using physical clearance')
+        if locked and not config.confirmed_mm:
+            raise ValueError('Confirm millimetre source coordinates before locking positions')
+        if self.layout_locked and locked:
+            if config != self.layout_config:
+                raise ValueError('Unlock positions before changing layout settings')
+            return self.layout_plan
+        models = self.ordered_models() if locked else tuple(m for m in self.ordered_models() if m.visible)
+        if locked and not models:
+            raise ValueError('Cannot lock an empty workspace')
+        transforms,plan = propose_transforms(models,config)
+        self._apply_layout(transforms,plan)
+        self.layout_config = config
+        self.layout_locked = bool(locked)
+        self.invalidate_layout()
+        self.revision += 1
+        return plan
+
+    def mount_models(self, ids, spec):
+        """Synchronous B4 preview API for non-GUI callers; GUI uses a worker."""
+        from .mounting import propose_mount
+        if self.layout_locked:
+            raise ValueError('Unlock positions before mounting')
+        if not self.layout_config.confirmed_mm:
+            raise ValueError('Import workpieces with confirmed source units before mounting')
+        ids = set(ids)
+        if not ids or not ids.issubset(self._models):
+            raise ValueError('Select valid workpieces')
+        if spec.seed is not None and len(ids)!=1:
+            raise ValueError('A manual triangle applies to one workpiece only')
+        proposed = []
+        for m in self.ordered_models():
+            if m.model_id in ids:
+                T,fixture = propose_mount(m,spec)
+                candidate = replace(m,transform=rigid_matrix(T),fixture=fixture)
+                proposed.append(candidate)
+            else:
+                proposed.append(m)
+        transforms,plan=propose_transforms((m for m in proposed if m.visible),self.layout_config)
+        checked={mid:rigid_matrix(t) for mid,t in transforms.items()}
+        for candidate in proposed:
+            mid=candidate.model_id
+            if mid in ids:
+                m=self.get(mid)
+                m.fixture=candidate.fixture
+                m.settings.paint_mounting_face=spec.include_face
+                self._commit_transform(mid,checked.get(mid,candidate.transform))
+            elif mid in checked and not np.array_equal(checked[mid],candidate.transform):
+                self._commit_transform(mid,checked[mid])
+        self.layout_plan=plan
+        self.invalidate_layout()
+        self.revision+=1
+
+    def commit_preview_mounts(self, result, ids, revision):
+        """Commit a provisional worker result only if its immutable batch is still current."""
+        if self.layout_locked or revision!=self.revision:
+            raise ValueError('Workspace changed; mounting result discarded')
+        proposed,transforms,plan=result; ids=set(ids)
+        if tuple(m.model_id for m in proposed)!=tuple(self._models) or ids!=self.selected_ids:
+            raise ValueError('Workpiece selection changed; mounting result discarded')
+        # Validate all matrices and expected geometry before the first write.
+        checked={mid:rigid_matrix(T) for mid,T in transforms.items()}
+        for candidate in proposed:
+            live=self.get(candidate.model_id)
+            if live.geometry is not candidate.geometry or live.visible!=candidate.visible or live.revision!=candidate.revision:
+                raise ValueError('Workpiece changed; mounting result discarded')
+            if candidate.model_id in ids:
+                if candidate.fixture is None: raise ValueError('Missing preview fixture')
+                checked.setdefault(candidate.model_id,rigid_matrix(candidate.transform))
+        for candidate in proposed:
+            mid=candidate.model_id; m=self.get(mid)
+            if mid in ids:
+                m.fixture=candidate.fixture
+                m.settings.paint_mounting_face=candidate.fixture.spec.include_face
+                self._commit_transform(mid,checked[mid])
+            elif mid in checked and not np.array_equal(checked[mid],m.transform):
+                self._commit_transform(mid,checked[mid])
+        self.layout_plan=plan; self.invalidate_layout(); self.revision+=1
+
+    def unmount_models(self, ids):
+        if self.layout_locked:
+            raise ValueError('Unlock positions before removing stands')
+        ids=set(ids)
+        if not ids or not ids.issubset(self._models):
+            raise ValueError('Select valid workpieces')
+        proposed=[]
+        for m in self.ordered_models():
+            if m.model_id in ids:
+                up=int(m.geometry.up_axis)
+                T=np.eye(4); T[:3,:3]=np.eye(3)[[(up+1)%3,(up+2)%3,up]]
+                T[:2,3]=m.transform[:2,3]
+                candidate=replace(m,transform=T,fixture=None)
+                lo,_=world_bounds(candidate); T[2,3]-=lo[2]
+                proposed.append(candidate)
+            else: proposed.append(m)
+        transforms,plan=propose_transforms((m for m in proposed if m.visible),self.layout_config)
+        checked={mid:rigid_matrix(t) for mid,t in transforms.items()}
+        for candidate in proposed:
+            mid=candidate.model_id
+            if mid in ids:
+                m=self.get(mid); m.fixture=None; m.settings.paint_mounting_face=False
+                self._commit_transform(mid,checked.get(mid,candidate.transform))
+            elif mid in checked and not np.array_equal(checked[mid],candidate.transform):
+                self._commit_transform(mid,checked[mid])
+        self.layout_plan=plan
+        self.invalidate_layout()
+        self.revision+=1
+
     def compact_preview(self):
-        """Close removed slots, preserving rotations and Y/Z translation."""
+        """Legacy Phase A helper, retained for existing callers/tests."""
+        if self.layout_locked: return
         cursor = 0.0
         for model in self.ordered_models():
             if not model.visible: continue
@@ -165,7 +357,56 @@ class Workspace:
                 self.set_transform(model.model_id, matrix)
             cursor = world_bounds(model)[1][0]
 
-    def make_instances(self, source, geometry, count, settings):
+    def set_global_path(self, **values):
+        """Update inheriting workpieces, never their mounting eligibility."""
+        self._check_path_values(values)
+        for key,value in values.items(): setattr(self.global_settings,key,value)
+        for m in self.ordered_models():
+            if not m.individual_path: self._set_path(m,values)
+
+    @staticmethod
+    def _check_path_values(values):
+        for key,value in values.items():
+            if key=='mode':
+                if value not in ('Adaptive','Conform','Mesh Flow'): raise ValueError('Unknown Factory path mode')
+            elif key in ('pitch_mm','standoff_mm'):
+                if not np.isfinite(value) or (value<=0 if key=='pitch_mm' else value<0):
+                    raise ValueError('Invalid path distance')
+            elif key=='direction':
+                if value not in ('horizontal','vertical'): raise ValueError('Unknown path direction')
+            elif key=='sweep':
+                if value not in ('CW','CCW'): raise ValueError('Unknown sweep')
+            else: raise ValueError('Not a global path parameter')
+
+    @staticmethod
+    def _path_values(settings):
+        return {k:getattr(settings,k) for k in ('mode','pitch_mm','standoff_mm','direction','sweep')}
+
+    @staticmethod
+    def _set_path(model, values):
+        if any(getattr(model.settings,k)!=v for k,v in values.items()):
+            for k,v in values.items(): setattr(model.settings,k,v)
+            model.revision+=1
+
+    def set_individual_path(self, ids, use_individual, values=None):
+        ids=set(ids)
+        if not ids or not ids.issubset(self._models): raise ValueError('Select valid workpieces')
+        if values is not None: self._check_path_values(values)
+        for m in self.ordered_models():
+            if m.model_id not in ids: continue
+            changed=m.individual_path!=bool(use_individual)
+            if use_individual:
+                if values is not None: self._set_path(m,values)
+                # Otherwise preserve the workpiece's current effective values.
+            else: self._set_path(m,self._path_values(self.global_settings))
+            m.individual_path=bool(use_individual)
+            if changed: m.revision+=1
+
+    def make_instances(self, source, geometry, count, settings=None, source_unit=None):
+        if settings is None: settings=self.global_settings
+        if source_unit is not None:
+            from .units import source_unit_for
+            source_unit_for(source,source_unit)
         if type(count) is not int or not 1 <= count <= 99:
             raise ValueError('Quantity must be 1–99')
         lo, hi = np.asarray(geometry.bbox_min, float), np.asarray(geometry.bbox_max, float)
@@ -189,7 +430,7 @@ class Workspace:
                 index += 1
             name = f'{index:02d} — {stem}'
             names.add(name.casefold())
-            model = Workpiece(source, name, geometry, settings=replace(settings))
+            model = Workpiece(source, name, geometry, settings=replace(settings),source_unit=source_unit)
             model.transform[:3,:3] = rotation
             low, high = world_bounds(model)
             gap = max(float(np.max(high-low))*0.15, 1e-6)

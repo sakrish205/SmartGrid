@@ -3,7 +3,7 @@ import os
 import trimesh
 
 
-def _load_step(filepath: str, mesh_size_factor: float = 0.05) -> trimesh.Trimesh:
+def _load_step(filepath: str, mesh_size_factor: float = 0.05, *, target_unit: str | None = None) -> trimesh.Trimesh:
     """Tessellate a STEP file via gmsh.
 
     mesh_size_factor controls triangle density relative to the model bounding box:
@@ -16,30 +16,34 @@ def _load_step(filepath: str, mesh_size_factor: float = 0.05) -> trimesh.Trimesh
     # interruptible=False: skip gmsh's SIGINT handler install, which only
     # works on the main thread — load_mesh runs in a background QThread.
     gmsh.initialize(interruptible=False)
-    gmsh.option.setNumber('General.Verbosity', 0)
-    gmsh.model.occ.importShapes(filepath)
-    gmsh.model.occ.synchronize()
-    # Prevent over-tessellation on large/complex CAD by setting a minimum element size
-    bbox = gmsh.model.getBoundingBox(-1, -1)  # (xmin,ymin,zmin,xmax,ymax,zmax)
-    diagonal = ((bbox[3]-bbox[0])**2 + (bbox[4]-bbox[1])**2 + (bbox[5]-bbox[2])**2) ** 0.5
-    min_size = max(diagonal * mesh_size_factor, 0.5)
-    gmsh.option.setNumber('Mesh.CharacteristicLengthMin', min_size)
-    gmsh.model.mesh.generate(2)
-    _, coords, _ = gmsh.model.mesh.getNodes()
-    verts = coords.reshape(-1, 3)
-    _, _, conn = gmsh.model.mesh.getElements(2)   # triangles
-    faces = conn[0].reshape(-1, 3).astype(np.int64) - 1  # gmsh is 1-indexed
-    gmsh.finalize()
+    try:
+        gmsh.option.setNumber('General.Verbosity', 0)
+        if target_unit is not None:
+            gmsh.option.setString('Geometry.OCCTargetUnit',target_unit)
+        gmsh.model.occ.importShapes(filepath)
+        gmsh.model.occ.synchronize()
+        # Prevent over-tessellation on large/complex CAD by setting a minimum element size
+        bbox = gmsh.model.getBoundingBox(-1, -1)  # (xmin,ymin,zmin,xmax,ymax,zmax)
+        diagonal = ((bbox[3]-bbox[0])**2 + (bbox[4]-bbox[1])**2 + (bbox[5]-bbox[2])**2) ** 0.5
+        min_size = max(diagonal * mesh_size_factor, 0.5)
+        gmsh.option.setNumber('Mesh.CharacteristicLengthMin', min_size)
+        gmsh.model.mesh.generate(2)
+        _, coords, _ = gmsh.model.mesh.getNodes()
+        verts = coords.reshape(-1, 3)
+        _, _, conn = gmsh.model.mesh.getElements(2)   # triangles
+        faces = conn[0].reshape(-1, 3).astype(np.int64) - 1  # gmsh is 1-indexed
+    finally:
+        gmsh.finalize()
     # gmsh output is already clean — skip expensive process=True repair
     mesh = trimesh.Trimesh(vertices=verts, faces=faces, process=False)
     trimesh.repair.fix_normals(mesh)
     return mesh
 
 
-def load_mesh(filepath: str) -> trimesh.Trimesh:
+def load_mesh(filepath: str, *, step_target_unit: str | None = None) -> trimesh.Trimesh:
     """Load STL, OBJ, or STEP, repair winding/normals, validate."""
     if os.path.splitext(filepath)[1].lower() in ('.step', '.stp'):
-        return _load_step(filepath)
+        return _load_step(filepath) if step_target_unit is None else _load_step(filepath, target_unit=step_target_unit)
     raw = trimesh.load(filepath, force='mesh')
 
     # OBJ with material groups returns a Scene; merge into one Trimesh

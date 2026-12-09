@@ -547,6 +547,7 @@ class MainWindow(QMainWindow):
 
         self._coverage_result = None
         self._coverage_context = None
+        self._closing = False
         self._factory_active = False
         self._factory = None
         self._build_ui()
@@ -622,12 +623,14 @@ class MainWindow(QMainWindow):
 
     def _init_viewer(self) -> None:
         """Kick off background import worker; main thread stays live throughout."""
+        if getattr(self, "_closing", False): return
         self._import_worker = _ViewerImportWorker()
         self._import_worker.done.connect(self._create_viewer)
         self._import_worker.error.connect(self._on_viewer_import_error)
         self._import_worker.start()
 
     def _on_viewer_import_error(self, message: str) -> None:
+        if getattr(self, "_closing", False): return
         self._viewer_placeholder.setText('Viewer initialization failed.')
         self.statusBar().showMessage('Viewer initialization failed.')
         QMessageBox.critical(self, 'Viewer initialization error', message)
@@ -638,11 +641,12 @@ class MainWindow(QMainWindow):
 
     def _create_viewer(self) -> None:
         """Main-thread only: construct the Qt/VTK widget using warmed imports."""
+        if getattr(self, "_closing", False): return
         from app.ui.viewer import MeshViewer
         started = _startup_clock()
         # No empty MeshModel is needed. The load worker creates the model.
         try:
-            self._viewer = MeshViewer()
+            self._viewer = MeshViewer(self.centralWidget())
         except Exception as exc:
             _STARTUP_LOG.exception('Viewer construction failed')
             self._on_viewer_import_error(f'{type(exc).__name__}: {exc}')
@@ -757,6 +761,8 @@ class MainWindow(QMainWindow):
         switch_action.triggered.connect(lambda: self._switch_factory(not self._factory_active))
         self._workspace_mode_menu.addSeparator()
         self._workspace_mode_menu.addAction(switch_action)
+        self._factory_settings_action=self._workspace_mode_menu.addAction('Factory Mode Settings...', self._open_factory_settings)
+        self._factory_settings_action.setVisible(False)
         help_menu = mb.addMenu('Help')
         help_menu.addAction('How to Use SmartGrid...', self._show_current_workspace_help)
         help_menu.addAction('Factory Workspace Guide...', self._show_factory_help)
@@ -918,8 +924,12 @@ class MainWindow(QMainWindow):
             pass
 
     def closeEvent(self, event) -> None:
-        if self._factory is not None:
-            self._factory.shutdown()
+        if self._closing:
+            event.accept()
+            return
+        self._closing = True
+        if self._prog_timer is not None:
+            self._prog_timer.stop()
         self._save_view_settings()
         # Wait for any in-flight background QThread so Qt doesn't destroy it while
         # its run() is still executing (causes "QThread: Destroyed while thread is
@@ -929,6 +939,11 @@ class MainWindow(QMainWindow):
         for worker in workers:
             if worker is not None and worker.isRunning():
                 worker.wait()
+        if self._factory is not None:
+            self._factory.shutdown()
+        if self._viewer is not None:
+            self._viewer.removeEventFilter(self)
+            self._viewer.shutdown()
         super().closeEvent(event)
 
     # ------------------------------------------------------------------
@@ -1020,6 +1035,10 @@ class MainWindow(QMainWindow):
         elif self._viewer is not None:
             self._viewer.fit_all()
 
+    def _open_factory_settings(self):
+        if self._factory_active and self._factory is not None:
+            self._factory.configure_factory_settings()
+
     def _switch_factory(self, enabled):
         if enabled == self._factory_active:
             return
@@ -1064,6 +1083,7 @@ class MainWindow(QMainWindow):
             self._standard_status = self.statusBar().currentMessage()
         self._factory_active = enabled
         self._workspace_mode_menu.setTitle("Factory Mode" if enabled else "Standard Mode")
+        self._factory_settings_action.setVisible(enabled)
         self._viewer.setVisible(not enabled)
         self._factory.container.setVisible(enabled)
         self._factory.set_workspace_visible(enabled)
@@ -1139,6 +1159,7 @@ class MainWindow(QMainWindow):
         worker.start()
 
     def _on_load_ready(self, model) -> None:
+        if getattr(self, "_closing", False): return
         if self._load_worker:
             self._load_worker.deleteLater()
             self._load_worker = None
@@ -1187,6 +1208,7 @@ class MainWindow(QMainWindow):
             _STARTUP_LOG.exception('Could not save recent model history')
 
     def _on_load_error(self, message: str) -> None:
+        if getattr(self, "_closing", False): return
         if self._load_worker:
             self._load_worker.deleteLater()
             self._load_worker = None
@@ -1423,6 +1445,7 @@ class MainWindow(QMainWindow):
                     self.error.emit(f'{type(exc).__name__}: {exc}\n{_tb.format_exc()}')
 
         def _on_adaptive_done(results):
+            if getattr(self, "_closing", False): return
             self._viewer.show_bbox(False)
             routes   = [r for r, _, _ in results]
             # Keep raw samples for the grid only; waypoint dots must be actual passes.
@@ -1555,6 +1578,7 @@ class MainWindow(QMainWindow):
         worker = _ConformWorker(pairs, mesh, up, spray_mm, standoff, offset, wpt_mm,
                                 self._ribbon.get_direction())
         def _on_conform_done(routes):
+            if getattr(self, "_closing", False): return
             from app.path.conform_refinement import merge_improved_conform_routes, conform_generation_summary
             summary=conform_generation_summary(routes)
             empty=summary['empty_regions']
@@ -1616,6 +1640,7 @@ class MainWindow(QMainWindow):
         _on_route_ready's own empty_regions check once merge_routes has already
         collapsed multiple regions into one — then defers to the normal shared
         completion path for everything else (merge/stats/collision)."""
+        if getattr(self, "_closing", False): return
         routes, dropped = result
         if dropped:
             QMessageBox.warning(
@@ -1662,6 +1687,7 @@ class MainWindow(QMainWindow):
         self._prog_idx += 1
 
     def _on_route_ready(self, routes: list[PaintRoute]) -> None:
+        if getattr(self, "_closing", False): return
         self._ribbon.set_generating(False)
         if self._worker:
             try:
@@ -1767,6 +1793,7 @@ class MainWindow(QMainWindow):
             self._coll_worker.start()
 
     def _on_collision_ready(self, result) -> None:
+        if getattr(self, "_closing", False): return
         if self.sender() is not getattr(self, "_coll_worker", None):
             return
         self._zombie_workers = [w for w in self._zombie_workers if w.isRunning()]
@@ -1804,6 +1831,7 @@ class MainWindow(QMainWindow):
             + f' | Check {collision_seconds:.2f}s | Flags: {len(self._collision_ids)}' + timing + coverage_note)
 
     def _on_collision_error(self, msg: str) -> None:
+        if getattr(self, "_closing", False): return
         if self.sender() is not getattr(self, "_coll_worker", None):
             return
         self._zombie_workers = [w for w in self._zombie_workers if w.isRunning()]
@@ -1848,6 +1876,7 @@ class MainWindow(QMainWindow):
         )
 
     def _on_normals_ready(self) -> None:
+        if getattr(self, "_closing", False): return
         if self.sender() is not getattr(self, "_norm_worker", None):
             return
         if self._norm_worker:
@@ -1857,6 +1886,7 @@ class MainWindow(QMainWindow):
         self._refresh_route_display()
 
     def _on_route_error(self, message: str) -> None:
+        if getattr(self, "_closing", False): return
         self._ribbon.set_generating(False)
         if self._worker:
             try:
@@ -1985,21 +2015,14 @@ class MainWindow(QMainWindow):
 
     def _show_factory_help(self):
         self._show_help_page('Factory Workspace Guide', """
-        <h2>Factory Mode</h2><p>Ctrl+M switches workspaces without discarding models or paths.</p>
-        <p>Open STL, OBJ or STEP files, set quantities and source up-axis. Confirm source units;
-        coordinates are not automatically rescaled.</p>
-        <p>Use the Workpieces ribbon button to hide or display the fixed left panel.
-        Left-click selects; Ctrl+click adds to selection; Shift+click selects a list range.
-        Double-click fits the selection. Search filters the list, not the scene.</p>
-        <p>Use visibility checkboxes or Hide / Show for individual workpieces. Show All is in the panel.
-        Isolate / Restore preserves previous visibility. Delete removes selected workpieces after confirmation.
-        Visibility changes compact the preview layout; this is not a physical mounting layout.</p>
-        <p>Select one workpiece to configure Adaptive, Conform or Mesh Flow, pitch and standoff.
-        These settings are stored independently. Factory path generation, stands, mounting and exports are not available yet.</p>
-        <p>Ctrl+O opens models; Ctrl+H opens recent models; Ctrl+Home fits visible models;
-        F11 maximizes or restores the mesh view. Home on the ViewCube restores LEFT–TOP–FRONT.</p>
-        <p>Standard Mode retains its four path modes and existing export safety gates.
-        Factory preview does not establish robot reachability or collision safety.</p>""")
+        <h2>Factory Mode</h2><p>Ctrl+M switches independent workspaces without discarding models or paths.</p>
+        <h3>1. Import</h3><p>Open STL, OBJ or STEP, choose quantities, source units and up-axis. STL/OBJ coordinates are converted once to millimetres using your selected units; STEP uses embedded CAD units and requests mm output. Factory Mode Settings enables Automatic Mesh Repair by default for subsequent imports. Exact-coordinate repairs and diagnostic small-hole caps are confined to an auxiliary containment representation; original triangles remain active. Workpieces show topology status.</p>
+        <h3>2. Factory Setup</h3><p>The fixed right panel has Arrange, Mount and Review tabs. Apply updates the viewport; Reset discards pending stage edits. Apply and move forward with Mount or Review. Automatic arrangement targets a square layout; manual columns and X/Y gaps are editable. Mount changes automatically replan the unlocked grid.</p>
+        <p>Select workpieces and configure mounting face, stand, height and XYZ angles. Pick Contact selects an actual source triangle on one visible workpiece. Optional stand dimensions are collapsed. Paint mounting surface is off by default; it never overrides physical obstruction. Invalid tilt or dimensions produce contextual errors.</p>
+        <p>Review: Lock &amp; Validate freezes all workpieces, including hidden ones, then checks geometric clearance and fixture contact. Unlock before editing or importing. Show Details displays component topology, repair outcomes, finding codes, impact and suggested corrections; Copy Report copies the complete report. Genuine open shells, inferred closures or unresolved contact remain UNCERTAIN. Small detached fragments outside every fixture bound may be excluded from the local volume query, never from surface checks. Show Stands and Show Floor affect display only. Virtual stands are not structural designs; review does not certify robot safety, reachability or coating.</p>
+        <h3>3. Path settings</h3><p>Global mode, pitch and standoff apply to all inheriting instances and new imports. Select one or more workpieces and open Path Settings in the manager to configure individual overrides or resume global inheritance. Factory paths and exports are not available yet.</p>
+        <h3>4. Workpieces and view</h3><p>Use Workpieces to hide or show the fixed left panel. Left-click selects; Ctrl+click toggles selection; Shift+click selects a range. Double-click fits selection. Search filters names. Right-click uses the existing selection. Show All stays in the manager; Isolate / Restore preserves visibility; Delete confirms removal. Locked positions never move due to visibility changes.</p>
+        <p>Ctrl+O opens models; Ctrl+H opens recent models; Ctrl+Home fits visible models; F11 maximizes/restores the mesh view. Home restores LEFT–TOP–FRONT. Standard Mode retains its four path modes and existing export safety gates.</p>""")
 
     def _show_help(self) -> None:
         dlg = QDialog(self)
