@@ -361,9 +361,9 @@ class FactorySetupPanel(QWidget):
             review_text='No geometric findings in this review.'
         else:
             review_text='Run geometric validation to check the preview.'
-        eligible,reason=w.preview_eligibility()
+        eligible,reason=getattr(self.controller,"generation_eligibility",w.preview_eligibility)()
         if report.status in (Status.VALID,Status.UNCERTAIN,Status.INVALID):
-            review_text+='\n'+reason+' Phase C generation is not implemented in Phase B.'
+            review_text+='\n'+reason+' Path generation is not implemented in C1.'
         self.review_details.setText(review_text)
         self.review_button.setText('Validate again' if locked else 'Lock & Validate'); self.review_button.setEnabled(ready)
         self.details_button.setEnabled(bool(models) and not self.controller.busy)

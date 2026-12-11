@@ -1,0 +1,5 @@
+# C1 MATHEMATICAL reference (candidate)
+
+StateManager is owned by Workspace. Baseline mutation methods retain their legacy revisions; outer mutation boundaries compare content and advance independent instance counters and a workspace revision. Controller uses sender checks and one-shot tickets for mounting and review, with cancellation and current content checks. Existing preview eligibility is retained; generation eligibility additionally requires a bound physical review and no pending drafts or busy operation. Source indexing and signed winding are hashed without repair. Numeric snapshot arrays use immutable bytes-backed storage. Physical review hashes all physical members when locked, including hidden workpieces. Individual changes stale affected route states; combined state becomes stale. Ticket acceptance requires identity, revision, fingerprint and non-cancelled completion. No robot executable authority or actual generation is introduced.
+
+Limitations: full transition and result stores, full immutable worker payloads and native GUI verification remain outstanding; see INSTALL.md.

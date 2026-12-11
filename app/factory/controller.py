@@ -252,12 +252,14 @@ class FactoryController(QObject):
         self.refresh(); worker.start()
 
     def _progress(self, message):
+        if getattr(self, "sender", lambda: None)() not in (None, self.worker): return
         self.window.statusBar().showMessage(message)
         if self.progress_dialog is not None and self.worker is not None and not self.worker.isInterruptionRequested():
             self.progress_dialog.setLabelText(message)
 
     def _loaded(self, request, geometry):
-        if self.closing: return
+        if getattr(self, "sender", lambda: None)() not in (None, self.worker): return
+        if self.closing or self.worker is None or self.worker.isInterruptionRequested(): return
         added=[]
         try:
             models=self.workspace.make_instances(request.path,geometry,request.quantity,self.defaults,source_unit=request.source_unit)
@@ -277,9 +279,11 @@ class FactoryController(QObject):
         self.refresh()
 
     def _failed(self,path,message):
+        if getattr(self, "sender", lambda: None)() not in (None, self.worker): return
         self.errors.append(f'{path}: {message}')
 
     def _finished(self):
+        if getattr(self, "sender", lambda: None)() not in (None, self.worker): return
         if self.closing: return
         worker=self.worker
         if worker is None: return
@@ -435,9 +439,9 @@ class FactoryController(QObject):
             grid=f' | {plan.rows} rows × {plan.columns} columns' if plan is not None else ''
             state='Locked' if self.workspace.layout_locked else 'Preview'
             status=self.workspace.layout_report.status.value
-            eligible,_=self.workspace.preview_eligibility()
+            eligible,_=self.generation_eligibility()
             preview='Phase C preview eligible; generation unavailable' if eligible else 'Preview not eligible'
-            self.window.statusBar().showMessage(f'Factory {state} | '+self.counts.text()+grid+f' | {status} | {preview} (Phase B)')
+            self.window.statusBar().showMessage(f'Factory {state} | '+self.counts.text()+grid+f' | {status} | {preview} (C1)')
 
     def rearrange(self):
         self.workspace.arrange_preview(); self.refresh(); self.fit_all()
@@ -517,6 +521,7 @@ class FactoryController(QObject):
         if self.workspace.layout_locked: raise ValueError('Unlock positions before mounting')
         from .layout_ui import MountWorker
         w=MountWorker(self.workspace.ordered_models(),ids,spec,self.workspace.layout_config,self.workspace.revision,self)
+        w.c1_ticket=self.workspace.c1.begin("mount")
         self.mount_worker=w; self._mount_result=None; self._mount_error=None; self._mount_next=next_stage
         w.result.connect(self._mount_received)
         w.failed.connect(self._mount_failed); w.finished.connect(self._mount_finished)
@@ -529,19 +534,25 @@ class FactoryController(QObject):
             if self.setup_panel is not None: self.setup_panel.sync()
 
     def _mount_received(self,result):
+        if getattr(self, "sender", lambda: None)() not in (None, self.mount_worker): return
         if not self.closing and self.mount_worker is not None and not self.mount_worker.isInterruptionRequested():
             self._mount_result=result
 
     def _mount_failed(self,message):
+        if getattr(self, "sender", lambda: None)() not in (None, self.mount_worker): return
         if not self.closing: self._mount_error=message
 
     def _mount_finished(self):
+        if getattr(self, "sender", lambda: None)() not in (None, self.mount_worker): return
         w=self.mount_worker
         if w is None: return
         cancelled=w.isInterruptionRequested(); result=self._mount_result; error=self._mount_error
         self.mount_worker=None; self._mount_result=None; self._mount_error=None; w.deleteLater()
         if self.closing: return
         success=False
+        if hasattr(w, 'c1_ticket'):
+            current=self.workspace.c1.finish(w.c1_ticket, self.closing, cancelled)
+            if not current and not cancelled: error='Workspace changed; mounting result discarded.'
         if not cancelled and result is not None and error is None:
             try:
                 self.workspace.commit_preview_mounts(result,w.ids,w.revision); success=True
@@ -588,28 +599,49 @@ class FactoryController(QObject):
         if self.scene:
             self.scene.floor_visible=bool(checked); self.refresh(); self.fit_all()
 
+    def generation_eligibility(self):
+        if self.closing or self.busy: return False, 'Factory operation active or closing.'
+        panel=self.setup_panel
+        if panel is not None and (panel._arrange_dirty or panel._mount_dirty):
+            return False, 'Apply or reset pending edits.'
+        from app.robot.robot_profile import get_active_profile
+        try: self.workspace.c1.set_profile(get_active_profile())
+        except (TypeError,ValueError): return False, 'Invalid robot profile.'
+        return self.workspace.generation_eligibility()
+
     def start_validation(self,checked=False):
         if self.closing or self.busy or not self.workspace.ordered_models() or not self.workspace.layout_locked: return
+        if self.setup_panel is not None and (self.setup_panel._arrange_dirty or self.setup_panel._mount_dirty): return
         self.cancel_mount_pick()
         from .layout_ui import ValidationWorker
         w=ValidationWorker(self.workspace.ordered_models(),self.workspace.layout_config,self.workspace.layout_locked,self.workspace.revision,self)
-        self.validation_worker=w
         self.workspace.invalidate_layout()
+        w.c1_ticket=self.workspace.c1.begin("review")
+        self._c1_pending_review=None
+        self.validation_worker=w
         w.result.connect(self._validation_result); w.finished.connect(self._validation_finished)
         self.refresh(); w.start()
 
     def _validation_result(self,report):
+        if getattr(self, "sender", lambda: None)() not in (None, self.validation_worker): return
         if not self.closing and self.validation_worker is not None and not self.validation_worker.isInterruptionRequested() and report.revision==self.workspace.revision:
-            self.workspace.layout_report=report
+            self._c1_pending_review=report
 
     def _validation_finished(self):
+        if getattr(self, "sender", lambda: None)() not in (None, self.validation_worker): return
         w=self.validation_worker
         if w is None: return
         cancelled=w.isInterruptionRequested(); self.validation_worker=None; w.deleteLater()
         if self.validation_dialog is not None:
             self.validation_dialog.hide(); self.validation_dialog.deleteLater(); self.validation_dialog=None
         if self.closing: return
-        if cancelled: self.workspace.invalidate_layout()
+        if hasattr(w, 'c1_ticket'):
+            current=self.workspace.c1.finish(w.c1_ticket, self.closing, cancelled)
+            report=self._c1_pending_review; self._c1_pending_review=None
+            if current and report is not None and report.input_fingerprint==self.workspace.c1.cell:
+                self.workspace.layout_report=report
+            else: self.workspace.invalidate_layout()
+        elif cancelled: self.workspace.invalidate_layout()
         self.refresh()
         if cancelled and self.setup_panel is not None:
             self.setup_panel._show_message('Validation cancelled. Layout remains unchecked.')
@@ -620,7 +652,7 @@ class FactoryController(QObject):
         from .topology_report import finding_details,finding_code,review_groups
         from .validation import topology_fixture_scope
         r=self.workspace.layout_report
-        eligible,reason=self.workspace.preview_eligibility()
+        eligible,reason=self.generation_eligibility()
         groups=review_groups(self.workspace.ordered_models(),r)
         sections=[f'Factory geometric review: {r.status.value}',
                   'Geometric checks only. No fixture load, reachability, coating or robot safety qualification.',
@@ -628,7 +660,7 @@ class FactoryController(QObject):
                   'Inferred orange closure patches are display-only, not mounting or paintable geometry.']
         dialog=QDialog(self.window); dialog.setWindowTitle('Factory geometric review'); dialog.setStyleSheet(FACTORY_STYLE); dialog.resize(860,620)
         layout=QVBoxLayout(dialog)
-        summary=QLabel(f'{r.status.value} — {len(r.findings)} finding(s)\n{reason}\nPhase B: path generation is not implemented here.'); summary.setWordWrap(True); layout.addWidget(summary)
+        summary=QLabel(f'{r.status.value} — {len(r.findings)} finding(s)\n{reason}\nC1: path generation is not implemented here.'); summary.setWordWrap(True); layout.addWidget(summary)
         tree=QTreeWidget(); tree.setHeaderLabels(['Workpiece / finding / component','Result']); tree.setUniformRowHeights(True)
         tree.header().setSectionResizeMode(0,QHeaderView.ResizeMode.Stretch); tree.header().setSectionResizeMode(1,QHeaderView.ResizeMode.ResizeToContents)
         layout.addWidget(tree,2)

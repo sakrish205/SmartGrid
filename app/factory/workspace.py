@@ -5,6 +5,7 @@ from pathlib import Path
 import numpy as np
 from .layout import LayoutConfig, propose_transforms
 from .validation import Report, Status
+from .c1_state import StateManager
 
 @dataclass
 class PaintSettings:
@@ -60,7 +61,25 @@ class Workspace:
         self.global_settings = PaintSettings()
         self.layout_locked = False
         self.layout_plan = None
-        self.layout_report = Report(Status.NOT_CHECKED)
+        self._layout_report = Report(Status.NOT_CHECKED)
+        self.c1 = StateManager(self)
+        self.c1.sync()
+
+    @property
+    def layout_report(self):
+        return self._layout_report
+
+    @layout_report.setter
+    def layout_report(self, report):
+        self._layout_report = report
+        self.c1.bind_review(report)
+
+    def generation_eligibility(self):
+        allowed, reason = self.preview_eligibility()
+        if not allowed: return allowed, reason
+        if not self.c1.review_current(self.layout_report):
+            return False, 'Physical review evidence is missing or stale.'
+        return True, reason
 
     def ordered_models(self):
         return tuple(self._models.values())
@@ -454,3 +473,26 @@ def parallel_fit(bounds, direction, up, aspect, margin=1.12):
     half = (b[:,1] - b[:,0]) / 2
     scale = max(np.abs(u) @ half, (np.abs(right) @ half) / aspect, 1e-6) * margin
     return b.mean(axis=1), float(scale)
+
+
+# C1: preserve legacy revision semantics and observe completed mutations.
+from functools import wraps as _c1_wraps
+
+def _c1_mutation(fn):
+    @_c1_wraps(fn)
+    def wrapped(self, *args, **kwargs):
+        depth = getattr(self, '_c1_depth', 0)
+        self._c1_depth = depth + 1
+        try:
+            return fn(self, *args, **kwargs)
+        finally:
+            self._c1_depth = depth
+            if depth == 0: self.c1.sync()
+    return wrapped
+
+for _name in ('add','remove','clear','set_transform','_commit_transform',
+              'set_visible','toggle_visibility','isolate_many','restore_visibility',
+              'show_all','set_surface_intent','arrange_preview','configure_layout',
+              'mount_models','commit_preview_mounts','unmount_models','compact_preview',
+              'set_global_path','set_individual_path'):
+    setattr(Workspace, _name, _c1_mutation(getattr(Workspace, _name)))

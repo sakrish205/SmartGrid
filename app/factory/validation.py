@@ -26,6 +26,7 @@ class Report:
     findings: tuple = ()
     revision: int = -1
     reviewed_model_ids: tuple[str, ...] = ()
+    input_fingerprint: str | None = None
 
 
 def _polydata(vertices,faces):
@@ -287,7 +288,7 @@ def validate_model(model, cancelled=lambda:False):
     return findings
 
 
-def validate_layout(models, config, locked, revision=-1, cancelled=lambda:False, progress=lambda message:None):
+def _validate_layout_c1_original(models, config, locked, revision=-1, cancelled=lambda:False, progress=lambda message:None):
     models=tuple(models); findings=[]
     if not models: return Report(Status.NOT_CHECKED,(),revision)
     if not config.confirmed_mm: findings.append(Finding(Status.UNCERTAIN,'','Source coordinates not confirmed as millimetres','GEO-001'))
@@ -350,3 +351,15 @@ def preview_eligibility(report, locked, revision, expected_models=None):
             and all(f.status == Status.UNCERTAIN and f.code == 'TOP-001' for f in report.findings)):
         return True, 'Restricted geometric preview: solid containment unresolved; executable export blocked.'
     return False, 'Unresolved contact, clearance or geometry review; preview blocked.'
+
+
+def validate_layout(models, config, locked, revision=-1, cancelled=lambda:False, progress=lambda message:None):
+    from dataclasses import replace
+    from .c1_state import review_key
+    models=tuple(models)
+    try: before=review_key(models,config,locked)
+    except (TypeError,ValueError,OverflowError): before=None
+    report=_validate_layout_c1_original(models,config,locked,revision,cancelled,progress)
+    try: after=review_key(models,config,locked)
+    except (TypeError,ValueError,OverflowError): after=None
+    return replace(report,input_fingerprint=before if before is not None and before==after else None)
