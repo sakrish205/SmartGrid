@@ -519,13 +519,14 @@ class MainWindow(QMainWindow):
         'QMenu{background:#ffffff;color:#1f1f1f;font-size:12px;'
         '  font-family:"Segoe UI",Arial;border:1px solid #b0b0b0;border-radius:0px;}'
         'QMenu::item{padding:5px 24px 5px 12px;border-radius:0px;}'
-        'QMenu::item:selected{background:#0078d4;color:#ffffff;}'
+        'QMenu::item:selected:enabled{background:#0078d4;color:#ffffff;}'
+        'QMenu::item:disabled{background:transparent;color:#737373;}'
         'QMenu::separator{height:1px;background:#d0d0d0;margin:2px 0;}'
     )
 
     def __init__(self) -> None:
         super().__init__()
-        self.setWindowTitle('SmartGrid  -  3D Surface Grid & Pitch Mapper')
+        self.setWindowTitle('SmartGrid V7.2D.0-preview.1.1.1  -  3D Surface Grid & Pitch Mapper')
         screen=self.screen()
         available=screen.availableGeometry() if screen is not None else None
         self.resize(min(1600,available.width()),min(860,available.height())) if available is not None else self.resize(1600,860)
@@ -756,6 +757,43 @@ class MainWindow(QMainWindow):
 
         self._standard_path_menu = path_menu
         self._standard_export_menu = export_menu
+        from PySide6.QtWidgets import QMenu
+        # Explicit popup styling avoids inheriting the OS dark palette.
+        self._factory_export_menu = QMenu('Export', mb)
+        self._factory_export_menu.setStyleSheet(self._MENUBAR_STYLE)
+        self._standard_export_menu.setStyleSheet(self._MENUBAR_STYLE)
+        self._standard_path_menu.setStyleSheet(self._MENUBAR_STYLE)
+        self._factory_path_menu = QMenu('Path', mb)
+        self._factory_path_menu.setStyleSheet(self._MENUBAR_STYLE)
+        mb.insertMenu(path_menu.menuAction(), self._factory_path_menu)
+        self._factory_path_actions = {}
+        for key, label in (
+            ('regions', 'Paint Regions / Direction...'),
+            ('selected', 'Generate Selected'), ('all', 'Generate All'),
+            ('cancel', 'Cancel Generation'), ('clear', 'Clear Paths'),
+            ('report', 'Coverage Report...'),
+        ):
+            action = self._factory_path_menu.addAction(label)
+            action.triggered.connect(lambda checked=False, key=key: self._factory_path_command(key))
+            self._factory_path_actions[key] = action
+        self._factory_path_menu.addSeparator()
+        self._factory_path_actions['edit'] = self._factory_path_menu.addAction('Edit Selected Path Settings', lambda: self._factory_path_command('edit'))
+        self._factory_path_actions['reset'] = self._factory_path_menu.addAction('Reset Selected to Global', lambda: self._factory_path_command('reset'))
+        self._factory_path_menu.aboutToShow.connect(self._sync_factory_path_menu)
+        self._factory_path_menu.menuAction().setVisible(False)
+        mb.insertMenu(export_menu.menuAction(), self._factory_export_menu)
+        self._factory_export_actions = {}
+        for key, label in (
+            ('json', 'Export JSON...'), ('csv', 'Export CSV...'),
+            ('olp', 'Export OLP...'), ('stl', 'Export Mesh...'),
+            ('full_pack', 'Export Full Pack (ZIP)...'),
+        ):
+            action = self._factory_export_menu.addAction(label)
+            action.triggered.connect(lambda checked=False, key=key: self._export_factory_preview(key))
+            self._factory_export_actions[key] = action
+        self._factory_export_menu.addSeparator()
+        self._factory_export_menu.addAction('STL Export Settings...', self._open_stl_export_settings)
+        self._factory_export_menu.menuAction().setVisible(False)
         factory_menu = mb.addMenu('Standard Mode')
         self._workspace_mode_menu = factory_menu
         from PySide6.QtGui import QActionGroup
@@ -1040,6 +1078,32 @@ class MainWindow(QMainWindow):
         elif self._viewer is not None:
             self._viewer.fit_all()
 
+    def _sync_factory_path_menu(self):
+        ui = self._factory.c2_ui if self._factory_active and self._factory is not None else None
+        for key, action in self._factory_path_actions.items():
+            button = (getattr(self._factory, 'path_button' if key=='edit' else 'reset_path_button', None) if ui is not None and key in ('edit','reset') else getattr(ui, key, None))
+            if key=='reset' and ui is not None:
+                w=self._factory.workspace
+                action.setEnabled(not self._factory.busy and any(m.individual_path for m in w.ordered_models() if m.model_id in w.selected_ids))
+                continue
+            action.setEnabled(button is not None and button.isEnabled()
+                              and (key != 'cancel' or not button.isHidden()))
+
+    def _factory_path_command(self, key):
+        # Delegate to the existing buttons: no new generation or validation path.
+        if not self._factory_active or self._factory is None:
+            return
+        if key=='reset':
+            self._factory.reset_selected_path(); return
+        button = self._factory.path_button if key=='edit' else getattr(self._factory.c2_ui, key, None)
+        if button is not None and button.isEnabled() and (key != 'cancel' or not button.isHidden()):
+            button.click()
+
+    def _export_factory_preview(self, key):
+        if self._factory_active and self._factory is not None:
+            from app.factory.d_export_ui import run
+            run(self._factory, key)
+
     def _open_factory_settings(self):
         if self._factory_active and self._factory is not None:
             self._factory.configure_factory_settings()
@@ -1099,7 +1163,11 @@ class MainWindow(QMainWindow):
         self._ribbon_scroll.setVisible(not enabled and not maximized)
         self._factory_scroll.setVisible(enabled and not maximized)
         self._standard_path_menu.setEnabled(not enabled)
+        self._standard_path_menu.menuAction().setVisible(not enabled)
+        self._factory_path_menu.menuAction().setVisible(enabled)
         self._standard_export_menu.setEnabled(not enabled)
+        self._standard_export_menu.menuAction().setVisible(not enabled)
+        self._factory_export_menu.menuAction().setVisible(enabled)
         for menu in (self._standard_path_menu, self._standard_export_menu):
             for action in menu.actions(): action.setEnabled(not enabled)
         self._standard_coverage_report.setEnabled(not enabled)
@@ -2039,8 +2107,8 @@ class MainWindow(QMainWindow):
         <h3>2. Factory Setup</h3><p>The adjustable right panel has Arrange, Mount and Review tabs. Drag the divider or use the arrow to collapse/expand it. Arrangement edits update the viewport immediately; Reset restores default arrangement settings. Mount moves to the Mount tab. Mount Selected builds the chosen stand once; Go to Review navigates without modifying mounts. Automatic arrangement targets a square layout. Custom specifies the initial columns and X/Y gaps, then lets you drag a workpiece surface to floor-grid cell centres and drag its compact highlighted rotation ring or handles in 45° steps. The status bar shows cell movement; scroll side panels if needed. Body and fixture move together; invalid previews revert. Factory Mode Settings also offers a fixed rectangular floor centred at the world origin, with X/Y dimensions and edge clearance. The grid search includes hidden physical components and fixtures in fixed mode and rejects arrangements that do not fit. Mount changes in Custom mode preserve positions where possible and search for minimal local adjustment if needed. Navigating with unchanged Custom settings does not repack workpieces.</p>
         <p>Mount Selected and Mount All directly run the existing mounting worker with the current settings, without opening the editor; already mounted components are skipped. Configure mounting face, stand, height and roll/pitch in Mounting Settings. Planar rotation uses the mouse ring in Custom arrangement. Pick Contact selects an actual source triangle on one visible workpiece. Optional stand dimensions are collapsed. Paint mounting surface is off by default; it never overrides physical obstruction. Invalid tilt or dimensions produce contextual errors.</p>
         <p>Review: Lock &amp; Validate freezes all workpieces, including hidden ones, and checks geometric clearance and fixture contact. Unlock before editing or importing. Show Details displays component topology, repair outcomes, finding codes, impact and suggested corrections; Copy Report copies the complete report. Genuine open shells, inferred closures or unresolved contact remain UNCERTAIN. Small detached fragments outside every fixture bound may be excluded from the local volume query, never from surface checks. Show Stands and Show Floor affect display only. Virtual stands are not structural designs; review does not certify robot safety, reachability or coating.</p>
-        <h3>3. Path settings</h3><p>Global mode, pitch and standoff apply to all inheriting instances and new imports. Select one or more workpieces and open Path Settings in the manager to configure individual overrides or resume global inheritance. Select paint regions or Automatic, then Generate Selected or Generate All. Factory generation runs sequentially in the background. Paths and routed transfers appear as the adjacent workpieces become ready. The overall work estimate uses stage weights; the current stage reports measured units or an indeterminate indicator. Paths and coverage are geometric previews only; executable Factory export remains unavailable.</p>
-        <h3>4. Workpieces and view</h3><p>Use Workpieces or the sidebar arrow to collapse/expand the left panel. Drag either divider to resize; widths persist between sessions. F11 temporarily hides both panels. Left-click selects; Ctrl+click toggles selection; Shift+click selects a range. Double-click a workpiece list row to fit selection; double-click empty viewport space to deselect all. Search filters names. Removing the last model unlocks the workspace. Paint paths remain visible for visible workpieces. Use Direction arrows, Connections and Coverage toggles, and Coverage Report for individual and combined estimates. Right-click uses the existing selection; Lock Positions freezes positions and starts geometric review; Unlock Positions restores editing. Use the Geometry Type submenu to declare an open surface or solid; Automatic is the default. Show All stays in the manager; Isolate / Restore preserves visibility; Delete confirms removal. Locked positions never move due to visibility changes.</p>
+        <h3>3. Path settings</h3><p>Global mode, pitch and standoff apply to all inheriting instances and new imports. Choose Global or select workpieces and choose Selected in the ribbon. Edit mode, pitch or standoff directly. Mixed indicates differing values; edits change only that field. Reset to Global restores inheritance. Select paint regions or Automatic, then Generate Selected or Generate All. Factory generation runs sequentially in the background. Paths and routed transfers appear as the adjacent workpieces become ready. The overall work estimate uses stage weights; the current stage reports measured units or an indeterminate indicator. Paths and coverage are geometric previews only; executable Factory export remains unavailable.</p><p>Factory Export: use the ribbon or Export menu for JSON, CSV, spray-only STL, CAD DXF and Full Pack. Select active, selected or all workpieces and choose a combined file or separate files. The OLP menu displays blocked formats; native robot and simulation formats are unavailable. This development preview does not yet support project Save/Open, AutoSave or Ctrl+Z.</p>
+        <h3>4. Workpieces and view</h3><p>Use Workpieces or the sidebar arrow to collapse/expand the left panel. Drag either divider to resize; widths persist between sessions. F11 temporarily hides both panels. Left-click selects; Ctrl+click toggles selection; Shift+click selects a range. Double-click a workpiece list row to fit selection; double-click empty viewport space to deselect all. Search filters names. Removing the last model unlocks the workspace. Paint paths remain visible for visible workpieces. Use Direction arrows, Connections and Coverage toggles, and Coverage Report for individual and combined estimates. Right-click uses the existing selection and groups Visibility, Geometry Type, Path Settings, Mounting and View. The Factory Path menu provides generation and editing commands; Lock Positions freezes positions and starts geometric review; Unlock Positions restores editing. Use the Geometry Type submenu to declare an open surface or solid; Automatic is the default. Show All stays in the manager; Isolate / Restore preserves visibility; Delete confirms removal. Locked positions never move due to visibility changes.</p>
         <p>Ctrl+O opens models; Ctrl+H opens recent models; Ctrl+Home fits visible models; F11 maximizes/restores the mesh view. Home restores LEFT–TOP–FRONT. Standard Mode retains its four path modes and existing export safety gates.</p>""")
 
     def _show_help(self) -> None:

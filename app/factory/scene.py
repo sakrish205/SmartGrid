@@ -66,9 +66,6 @@ class FactoryScene(MeshViewer):
     def _show_factory_menu(self, global_pos):
         menu = make_viewport_menu(self)
         self._menu_actions(menu)
-        menu.addAction('Fit All', self.fit_all)
-        action=self.window().findChild(QAction, 'maximizeMeshViewAction')
-        if action is not None: menu.addAction(action)
         menu.exec(global_pos)
 
     def _pick(self, pos, extend=False, *, deselect_empty=False):

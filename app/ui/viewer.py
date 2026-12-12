@@ -28,7 +28,8 @@ def make_viewport_menu(parent):
         'QMenu{background:#ffffff;border:1px solid #c0c0c0;font-size:11px;'
         'font-family:"Segoe UI",Arial;color:#1f1f1f;}'
         'QMenu::item{padding:4px 20px 4px 10px;}'
-        'QMenu::item:selected{background:#0078d4;color:#fff;}'
+        'QMenu::item:selected:enabled{background:#0078d4;color:#fff;}'
+        'QMenu::item:disabled{background:transparent;color:#737373;}'
         'QMenu::separator{height:1px;background:#d0d0d0;margin:2px 0;}'
     )
     return menu

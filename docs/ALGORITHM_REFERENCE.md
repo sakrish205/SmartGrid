@@ -2,11 +2,11 @@
 
 [Mathematical reference](MATHEMATICAL_REFERENCE.md) — equations, symbols, units, tolerances and source functions.
 
-**Current Factory baseline:** V7.2 C2.6.4 — C2 functional acceptance complete (12 December 2026). [Release evidence](RELEASE_HISTORY.md#c2-functional-closeout--12-december-2026) · [C2 closeout](C2_CLOSEOUT.md) · [C3 handover](PHASE_C_HANDOVER.md). Earlier candidate sections are historical; the current C2 contract governs operation.
+**Current Factory baseline:** V7.2D.0-preview.1.1.1 — geometric export and scoped path-editing UI. [Release evidence](RELEASE_HISTORY.md#plan-d-retained-preview) · [C2 closeout](C2_CLOSEOUT.md) · [C3 handover](PHASE_C_HANDOVER.md). The C2 generation and physical-review contracts remain unchanged.
 
 [README](../README.md) · [User guide](USER_GUIDE.md) · [Technical reference](TECHNICAL_REFERENCE.md) · [Factory guide](FACTORY_GUIDE.md) · [Release history](RELEASE_HISTORY.md)
 
-This reference describes the Standard planning engine at the V7.1.3 R6 checkpoint and the Factory layout/mounting foundation and accepted C2 preview algorithms. The dedicated [Mathematical Reference](MATHEMATICAL_REFERENCE.md) consolidates formulas with units, tolerances and source functions.
+This reference describes the Standard planning engine at the V7.1.3 R6 checkpoint and the Factory layout/mounting foundation and accepted C2 preview algorithms. The Plan D UI and geometric export adapter do not change these algorithms. The dedicated [Mathematical Reference](MATHEMATICAL_REFERENCE.md) consolidates formulas with units, tolerances and source functions.
 
 Equations retained here support the algorithm explanations and historical context. Pseudocode is explanatory, not executable source. No result establishes physical robot reachability, coating quality or production safety.
 

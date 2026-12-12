@@ -2,7 +2,7 @@
 
 [Mathematical reference](MATHEMATICAL_REFERENCE.md) — equations, symbols, units, tolerances and source functions.
 
-**Current Factory baseline:** V7.2 C2.6.4 — C2 functional acceptance complete (12 December 2026). [Release evidence](RELEASE_HISTORY.md#c2-functional-closeout--12-december-2026) · [C2 closeout](C2_CLOSEOUT.md) · [C3 handover](PHASE_C_HANDOVER.md). Earlier candidate sections are historical; the current C2 contract governs operation.
+**Current Factory baseline:** V7.2D.0-preview.1.1.1 — geometric export and scoped path-editing UI. [Release evidence](RELEASE_HISTORY.md#plan-d-retained-preview) · [C2 closeout](C2_CLOSEOUT.md) · [C3 handover](PHASE_C_HANDOVER.md). The C2 generation and physical-review contracts remain unchanged.
 
 [README](../README.md) · [User guide](USER_GUIDE.md) · [Technical reference](TECHNICAL_REFERENCE.md) · [Algorithms](ALGORITHM_REFERENCE.md)
 
@@ -87,9 +87,7 @@ There is no robot reachability, full tool sweep, exact minimum 3D distance, load
 
 ## 3 · Global and individual path settings
 
-The Global Path Settings ribbon controls mode (Adaptive, Conform or Mesh Flow), pitch and standoff for all inheriting instances and future imports. By default every imported workpiece uses global settings. To make an exception, select one or more workpieces, click Path Settings in the manager (or its context menu), choose Use individual settings, edit the values and Apply.
-
-Multiple selection applies one shared configuration to the selected models. Individual workpieces are marked in the list and their tooltips report effective parameters. Return to Use global settings to resume inheritance. Mounting eligibility and regions remain independent per workpiece; visibility or workspace changes do not reset overrides.
+Choose **Global** to edit inheriting workpieces and future imports, or select one or more workpieces and choose **Selected** to edit mode, pitch or standoff directly in the ribbon. Differing values display **Mixed**; changing one field preserves the other settings. **Reset to Global** restores inheritance for the selected workpieces. Use Paint Regions / Direction for region, direction and sweep settings. Individual workpieces are marked [Individual] in the list. No ordinary parameter-editing dialog or Apply step is needed. Settings are disabled during generation. Mounting eligibility and regions remain independent per workpiece; visibility or workspace changes do not reset overrides.
 
 Global parameters are not a combined global trajectory.
 
@@ -101,9 +99,15 @@ Connections displays local and blue inter-workpiece gun-OFF travel. A missing ch
 
 See [shared generation](C2_ALGORITHM.md) and [transfer planning](C22_TRANSFERS.md).
 
-## 4 · Manage and view
+## 4 · Export the geometric preview
 
-Use Workpieces to toggle the resizable left sidebar. Left-click selects; Ctrl+click toggles selection; Shift+click selects a list range. Double-click fits the selection. Right-click does not change selection. Search filters names, not visibility.
+Factory exports JSON, CSV, spray-only STL and CAD DXF in world coordinates. Choose Active, Selected or All workpieces and, for multiple models, Combined or Separate files. Full Pack includes the eligible geometric formats and a manifest recording blocked formats and discontinuities. Native robot and simulation formats remain blocked. STL contains painting path and waypoint geometry, not the workpiece or connectors.
+
+Exports require a current eligible review and current paths for the requested scope; stale results cannot be exported. Missing transfers remain explicit gaps. Full workspace project import/export (`.sgproj`), Save/Open, AutoSave, and Ctrl+Z are not available in this preview. The storage and action modules are internal foundations only; the later Preview 2 implementation was rolled back.
+
+## 5 · Manage and view
+
+Use Workpieces to toggle the resizable left sidebar. Left-click selects; Ctrl+click toggles selection; Shift+click selects a list range. Double-click fits the selection. Right-click uses the current selection and groups Visibility, Geometry Type, Path Settings, Mounting and View commands. The Factory Path menu exposes the existing generation and scoped editing commands. Search filters names, not visibility.
 
 Hide / Show acts on selected models; Show All stays in the manager. Isolate / Restore preserves previous visibility. Delete confirms removal and does not act during field editing. Unlocked preview compacts visible groups; locked positions remain fixed.
 

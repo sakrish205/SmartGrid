@@ -2,7 +2,7 @@
 
 [README](../README.md) · [Factory guide](FACTORY_GUIDE.md) · [C2 closeout](C2_CLOSEOUT.md) · [Release history](RELEASE_HISTORY.md) · [State machine](STATE_MACHINE_REFERENCE.md)
 
-**Accepted baseline:** V7.2 C2.6.4, 12 December 2026. Windows 445/445 targeted, 944/944 full strict; owner functional acceptance completed. No commit or push recorded. The 500 MB import benchmark remains open.
+**C2 accepted baseline:** V7.2 C2.6.4, 12 December 2026. Windows 445/445 targeted, 944/944 full strict; owner functional acceptance completed. The retained Plan D preview adds geometric export and simplified scoped path editing, not C3 qualification. See [Plan D release evidence](RELEASE_HISTORY.md#plan-d-retained-preview). The 500 MB import benchmark remains open.
 
 ## Delivered C1 and C2
 
@@ -19,7 +19,7 @@ C3 is not implemented in this documentation patch. Extend independent validation
 
 ## Subsequent review and handover scope
 
-Independent aggregate review, executable trajectory qualification and Factory export need explicit additional acceptance criteria and verified robot/controller conventions. Preserve Standard gates. Different Mesh Flow path styles and unified multi-region path planning are deferred requests, not delivered C2 functionality. Do not treat current per-region planner internals as the requested future unified planner.
+Independent aggregate review and executable trajectory qualification need explicit additional acceptance criteria and verified robot/controller conventions. Factory geometric export is available; executable export remains blocked. Preserve Standard gates. Different Mesh Flow path styles and unified multi-region path planning are deferred requests, not delivered C2 functionality. Do not treat current per-region planner internals as the requested future unified planner.
 
 ## Proposed acceptance evidence
 

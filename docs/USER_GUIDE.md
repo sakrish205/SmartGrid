@@ -2,7 +2,7 @@
 
 [Mathematical reference](MATHEMATICAL_REFERENCE.md) — equations, symbols, units, tolerances and source functions.
 
-**Current Factory baseline:** V7.2 C2.6.4 — C2 functional acceptance complete (12 December 2026). [Release evidence](RELEASE_HISTORY.md#c2-functional-closeout--12-december-2026) · [C2 closeout](C2_CLOSEOUT.md) · [C3 handover](PHASE_C_HANDOVER.md). Earlier candidate sections are historical; the current C2 contract governs operation.
+**Current Factory baseline:** V7.2D.0-preview.1.1.1 — geometric export and scoped path-editing UI. [Release evidence](RELEASE_HISTORY.md#plan-d-retained-preview) · [C2 closeout](C2_CLOSEOUT.md) · [C3 handover](PHASE_C_HANDOVER.md). The C2 generation and physical-review contracts remain unchanged.
 
 [README](../README.md) · [Technical reference](TECHNICAL_REFERENCE.md) · [Algorithm reference](ALGORITHM_REFERENCE.md) · [Closeout](RELEASE_HISTORY.md)
 
@@ -139,4 +139,4 @@ Any other uncertainty or invalid geometry blocks eligibility. No executable robo
 4. Inspect the post, pad and adapter, then Lock & Validate. Open Show Details and expand findings; Copy Report for support.
 5. If the result is INVALID or uncertainty is not exclusively TOP-001, correct the arrangement before further planning. Topology-only uncertainty supports restricted geometric preview eligibility, not executable export.
 
-The Factory workflow is documented in the [Factory guide](FACTORY_GUIDE.md). Standard Mode still provides the four existing path modes and its established export gates. After eligible review, choose Global Path Settings or individual overrides, select regions and Generate Selected / All. Inspect coverage, blue connections and reported gaps. Factory paths are geometric previews, not executable programs.
+The Factory workflow is documented in the [Factory guide](FACTORY_GUIDE.md). Standard Mode still provides the four existing path modes and its established export gates. After eligible review, edit the Global or Selected ribbon scope, then select regions and Generate Selected / All. Mixed values are displayed for differing selected settings; edit only the intended field or Reset to Global. Inspect coverage, blue connections and reported gaps. Factory exports JSON, CSV, spray-only STL and CAD DXF in world coordinates. Choose Active, Selected or All workpieces and, for multiple models, Combined or Separate files. Full Pack includes the eligible geometric formats and a manifest recording blocked formats and discontinuities. Native robot and simulation formats remain blocked. STL contains painting path and waypoint geometry, not the workpiece or connectors. Full workspace project import/export (`.sgproj`), Save/Open, AutoSave, and Ctrl+Z are not available in this preview. The storage and action modules are internal foundations only; the later Preview 2 implementation was rolled back.

@@ -4,7 +4,7 @@
 
 ## Scope and terminology
 
-This reference describes the accepted C2 baseline, retaining historical Phase B diagrams where applicable. State names in diagrams are conceptual unless the source defines an enum or an explicit value. SmartGrid has cooperating state domains, not a single application-wide finite-state machine. C1 revision state and C2 generation/transfer publication are implemented; later full-cell verification is pending.
+This reference describes the accepted C2 baseline and retained Plan D UI/geometric-export integration, retaining historical Phase B diagrams where applicable. State names in diagrams are conceptual unless the source defines an enum or an explicit value. SmartGrid has cooperating state domains, not a single application-wide finite-state machine. C1 revision state and C2 generation/transfer publication are implemented; later full-cell verification is pending.
 
 ## 1. Application and workspace lifecycle
 
@@ -100,7 +100,7 @@ Preview eligibility requires all workpieces, normalized geometry, fixtures, a lo
 
 ## 6. Revisions and settings
 
-`Workspace.revision` and `Workpiece.revision` are current counters, not dedicated physical/path/trajectory enum states. Physical edits invalidate the layout review. `set_global_path` updates inheriting models; `set_individual_path` changes inheritance and effective settings; `_set_path` increments a workpiece revision when values change without invalidating physical review. Factory path modes are Adaptive, Conform and Mesh Flow.
+`Workspace.revision` and `Workpiece.revision` are current counters, not dedicated physical/path/trajectory enum states. Physical edits invalidate the layout review. `set_global_path` updates inheriting models; `set_individual_path` changes inheritance and effective settings; `_set_path` increments a workpiece revision when values change without invalidating physical review. Factory path modes are Adaptive, Conform and Mesh Flow. The Global/Selected scope is UI state; refresh does not commit parameter changes. Selected edits update only the explicitly changed field. Reset to Global removes the selected override. Busy-state guards prevent edits during generation. Current-route identity, transfer identity and physical-review eligibility remain prerequisites for Factory geometric export. Project GUI persistence and undo are not integrated.
 
 Visibility changes invalidate unlocked review but are not physical exclusion from locked review. Selection, labels and camera are not a substitute for immutable geometry identity. The current mount commit also checks workpiece snapshots, not just the workspace counter.
 

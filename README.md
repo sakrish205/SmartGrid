@@ -90,13 +90,19 @@ flowchart LR
  style D fill:#ecfdf5,stroke:#059669,color:#064e3b
 ```
 
-Choose Adaptive, Conform or Mesh Flow in Global Path Settings. Pitch and standoff are in mm. Use Workpieces â†’ Path Settings for individual overrides. Select positive paint regions or Automatic for all eligible directions; Standard Mesh Flow retains its own exclusion convention. Generate Selected or Generate All runs the shared Standard generation service sequentially in the background. Each accepted result appears in its mounted coordinates before the next workpiece is generated. Identical local inputs may reuse a batch-local result; each pose remains independent.
+Choose Adaptive, Conform or Mesh Flow. Pitch and standoff are in mm. Choose **Global** to edit inheriting workpieces and future imports, or select one or more workpieces and choose **Selected** to edit mode, pitch or standoff directly in the ribbon. Differing values display **Mixed**; changing one field preserves the other settings. **Reset to Global** restores inheritance for the selected workpieces. Use Paint Regions / Direction for region, direction and sweep settings. Select positive paint regions or Automatic for all eligible directions; Standard Mesh Flow retains its own exclusion convention. Generate Selected or Generate All runs the shared Standard generation service sequentially in the background. Each accepted result appears in its mounted coordinates before the next workpiece is generated. Identical local inputs may reuse a batch-local result; each pose remains independent.
 
 Blue Connections include routed gun-OFF inter-workpiece travel when a bounded geometric check succeeds. Hidden physical workpieces, stands and floor remain obstacles. Missing or unverified transfers are reported as gaps, never invented straight links. Direction arrows and Coverage can be toggled; Coverage Report shows individual and area-weighted aggregate estimates, known travel lengths and unresolved pairs. Coverage excludes connectors and is not a coating-thickness prediction.
 
+### Export the Factory preview
+
+Factory exports JSON, CSV, spray-only STL and CAD DXF in world coordinates. Choose Active, Selected or All workpieces and, for multiple models, Combined or Separate files. Full Pack includes the eligible geometric formats and a manifest recording blocked formats and discontinuities. Native robot and simulation formats remain blocked. STL contains painting path and waypoint geometry, not the workpiece or connectors.
+
+Full workspace project import/export (`.sgproj`), Save/Open, AutoSave, and Ctrl+Z are not available in this preview. The storage and action modules are internal foundations only; the later Preview 2 implementation was rolled back.
+
 ### Manage the workspace
 
-The Workpieces and Factory Setup sidebars can be resized, collapsed and scrolled; F11 maximizes/restores the viewport. Ctrl+click toggles a selection and Shift+click selects a list range. Fit Selected, Show/Hide and Isolate/Restore support inspection without deleting physical obstacles. Removing the last workpiece unlocks the workspace. Layout settings and independent workpiece overrides are retained where applicable.
+The Workpieces and Factory Setup sidebars can be resized, collapsed and scrolled; F11 maximizes/restores the viewport. Ctrl+click toggles a selection and Shift+click selects a list range. The right-click menu groups Visibility, Geometry Type, Path Settings, Mounting and View commands. Fit Selected, Show/Hide and Isolate/Restore support inspection without deleting physical obstacles. Removing the last workpiece unlocks the workspace. Layout settings and independent workpiece overrides are retained where applicable.
 
 **Safety boundary:** Factory output is a geometric preview only. Fixture review and bounded transfer checks do not certify the complete cell, full robot/tool swept volume, reachability, joint limits, mechanical load capacity, spray timing or coating quality. Executable Factory export remains unavailable. Standard retains its existing export gates.
 
@@ -243,7 +249,7 @@ Use the saved profile, a fixed custom speed or opt-in curvature-based Auto (400â
 
 ## Built with care, tested in stages
 
-The accepted Factory C2 functional baseline passed **944/944 strict Windows tests** (61.22 s), including **445/445 targeted tests** (40.89 s). Owner GUI acceptance recorded 17/19 checks on the preceding build and 8/8 focused scaling checks after the correction, closing both remaining scaling defects. The 500 MB import benchmark and publication remain pending.
+The retained Plan D preview passed **959/959 strict Windows tests** after rollback (47.39 s). The owner accepted all ten subsequent UI checks. The corrected UI build requires a fresh full strict Windows run before publication; the expected suite contains 960 tests. See [release history](docs/RELEASE_HISTORY.md#plan-d-retained-preview) for the evidence and publication gate. The 500 MB import benchmark remains outstanding.
 
 These are geometric development results, not a safety certification. See the [release history](docs/RELEASE_HISTORY.md) for evidence and limitations. The counts below are historical.
 

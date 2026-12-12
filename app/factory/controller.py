@@ -122,7 +122,12 @@ class FactoryController(QObject):
         g=group('View')
         self.fit_selected_button=button(g,'Fit Selected','settings',self.fit_selected)
         self.fit_button=button(g,'Fit All','settings',self.fit_all)
-        g=group('Global Path Settings')
+        g=group('Path Scope')
+        scope_layout=QVBoxLayout(); scope_layout.setContentsMargins(0,0,0,0); scope_layout.setSpacing(3); g.add_layout(scope_layout)
+        self.path_scope=QComboBox(); self.path_scope.setStyleSheet(_COMBO_CSS); self.path_scope.addItems(['Global','Selected']); scope_layout.addWidget(self.path_scope)
+        self.reset_path_button=QPushButton('Reset to Global'); self.reset_path_button.setStyleSheet(FACTORY_STYLE); self.reset_path_button.clicked.connect(self.reset_selected_path); scope_layout.addWidget(self.reset_path_button)
+        self.path_scope.currentIndexChanged.connect(lambda _: self.refresh())
+        g=group('Path Settings')
         from .layout_ui import SpinField
         form=QFormLayout(); form.setContentsMargins(0,0,0,0); form.setVerticalSpacing(2); g.add_layout(form)
         self.mode=QComboBox(); self.mode.setStyleSheet(_COMBO_CSS); self.mode.addItems(['Adaptive','Conform','Mesh Flow']); form.addRow(_row_label('Mode'),self.mode)
@@ -131,6 +136,29 @@ class FactoryController(QObject):
         self.mode.currentTextChanged.connect(lambda value: self._edit_settings('mode',value))
         self.pitch.spin.valueChanged.connect(lambda value: self._edit_settings('pitch_mm',value))
         self.standoff.spin.valueChanged.connect(lambda value: self._edit_settings('standoff_mm',value))
+        g=group('Export')
+        from PySide6.QtWidgets import QGridLayout, QSizePolicy
+        from app.ui.ribbon import _small_btn
+        export_grid=QGridLayout(); export_grid.setContentsMargins(0,0,0,0)
+        export_grid.setHorizontalSpacing(4); export_grid.setVerticalSpacing(4)
+        export_grid.setAlignment(Qt.AlignmentFlag.AlignVCenter)
+        self.export_buttons={}
+        for i,(key,label) in enumerate((('json','JSON'),('csv','CSV'),('olp','OLP'),('stl','Mesh'),('full_pack','Full Pack'))):
+            b=_small_btn(label,_make_icon('export',16))
+            b.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+            b.setAccessibleName('Factory Export '+label)
+            b.setToolTip('Export Factory geometric preview; executable formats blocked')
+            b.setMinimumSize(66,28); b.setSizePolicy(QSizePolicy.Policy.Preferred,QSizePolicy.Policy.Fixed)
+            # Use the identical command for the menu and ribbon; standalone test hosts
+            # may not provide MainWindow's actions.
+            action=getattr(window,'_factory_export_actions',{}).get(key)
+            if action is not None:
+                b.clicked.connect(action.trigger)
+            else:
+                b.clicked.connect(lambda checked=False,key=key: self._export_preview(key))
+            self.export_buttons[key]=b
+            export_grid.addWidget(b,i//3,i%3)
+        g.add_layout(export_grid)
         bar.addWidget(_VSep()); bar.addStretch(1)
         self.container=QWidget(window.centralWidget())
         self.container_layout=QHBoxLayout(self.container)
@@ -151,7 +179,7 @@ class FactoryController(QObject):
         layout.addWidget(self.list,1)
         self.counts=QLabel(); self.counts.setWordWrap(True); layout.addWidget(self.counts)
         self.path_status=QLabel(); self.path_status.setWordWrap(True); layout.addWidget(self.path_status)
-        self.path_button=QPushButton('Path Settings'); self.path_button.clicked.connect(self.configure_individual_path); layout.addWidget(self.path_button)
+        self.path_button=QPushButton('Edit Selected Path'); self.path_button.clicked.connect(self.configure_individual_path); layout.addWidget(self.path_button)
         self.direct_mount_cancel=QPushButton('Cancel Mounting'); self.direct_mount_cancel.clicked.connect(self.cancel_setup_operation); self.direct_mount_cancel.hide(); layout.addWidget(self.direct_mount_cancel)
         from .c2_gui import RouteUI
         self.c2_ui=RouteUI(self,layout)
@@ -170,6 +198,10 @@ class FactoryController(QObject):
         self._list_viewport = self.list.viewport()
         self._list_viewport.installEventFilter(self)
         self.refresh()
+
+    def _export_preview(self, key):
+        from .d_export_ui import run
+        run(self,key)
 
     @property
     def busy(self):
@@ -509,7 +541,7 @@ class FactoryController(QObject):
         if not getattr(self.window,'_factory_active',False) or self.busy:
             return
         focus=QApplication.focusWidget()
-        if isinstance(focus,(QLineEdit,QAbstractSpinBox,QComboBox)) or (focus and any(w.isAncestorOf(focus) for w in (self.pitch,self.standoff,self.mode,self.search))):
+        if isinstance(focus,(QLineEdit,QAbstractSpinBox,QComboBox)) or (focus and any(w.isAncestorOf(focus) for w in (self.pitch,self.standoff,self.mode,self.path_scope,self.search))):
             return
         self.perform_action('Remove')
 
@@ -545,20 +577,57 @@ class FactoryController(QObject):
     def _list_menu(self,pos):
         from app.ui.viewer import make_viewport_menu
         menu=make_viewport_menu(self.list); self.context_menu(menu)
-        menu.addAction('Path Settings',self.configure_individual_path).setEnabled(bool(self.workspace.selected_ids) and not self.busy)
         menu.exec(self.list.viewport().mapToGlobal(pos))
 
     def _edit_settings(self,key,value):
         if self.busy: return
-        self.workspace.set_global_path(**{key:value}); self.refresh()
+        # Mixed is a presentation sentinel, never a model parameter.
+        if value == 'Mixed' or (key in ('pitch_mm','standoff_mm') and (value<0 or (key=='pitch_mm' and value<=0))):
+            self.refresh(); return
+        if self.path_scope.currentText()=='Selected':
+            ids=tuple(self.workspace.selected_ids)
+            if not ids: return
+            self.workspace.set_individual_path(ids,True,{key:value})
+        else:
+            self.workspace.set_global_path(**{key:value})
+        self.refresh()
 
     def configure_individual_path(self,checked=False):
         if self.busy or not self.workspace.selected_ids: return
-        from .layout_ui import individual_path_dialog
-        ids=tuple(self.workspace.selected_ids)
-        result=individual_path_dialog(self.window,self.workspace,FACTORY_STYLE,apply=lambda individual,values:self.workspace.set_individual_path(ids,individual,values if individual else None))
-        if result is None: return
+        self.path_scope.setCurrentText('Selected')
+        self.mode.setFocus()
+
+    def reset_selected_path(self,checked=False):
+        if self.busy or not self.workspace.selected_ids: return
+        self.workspace.set_individual_path(tuple(self.workspace.selected_ids),False)
         self.refresh()
+
+    def _sync_path_controls(self,models):
+        selected=[m for m in models if m.model_id in self.workspace.selected_ids]
+        with QSignalBlocker(self.path_scope):
+            self.path_scope.model().item(1).setEnabled(bool(selected))
+            if not selected: self.path_scope.setCurrentIndex(0)
+        individual=self.path_scope.currentText()=='Selected'
+        settings=[m.settings for m in selected] if individual else [self.defaults]
+        with QSignalBlocker(self.mode),QSignalBlocker(self.pitch.spin),QSignalBlocker(self.standoff.spin):
+            modes={x.mode for x in settings}
+            mixed_index=self.mode.findText('Mixed')
+            if mixed_index>=0: self.mode.removeItem(mixed_index)
+            if len(modes)>1:
+                self.mode.addItem('Mixed'); self.mode.setCurrentText('Mixed')
+                self.mode.model().item(self.mode.count()-1).setEnabled(False)
+            else: self.mode.setCurrentText(next(iter(modes)))
+            for field,key,minimum in ((self.pitch,'pitch_mm',0.1),(self.standoff,'standoff_mm',0.0)):
+                values={getattr(x,key) for x in settings}
+                mixed=len(values)>1
+                field.spin.setMinimum(-0.1 if mixed else minimum)
+                field.spin.setSpecialValueText('Mixed' if mixed else '')
+                field.setValue(-0.1 if mixed else next(iter(values)))
+        self.path_scope.setEnabled(not self.busy)
+        for control in (self.mode,self.pitch,self.standoff):
+            control.setEnabled(not self.busy)
+            control.setToolTip('Changes only this parameter on selected workpieces.' if individual else 'Applies to workpieces using global settings, including future imports.')
+        self.reset_path_button.setEnabled(individual and not self.busy and any(m.individual_path for m in selected))
 
     def refresh(self):
         models=self.workspace.ordered_models(); m=self.workspace.active
@@ -603,11 +672,7 @@ class FactoryController(QObject):
                     self.source_units.status.setToolTip(feedback[2])
                     self.source_units.combo.setToolTip(self.source_units.combo.toolTip()+'\n'+feedback[2])
             elif feedback and feedback[0]!=set(self.workspace.selected_ids):self._unit_feedback=None
-        with QSignalBlocker(self.mode),QSignalBlocker(self.pitch.spin),QSignalBlocker(self.standoff.spin):
-            self.mode.setCurrentText(self.defaults.mode); self.pitch.setValue(self.defaults.pitch_mm); self.standoff.setValue(self.defaults.standoff_mm)
-        for control in (self.mode,self.pitch,self.standoff):
-            control.setEnabled(not self.busy)
-            control.setToolTip('Applies to all workpieces using global settings, including future imports.')
+        self._sync_path_controls(models)
         overrides=sum(x.individual_path for x in models)
         self.path_status.setText(f'{len(models)-overrides} global · {overrides} individual')
         self.path_button.setEnabled(bool(self.workspace.selected_ids) and not self.busy)
@@ -659,29 +724,49 @@ class FactoryController(QObject):
         if not self.closing and self.scene: self.scene.fit_models(self.workspace.selected_ids)
 
     def context_menu(self,menu):
-        menu.addAction('Load Models',self.open_files).setEnabled(not self.busy and not self.workspace.layout_locked)
-        menu.addSeparator()
+        # Same menu for viewport and workpiece list; preserve existing command guards.
+        models=self.workspace.ordered_models()
         selected=bool(self.workspace.selected_ids) and not self.busy
-        for action in ('Rename','Hide / Show','Isolate / Restore','Remove','Fit Selected'):
-            enabled=selected
-            if action=='Rename': enabled=selected and len(self.workspace.selected_ids)==1
-            if action=='Isolate / Restore': enabled=selected or (self.workspace.isolated and not self.busy)
-            menu.addAction(action,lambda checked=False,a=action:self.perform_action(a)).setEnabled(enabled)
+        chosen=[m for m in models if m.model_id in self.workspace.selected_ids]
+        def submenu(title):
+            child=menu.addMenu(title); child.setStyleSheet(menu.styleSheet()); return child
+        menu.addAction(_make_icon('open',16),'Load Models',self.open_files).setEnabled(not self.busy and not self.workspace.layout_locked)
         menu.addSeparator()
-        representation=menu.addMenu('Geometry Type')
-        intents={m.surface_intent for m in self.workspace.ordered_models() if m.model_id in self.workspace.selected_ids}
+        menu.addAction('Rename',lambda: self.perform_action('Rename')).setEnabled(selected and len(chosen)==1)
+        visibility=submenu('Visibility')
+        visibility.addAction('Hide Selected' if chosen and all(m.visible for m in chosen) else 'Show Selected',lambda: self.perform_action('Hide / Show')).setEnabled(selected)
+        visibility.addAction('Restore Visibility' if self.workspace.isolated else 'Isolate Selected',lambda: self.perform_action('Isolate / Restore')).setEnabled(selected or (self.workspace.isolated and not self.busy))
+        visibility.addAction('Show / Hide Stand',self.toggle_selected_stands).setEnabled(selected and any(m.fixture is not None for m in chosen))
+        visibility.setEnabled(any(a.isEnabled() for a in visibility.actions()))
+        representation=menu.addMenu('Geometry Type'); representation.setStyleSheet(menu.styleSheet())
+        intents={m.surface_intent for m in chosen}
         representation.setEnabled(selected and not self.workspace.layout_locked)
         for label,intent in (('Automatic','AUTO'),('Open Surface','OPEN_SURFACE'),('Solid','SOLID')):
             action=representation.addAction(label,lambda checked=False,value=intent:self.set_representation(value))
             action.setCheckable(True); action.setChecked(intents=={intent})
-        menu.addAction('Arrange',self.configure_arrangement).setEnabled(bool(self.workspace.ordered_models()) and not self.busy)
-        mountable=not self.busy and not self.workspace.layout_locked and self.workspace.layout_config.confirmed_mm
-        menu.addAction('Mount Selected',lambda checked=False:self.direct_mount(False)).setEnabled(mountable and selected and any(m.fixture is None and m.model_id in self.workspace.selected_ids for m in self.workspace.ordered_models()))
-        menu.addAction('Mount All',lambda checked=False:self.direct_mount(True)).setEnabled(mountable and any(m.fixture is None for m in self.workspace.ordered_models()))
-        menu.addAction('Mounting Settings',self.configure_mount).setEnabled(mountable and selected)
-        menu.addAction('Unlock Positions' if self.workspace.layout_locked else 'Lock Positions',self.toggle_position_lock).setEnabled(bool(self.workspace.ordered_models()) and not self.busy)
-        menu.addAction('Show / Hide Stand',self.toggle_selected_stands).setEnabled(selected and any(m.fixture is not None and m.model_id in self.workspace.selected_ids for m in self.workspace.ordered_models()))
+        menu.addAction(_make_icon('clear',16),'Remove',lambda: self.perform_action('Remove')).setEnabled(selected)
         menu.addSeparator()
+        path=submenu('Path Settings')
+        path.addAction('Edit Selected',self.configure_individual_path).setEnabled(selected)
+        path.addAction('Reset to Global',self.reset_selected_path).setEnabled(selected and any(m.individual_path for m in chosen))
+        for key,label in (('selected','Generate Selected'),('all','Generate All')):
+            button=getattr(self.c2_ui,key)
+            path.addAction(label,button.click).setEnabled(button.isEnabled())
+        path.setEnabled(any(a.isEnabled() for a in path.actions()))
+        menu.addAction('Arrange',self.configure_arrangement).setEnabled(bool(models) and not self.busy)
+        mountable=not self.busy and not self.workspace.layout_locked and self.workspace.layout_config.confirmed_mm
+        mounting=submenu('Mounting')
+        mounting.addAction('Mount Selected',lambda checked=False:self.direct_mount(False)).setEnabled(mountable and selected and any(m.fixture is None for m in chosen))
+        mounting.addAction('Mount All',lambda checked=False:self.direct_mount(True)).setEnabled(mountable and any(m.fixture is None for m in models))
+        mounting.addAction('Mounting Settings',self.configure_mount).setEnabled(mountable and selected)
+        mounting.setEnabled(any(a.isEnabled() for a in mounting.actions()))
+        menu.addAction('Unlock Positions' if self.workspace.layout_locked else 'Lock Positions',self.toggle_position_lock).setEnabled(bool(models) and not self.busy)
+        menu.addSeparator()
+        view=submenu('View')
+        view.addAction('Fit Selected',self.fit_selected).setEnabled(any(m.visible for m in chosen))
+        view.addAction('Fit All',self.fit_all).setEnabled(any(m.visible for m in models))
+        action=self.window.findChild(QAction,'maximizeMeshViewAction')
+        if action is not None: view.addAction(action)
 
     def direct_mount(self,all_models):
         if self.busy or self.workspace.layout_locked or not self.workspace.layout_config.confirmed_mm: return

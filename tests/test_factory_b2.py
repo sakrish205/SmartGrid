@@ -178,6 +178,21 @@ def test_b2_ui_source_contracts():
     assert 'class FactorySetupPanel(QWidget)' in ui and "self._page('Arrange')" in ui and "self._page('Mount')" in ui and "self._page('Review')" in ui
     assert 'Preferred proportions' not in ui and 'Automatic relative preview spacing' not in ui and 'All loaded source coordinates' not in ui
     assert "QCheckBox('Show Stands')" in controller and "QCheckBox('Show Floor')" in controller
-    assert "group('Global Path Settings')" in controller and 'configure_individual_path' in controller
+    assert "group('Path Settings')" in controller and 'configure_individual_path' in controller
     assert 'Lock & Validate' in ui and 'Apply or Reset the pending edits' not in ui
     assert 'normalize_mesh_mm(mesh,unit)' in importer and 'step_target_unit=\'MM\'' in importer
+
+
+def test_p11_partial_selected_edit_and_reset():
+    w=workspace(3); a,b,c=w.ordered_models()
+    w.set_individual_path([a.model_id],True,dict(mode='Adaptive',pitch_mm=80.,standoff_mm=90.))
+    w.set_individual_path([b.model_id],True,dict(mode='Conform',pitch_mm=120.,standoff_mm=180.))
+    original=w._path_values(c.settings)
+    w.set_individual_path([a.model_id,b.model_id],True,dict(pitch_mm=200.))
+    assert (a.settings.mode,a.settings.pitch_mm,a.settings.standoff_mm)==('Adaptive',200.,90.)
+    assert (b.settings.mode,b.settings.pitch_mm,b.settings.standoff_mm)==('Conform',200.,180.)
+    assert w._path_values(c.settings)==original
+    w.set_global_path(pitch_mm=140.)
+    assert (a.settings.pitch_mm,b.settings.pitch_mm,c.settings.pitch_mm)==(200.,200.,140.)
+    w.set_individual_path([a.model_id],False)
+    assert not a.individual_path and a.settings.pitch_mm==140. and b.individual_path

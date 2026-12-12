@@ -200,3 +200,16 @@ Factory import preserves indexed connectivity and signed shell orientation for e
 Accepted V7.2 C2.6.4 closes the Factory C2 functional stage. C2.6.3 passed 935 strict tests but the owner reported two Factory scaling failures (17/19 GUI checks passed). C2.6.4 corrected fixed-floor preview handling, batch/scene publication and persistent error reporting. Windows preflight checked 195 files; nine edits installed; dependency check clean; 445 targeted tests passed in 40.89 s and 944 full strict tests passed in 61.22 s, both exit 0. The new native async/real actor-bounds test passed. The owner confirmed all eight final scaling checks, including ABC bumper single/batch scaling and Fixed Floor behavior. No remaining reported C2 GUI defects; consolidated functional acceptance 19/19, not a fresh 19-case GUI rerun. The 500 MB benchmark, C3 full-cell validation and publication remain pending. See [C2 closeout](C2_CLOSEOUT.md).
 
 This documentation patch changes Markdown only. It does not change runtime code, dependencies, generators or export gates and does not commit or push.
+
+## Plan D retained preview
+
+**Version:** V7.2D.0-preview.1.1.1. **Scope:** Factory geometric export plus focused UI improvements, not executable robot output or complete project persistence.
+
+- Preview 1: 112 targeted and 959 full strict Windows tests passed; owner manual acceptance 10/10.
+- Preview 2.2: 967 full strict tests passed, but the owner discontinued this scope. Exact Preview 1 rollback verified all 234 source hashes; dependency check clean; 959 full strict tests passed in 47.39 s on 13 December 2026. Preview 2 functionality is not included.
+- Preview 1.1: menu styling, Factory Path menu, grouped context menus, Global/Selected editing, Mixed values and Reset to Global. First strict run had 959 passes and one source-contract failure in Geometry Type menu construction; automatic rollback succeeded.
+- Preview 1.1.1: corrected that construction while retaining styling and the existing regression assertion. The owner reported 10/10 manual UI acceptance with no issues.
+
+**Publication gate:** dependency check and full strict Windows regression must pass with 960 tests and no failures or skips. Actual test output is captured in the publication commit message; no unobserved automated result is claimed here.
+
+**Limitations:** no complete `.sgproj` workspace integration, Save/Open, AutoSave, GUI Undo, OBJ/STEP path export or Factory executable OLP. Factory geometric JSON/CSV/STL/DXF and Full Pack remain available under current review/route gates. No physical robot qualification or independent CAD/OLP certification is claimed.

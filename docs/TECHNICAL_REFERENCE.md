@@ -4,13 +4,13 @@
 
 [State machine reference](STATE_MACHINE_REFERENCE.md) — current state ownership, transitions, guards and C2 lifecycle.
 
-**Current Factory baseline:** V7.2 C2.6.4 — C2 functional acceptance complete (12 December 2026). [Release evidence](RELEASE_HISTORY.md#c2-functional-closeout--12-december-2026) · [C2 closeout](C2_CLOSEOUT.md) · [C3 handover](PHASE_C_HANDOVER.md). Earlier candidate sections are historical; the current C2 contract governs operation.
+**Current Factory baseline:** V7.2D.0-preview.1.1.1 — geometric export and scoped path-editing UI. [Release evidence](RELEASE_HISTORY.md#plan-d-retained-preview) · [C2 closeout](C2_CLOSEOUT.md) · [C3 handover](PHASE_C_HANDOVER.md). The C2 generation and physical-review contracts remain unchanged.
 
 [Back to README](../README.md) · [Illustrated user guide](USER_GUIDE.md) · [Algorithm reference](ALGORITHM_REFERENCE.md) · [Closeout](RELEASE_HISTORY.md)
 
-**Scope:** Standard planning at V7.1.3 R6 and the accepted Factory C2.6.4 implementation. Earlier test counts are historical.
+**Scope:** Standard planning at V7.1.3 R6, Factory C2 geometry algorithms, and the retained Plan D geometric-export and scoped-editing integration. Earlier test counts are historical.
 
-The current installed Windows baseline passed **944 strict tests in 61.22 s**, including 445 targeted tests in 40.89 s. Owner GUI acceptance completed the two remaining scaling checks through eight focused scenarios. See Release History for acceptance evidence and limitations.
+The historical C2 Windows baseline passed **944 strict tests in 61.22 s**, including 445 targeted tests in 40.89 s. The retained Plan D baseline passed 959 strict tests after rollback, and the owner accepted the subsequent ten UI checks. See Release History for the corrected UI publication gate.
 
 Historical V6 strict active-suite run: **357 passed in 27.67 s** at `edf6fae` (`tests/ -W error`). The earlier STL checkpoint had 349 passed with NumPy 2.4.6 and VTK 9.6.2. The older 331-test baseline below is retained as historical context. External OLP and physical robot validation remain outstanding.
 
@@ -385,6 +385,8 @@ Normalized GUI imports enable physical operations without a separate confirmatio
 The original `compact_preview` remains for compatibility tests; the current controller calls `arrange_preview`.
 
 `Workspace.global_settings` holds Factory-wide path defaults. Each workpiece owns a separate `PaintSettings` record plus an `individual_path` inheritance flag; global edits update only inheriting workpieces, while overrides and mounting eligibility remain independent. These settings are not trajectories.
+
+The retained Plan D UI uses `FactoryController._edit_settings`, `_sync_path_controls` and `reset_selected_path`. Selected edits pass only the changed field to `Workspace.set_individual_path`; `Mixed` is a UI sentinel, not a stored value. Signal blockers prevent refresh from committing edits. `app/factory/d_export_ui.py` and `app/export/factory_adapter.py` capture current repository results after modal selection, preserve world-space routes and gaps, and permit JSON, CSV, STL, CAD DXF and Full Pack only. `app/project/store.py` and `actions.py` are internal foundations without project GUI integration. Existing generator, transfer and execution gates are unchanged.
 
 World frame is Z-up. Mount height refers to the selected surface point. The default mounting configuration is bottom-first automatic selection, 800 mm contact height and a pedestal; these are editable geometric starting values, not factory calibration.
 
