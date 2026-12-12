@@ -8,6 +8,7 @@
 
 <p align="center">
   <a href="#get-started">Get started</a> ·
+  <a href="#factory-mode--from-multiple-parts-to-a-cell-preview">Factory Mode</a> ·
   <a href="#how-it-works">Workflow</a> ·
   <a href="#take-your-path-further">Exports</a> ·
   <a href="docs/USER_GUIDE.md">User guide</a> ·
@@ -31,7 +32,7 @@ Programming a paint path by hand takes time. SmartGrid helps turn a 3D workpiece
 
 Everything runs locally after setup. No cloud service is required.
 
-**Factory Phase B is frozen for development.** The installed Windows baseline passed 711 strict tests; Factory now prepares and reviews multiple independently mounted workpieces. Multi-workpiece trajectories are the next development stage, not an existing feature.
+**Two workspaces, one planning engine.** Standard handles a single workpiece; Factory handles independent models, virtual mounting, multi-workpiece path previews and geometric transfers. Factory executable output remains unavailable.
 
 ## Get started
 
@@ -59,39 +60,47 @@ The virtual environment stays local. Run setup again when requirements change. I
 
 **Standard Mode** opens by default: prepare one model, generate a path, inspect coverage and export through the existing validation gates.
 
-**Factory Mode** prepares multiple workpieces and quantities in an independent preview workspace. Press **Ctrl+M** to switch without discarding either workspace. Use the fixed Workpieces sidebar to select, rename, hide, show, isolate and remove instances.
+## Factory Mode — from multiple parts to a cell preview
 
-The ribbon provides global mode, pitch and standoff settings; individual overrides live in the Workpieces sidebar. Mixed-size workpieces automatically form rows and columns. Factory Setup keeps Arrange, Mount and Review beside the viewport.
-
-```mermaid
-flowchart LR
- A[Import models, quantities and units] --> B[Arrange] --> C[Mount] --> D[Review and lock]
-```
-
-Choose source units on import (STEP uses its embedded CAD units); Factory geometry is normalized to millimetres. Configure spacing, independent virtual stands and mounting contact, height and orientation. Mount Apply generates an editable geometric preview without running the full interference review.
-
-Lock & Validate freezes all physical positions and checks the complete layout in a background worker; results appear in the Review panel. Factory path generation and executable exports are not yet available.
-
-Read the [Factory workspace guide](docs/FACTORY_GUIDE.md) for details and shortcuts.
-
-### From imperfect meshes to reviewed fixtures
-
-Automatic Mesh Repair separates unambiguous sheet and vertex connectivity and reconstructs exact matching seams without moving the source surface. The viewport displays the repaired working representation; orange inferred closure patches are diagnostic only.
-
-Original normalized triangles still define paint targets, fixture contact and surface obstacles. Open or ambiguous models are not silently converted into solids.
+Factory is the independent multi-workpiece workspace. Press **Ctrl+M** to switch between Standard and Factory without discarding either workspace. Each instance has its own geometry identity, pose, virtual fixture, paint settings and coverage result. Repeated instances can share immutable source geometry without sharing placement or overrides.
 
 ```mermaid
 flowchart LR
- A[Original mesh] --> B[Exact topology repair] --> C[Working display]
- A --> D[Contact and paint reference]
- D --> E[Independent fixture]
- C --> F[Geometric review]
- E --> F
+ A[Import and auto units] --> B[Arrange] --> C[Mount] --> D[Lock and review]
+ style A fill:#e0f2fe,stroke:#0284c7,color:#172554
+ style D fill:#e0f2fe,stroke:#0284c7,color:#172554
 ```
 
-Automatic supports prioritize balanced contact locations and use independently sized posts, conforming pads and transition adapters. Each model retains its own pose, fixture and path settings. The locked review includes hidden workpieces; hiding a stand does not remove it from physical checks.
+### Set up the physical layout
 
-**Read the result before proceeding:** VALID permits normal future geometric-preview eligibility; topology-only UNCERTAIN permits restricted eligibility; other uncertainty, INVALID or stale reviews block it. No Factory robot program is authorized by this review. Use Show Details for expandable workpiece/component findings and Copy Report for the full evidence.
+**Import.** Open STL, OBJ or STEP/STP, choose quantities and up-axis. Units are detected or estimated and applied immediately. Select one or several mesh workpieces in the Workpieces manager to correct Source Units in the ribbon. No unit confirmation is required. Hover over the control to inspect evidence and physical dimensions. STEP retains its embedded CAD scale. Changing mm to cm multiplies the selected geometry dimensions by ten, not the pitch, standoff, gaps or stand height. Unlock and remove stands before physical rescaling.
+
+**Arrange.** Automatic packs mixed sizes; Custom starts with a chosen column count and X/Y gaps, then allows grid-snapped surface dragging and 45° rotation using the blue ring or handles. Arrangement edits commit immediately, without Apply. Invalid placements revert on release. A mounted body and its stand move together. Local adjustment preserves unaffected poses where feasible; a large unit correction may rebuild an automatic grid. Fixed Floor dimensions remain fixed: an oversized corrected model remains visible in the editable preview, but the layout must be corrected before locking. The Source Units tooltip and status bar report failures.
+
+**Mount.** Use Factory Setup → Mount to choose a contact face or Pick Contact, a Pedestal, Dual post or Frame, height, orientation and optional stand dimensions. Mount Selected performs one background calculation; Mount All is also available. These are provisional geometric fixtures, not load-rated supports. Mesh repair preserves source triangles and provenance; orange inferred closures are display-only and cannot be painted or picked for contact.
+
+**Review.** Lock & Validate freezes all physical instances, including hidden ones, and performs the geometric fixture/layout review. Use Show Details and Copy Report. VALID permits normal preview eligibility; topology-only UNCERTAIN (TOP-001) may permit restricted preview. Other uncertainty, INVALID, NOT_CHECKED and stale review block generation. Unlock to make physical edits, then validate again.
+
+### Generate and inspect the workpiece paths
+
+```mermaid
+flowchart LR
+ A[Current eligible review] --> B[Generate workpiece paths] --> C[Gun-OFF transfers] --> D[Inspect coverage and gaps]
+ style B fill:#ecfdf5,stroke:#059669,color:#064e3b
+ style D fill:#ecfdf5,stroke:#059669,color:#064e3b
+```
+
+Choose Adaptive, Conform or Mesh Flow in Global Path Settings. Pitch and standoff are in mm. Use Workpieces → Path Settings for individual overrides. Select positive paint regions or Automatic for all eligible directions; Standard Mesh Flow retains its own exclusion convention. Generate Selected or Generate All runs the shared Standard generation service sequentially in the background. Each accepted result appears in its mounted coordinates before the next workpiece is generated. Identical local inputs may reuse a batch-local result; each pose remains independent.
+
+Blue Connections include routed gun-OFF inter-workpiece travel when a bounded geometric check succeeds. Hidden physical workpieces, stands and floor remain obstacles. Missing or unverified transfers are reported as gaps, never invented straight links. Direction arrows and Coverage can be toggled; Coverage Report shows individual and area-weighted aggregate estimates, known travel lengths and unresolved pairs. Coverage excludes connectors and is not a coating-thickness prediction.
+
+### Manage the workspace
+
+The Workpieces and Factory Setup sidebars can be resized, collapsed and scrolled; F11 maximizes/restores the viewport. Ctrl+click toggles a selection and Shift+click selects a list range. Fit Selected, Show/Hide and Isolate/Restore support inspection without deleting physical obstacles. Removing the last workpiece unlocks the workspace. Layout settings and independent workpiece overrides are retained where applicable.
+
+**Safety boundary:** Factory output is a geometric preview only. Fixture review and bounded transfer checks do not certify the complete cell, full robot/tool swept volume, reachability, joint limits, mechanical load capacity, spray timing or coating quality. Executable Factory export remains unavailable. Standard retains its existing export gates.
+
+[Factory operating guide](docs/FACTORY_GUIDE.md) · [Generation algorithms](docs/C2_ALGORITHM.md) · [Transfer planning](docs/C22_TRANSFERS.md) · [C2 closeout and acceptance](docs/C2_CLOSEOUT.md)
 
 ## How it works
 
@@ -99,12 +108,12 @@ Automatic supports prioritize balanced contact locations and use independently s
 
 ```mermaid
 flowchart LR
-    A[Import model] --> B[Confirm units & axis] --> C[Choose mode & sides]
+    A[Import model] --> B[Choose axis / auto units] --> C[Choose mode & sides]
     style A fill:#e0f2fe,stroke:#0284c7,color:#172554
     style C fill:#e0f2fe,stroke:#0284c7,color:#172554
 ```
 
-Confirm the model units before planning; coordinates are not automatically rescaled. Select the relevant sides for your chosen mode.
+Choose the up-axis, then check Parameters → Unit in the ribbon. Import is automatic and non-modal for units. Correct the automatically applied unit if needed; changing this unit rescales the loaded geometry. Spray width and standoff stay in millimetres. Hover over Unit for physical dimensions and evidence. Select the relevant sides for your chosen mode.
 
 ### 02 · Build the path
 
@@ -234,7 +243,7 @@ Use the saved profile, a fixed custom speed or opt-in curvature-based Auto (400�
 
 ## Built with care, tested in stages
 
-The Phase B frozen baseline passed **711/711 strict Windows tests in 17.23 s**, including 319 targeted tests (6.62 s). Five-model review reported no INVALID findings, one workpiece with no local findings, and four with unresolved solid containment.
+The accepted Factory C2 functional baseline passed **944/944 strict Windows tests** (61.22 s), including **445/445 targeted tests** (40.89 s). Owner GUI acceptance recorded 17/19 checks on the preceding build and 8/8 focused scaling checks after the correction, closing both remaining scaling defects. The 500 MB import benchmark and publication remain pending.
 
 These are geometric development results, not a safety certification. See the [release history](docs/RELEASE_HISTORY.md) for evidence and limitations. The counts below are historical.
 

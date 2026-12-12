@@ -24,7 +24,7 @@ def support_centre_offset(mesh,transform,fixture):
 
 def prepare_preview_mounts(models, ids, spec, config, cancelled=lambda:False):
     models=tuple(models); ids=set(ids)
-    if not config.confirmed_mm: raise ValueError('Confirm source units before mounting')
+    if not config.confirmed_mm: raise ValueError('Normalized millimetre geometry is required before mounting')
     if not ids or not ids.issubset({m.model_id for m in models}):
         raise ValueError('Select valid workpieces')
     if spec.seed is not None and len(ids)!=1:
@@ -78,8 +78,16 @@ def prepare_preview_mounts(models, ids, spec, config, cancelled=lambda:False):
         anchor=model.transform[:3,:3]@fixture.contact+model.transform[:3,3]
         anchor[2]=spec.height
         T[:3,3]=anchor-T[:3,:3]@fixture.contact
-        proposals.append(replace(model,transform=rigid_matrix(T),fixture=fixture))
+        candidate=replace(model,transform=rigid_matrix(T),fixture=fixture)
+        if config.manual and model.fixture is not None and getattr(model.fixture,'yaw_steps',0):
+            from .manual_layout import rotated
+            candidate=rotated(candidate,model.fixture.yaw_steps)
+        proposals.append(candidate)
     check()
-    transforms,plan=propose_transforms((m for m in proposals if m.visible),config)
+    if config.manual:
+        from .manual_layout import resolve_local_layout
+        transforms,plan=resolve_local_layout(proposals,config,cancelled=cancelled)
+    else:
+        transforms,plan=propose_transforms((m for m in proposals if m.visible or config.floor_x is not None),config)
     check()
     return tuple(proposals),transforms,plan

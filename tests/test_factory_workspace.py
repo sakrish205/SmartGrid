@@ -160,9 +160,10 @@ def test_a5_quantity_clamps_and_commits_text():
 def test_a5_fixed_sidebar_and_shared_menu_contract():
     from pathlib import Path
     src=(Path(__file__).resolve().parents[1]/'app/factory/controller.py').read_text(encoding='utf-8')
-    assert 'QDockWidget' not in src and 'addDockWidget' not in src and 'QSplitter' not in src
-    assert 'self.panel.setFixedWidth(260)' in src
-    assert 'self.container_layout.addWidget(self.scene,1)' in src
+    assert 'QDockWidget' not in src and 'addDockWidget' not in src
+    assert 'self.panel.setFixedWidth(260)' not in src
+    assert 'SidebarLayout(self)' in src
+    assert 'self.container_layout.addWidget(self.scene,1)' not in src
     context=src.split('    def context_menu(self,menu):',1)[1].split('    def manage',1)[0]
     assert 'Show All' not in context and 'Workpiece Manager' not in context
     assert 'self.delete_action.setShortcut(\'Delete\')' in src

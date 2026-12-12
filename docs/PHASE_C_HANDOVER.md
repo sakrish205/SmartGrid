@@ -1,61 +1,32 @@
-# Phase C — Multi-workpiece trajectory planning
+# Phase C — Factory path planning and next-stage handover
 
-[Mathematical reference](MATHEMATICAL_REFERENCE.md) — equations, symbols, units, tolerances and source functions.
+[README](../README.md) · [Factory guide](FACTORY_GUIDE.md) · [C2 closeout](C2_CLOSEOUT.md) · [Release history](RELEASE_HISTORY.md) · [State machine](STATE_MACHINE_REFERENCE.md)
 
-[State machine reference](STATE_MACHINE_REFERENCE.md) — current state ownership, transitions, guards and proposed Phase C lifecycle.
+**Accepted baseline:** V7.2 C2.6.4, 12 December 2026. Windows 445/445 targeted, 944/944 full strict; owner functional acceptance completed. No commit or push recorded. The 500 MB import benchmark remains open.
 
-[README](../README.md) · [Factory guide](FACTORY_GUIDE.md) · [Algorithm reference](ALGORITHM_REFERENCE.md) · [Release evidence](RELEASE_HISTORY.md#phase-b-scope-freeze--10-december-2026)
+## Delivered C1 and C2
 
-**Baseline:** frozen V7.2B5.5; 711 strict Windows tests passed. This document is a development plan, not a claim that Phase C is implemented.
-
-## Contract inherited from Phase B
-
-Each independent workpiece owns normalized source geometry, rigid pose, mounting fixture, paint settings and representation intent. The locked review must match the current physical workspace revision. Hidden objects remain obstacles. Source triangles and provenance govern paintable geometry; inferred orange closures are display-only.
-
-Preserve all four Standard modes and existing export gates.
+C1 established independent source geometry, poses, fixtures, process settings, immutable snapshots, revision-bound reviews and operation tickets. C2 added shared Standard/Factory Adaptive, Conform and Mesh Flow generation, sequential worker publication, per-instance and aggregate coverage, and bounded checked gun-OFF transfers between adjacent workpieces. The original Phase C proposal predates this implementation; this handover reflects the accepted C2 scope. See [C1 foundation](C1_TECHNICAL.md), [C2 technical notes](C2_TECHNICAL.md), [C2 algorithm](C2_ALGORITHM.md) and [transfers](C22_TRANSFERS.md).
 
 ```mermaid
 flowchart LR
- A[Locked current review] --> B{Eligible?}
- B -->|VALID or TOP-001 only| C[Per-workpiece preview]
- B -->|Other findings or stale| D[Block and correct]
- C --> E[Gun-OFF transfer planning]
- E --> F[Combined geometric preview]
+ A[Current eligible review] --> B[Individual previews] --> C[Checked gun-OFF transfers] --> D[Geometric preview and gaps]
 ```
 
-## Proposed implementation sequence
+## C3 — proposed full-cell collision and clearance validation
 
-**C1 — Individual paths.** Reuse existing Adaptive, Conform and Mesh Flow generators through an explicit per-instance input contract. Generate one workpiece at a time with inherited or individual settings; apply its rigid transform to positions and orientation; retain face provenance and paint/contact exclusions.
+C3 is not implemented in this documentation patch. Extend independent validation of candidate paint and transit geometry against all physical bodies, stands and floor, including hidden objects. Preserve source targets, mounting exclusions, standoff and orientation evidence. Report unresolved geometry queries and explicit gaps rather than approving unchecked motion. Retain immutable identity and cancellation guards. Define tool envelope and continuous-segment clearance semantics before claiming swept-volume results. Robot reachability and joint limits require a validated robot model and are not implied by nozzle/TCP checks.
 
-Never merge independent meshes or treat inferred closure triangles as paint targets. Establish explicit side/normal selection for open or ambiguous surfaces and report unresolved target regions.
+## Subsequent review and handover scope
 
-**C2 — Cell-aware geometric checks.** Validate candidate paths against all physical workpieces, stands and floor, including hidden instances. Keep target standoff, nozzle orientation, contact exclusion and coverage evidence per workpiece. Reject or report unresolved obstruction and query failures; do not bridge them with an unchecked segment.
+Independent aggregate review, executable trajectory qualification and Factory export need explicit additional acceptance criteria and verified robot/controller conventions. Preserve Standard gates. Different Mesh Flow path styles and unified multi-region path planning are deferred requests, not delivered C2 functionality. Do not treat current per-region planner internals as the requested future unified planner.
 
-A geometric preview is not robot kinematic or swept-volume certification.
+## Proposed acceptance evidence
 
-**C3 — Continuous combined trajectory.** Choose a workpiece order, preserve each accepted paint pass, and plan gun-OFF inter-workpiece transfers with validated geometric clearance and orientation transitions. Separate paint, local connector and interbody transfer segment types.
+- Baseline full regression, current review eligibility, stale/cancelled result rejection and hidden-obstacle inclusion.
+- Synthetic closed/open/concave/disconnected geometry and actual mixed automotive models, independently transformed and mounted.
+- Paint, local connector and inter-workpiece segment checks; explicit unresolved gaps and minimum-clearance evidence within documented query limits.
+- No new unchecked bridges, no inferred caps as paint targets, no unverified executable output.
+- Separate performance benchmark for a 500 MB import, including load time, peak memory, cancellation and rescaling responsiveness; no performance target or result is asserted yet.
 
-Check transition geometry throughout each segment; if no validated transfer exists, report disconnected paths rather than a falsely continuous route. Compare route cost without sacrificing coverage or eligibility.
-
-**C4 — Review and handover.** Show per-workpiece and aggregate path/coverage metrics, segment visibility and transfer findings. Tag the preview with source hashes, revision, settings and uncertainty. Invalidate derived routes when physical geometry or effective settings change.
-
-Maintain cooperative cancellation, deterministic ordering and atomic result publication. Factory executable exports belong to a later phase; no restricted preview can authorize them.
-
-## Acceptance matrix
-
-| Test area | Required evidence |
-|---|---|
-| Baseline | Retain 711 tests; run full strict Windows suite |
-| Eligibility | Current VALID and TOP-001-only UNCERTAIN; block stale, INVALID and other uncertainty |
-| Geometry | Five supplied models; synthetic closed, open, concave and disconnected cases |
-| Transform | Identity and combined XYZ rotations; independent instances of identical source |
-| Paint targets | No inferred caps or obstructed mounting targets; preserve source provenance |
-| Transfers | Gun OFF; verified geometric clearance, failure handling, no unchecked links |
-| State | Hidden obstacles, cancellation, invalidation and deterministic results |
-| Standard | All existing modes and export gates unchanged |
-
-## Explicit limits
-
-Near seams and ambiguous touching are unresolved where reconstruction is unjustified. No robot reachability, joint limits, full tool/robot swept volume, fixture load or coating qualification is established by Phase B. Keep topology-only preview restrictions visible.
-
-Future executable output requires additional independent validation and explicit release criteria. Phase B scope freeze does not waive those gates.
+C2 is a functional geometric preview baseline, not a mechanically engineered cell or certified robot program. Publication is a separate owner-authorized action.

@@ -57,14 +57,6 @@ _TB_REGIONS   = frozenset({'TOP', 'BOTTOM'})
 _ALL_REGIONS  = _SIDE_REGIONS | _TB_REGIONS
 
 
-def _detect_unit(max_extent: float) -> str:
-    if max_extent > 100:
-        return 'mm'
-    if max_extent > 1:
-        return 'cm'
-    return 'm'
-
-
 # ---------------------------------------------------------------------------
 # Export OLP dialog
 # ---------------------------------------------------------------------------
@@ -311,11 +303,14 @@ class _LoadWorker(QThread):
     finished = Signal(object)
     progress = Signal(str)
     error    = Signal(str)
+    cancelled = Signal()
 
-    def __init__(self, filepath: str, up_axis: int) -> None:
+    def __init__(self, filepath: str, up_axis: int, source_unit: str = "AUTO", previous_data=None) -> None:
         super().__init__()
         self._filepath = filepath
         self._up_axis  = up_axis
+        self._source_unit = source_unit
+        self._previous_data=previous_data
 
     def run(self) -> None:
         try:
@@ -327,11 +322,32 @@ class _LoadWorker(QThread):
             self.progress.emit(f'Reading {name}…')
             from time import perf_counter
             started = perf_counter()
-            mesh = load_mesh(self._filepath)
+            from app.factory.unit_detector import detect_unit,import_evidence,physical_dimensions_mm,resolve_import_unit,existing_unit_evidence
+            from app.factory.units import normalize_mesh_mm,rescale_normalized_mesh
+            previous=self._previous_data
+            if previous is None:
+                before=os.stat(self._filepath)
+                detection=detect_unit(self._filepath,self.isInterruptionRequested)
+                mesh=load_mesh(self._filepath,step_target_unit='MM') if detection.already_normalized else load_mesh(self._filepath)
+                detection=import_evidence(detection,physical_dimensions_mm(mesh.vertices,'mm'))
+                resolution=resolve_import_unit(detection,self._source_unit)
+                after=os.stat(self._filepath)
+                if (before.st_mtime_ns,before.st_size)!=(after.st_mtime_ns,after.st_size):raise ValueError('Source changed while importing; reopen the file')
+                mesh=normalize_mesh_mm(mesh,resolution.unit,copy=False)
+            else:
+                detection=existing_unit_evidence(getattr(previous,'unit_resolution',None),previous.source_unit,previous.trimesh_mesh.vertices)
+                resolution=resolve_import_unit(detection,self._source_unit)
+                mesh=rescale_normalized_mesh(previous.trimesh_mesh,previous.source_unit,resolution.unit)
+            if self.isInterruptionRequested():raise InterruptedError()
+            unit=resolution.unit
             read_seconds = perf_counter() - started
             self.progress.emit(f'Preprocessing {len(mesh.faces):,} faces…')
             started = perf_counter()
             data = preprocess(mesh, self._filepath, up_axis=self._up_axis)
+            data.source_unit=unit
+            data.unit_evidence=detection
+            data.unit_resolution=resolution
+            data.unit_rescale=previous is not None
             preprocess_seconds = perf_counter() - started
             self.progress.emit('Classifying regions…')
             model = _MM()
@@ -340,7 +356,10 @@ class _LoadWorker(QThread):
             model._regions = classify_regions(data)
             _STARTUP_LOG.info("Mesh stages: read=%.3fs preprocess=%.3fs classify=%.3fs", read_seconds, preprocess_seconds, perf_counter()-started)
             print(f"SmartGrid load: {len(mesh.faces):,} triangles; read={read_seconds:.3f}s; preprocess={preprocess_seconds:.3f}s; classify={perf_counter()-started:.3f}s", flush=True)
+            if self.isInterruptionRequested():raise InterruptedError()
             self.finished.emit(model)
+        except InterruptedError:
+            self.cancelled.emit()
         except Exception as exc:
             self.error.emit(f'{type(exc).__name__}: {exc}\n{traceback.format_exc()}')
 
@@ -365,22 +384,14 @@ class _MeshFlowWorker(QThread):
         self._spray_mm            = spray_mm
         self._waypoint_spacing    = waypoint_spacing_mm
         self._standoff_mm         = standoff_mm
+        self._generation_profile = get_active_profile()
 
     def run(self) -> None:
         try:
-            from app.meshflow.region_manager import build_regions
-            from app.meshflow.global_route_planner import generate_global_route
-            from app.meshflow.open_decisions import LanePitchStrategy
-            from app.path.path_model import RegionConfidence
-
-            regions = build_regions(self._mesh_data, self._selected_region_ids)
-            dropped = [r.region_id for r in regions if r.confidence is RegionConfidence.REJECTED]
-            regions = [r for r in regions if r.confidence is not RegionConfidence.REJECTED]
-            if not regions:
-                raise ValueError('Mesh Flow: no eligible exterior regions')
-            route = generate_global_route(
-                self._mesh_data, regions, LanePitchStrategy.EXPLICIT_SETTING,
-                self._spray_mm, self._waypoint_spacing, None, self._standoff_mm)
+            from app.path.generation_service import generate_meshflow
+            route, dropped, _ = generate_meshflow(self._mesh_data, self._selected_region_ids,
+                self._spray_mm, self._waypoint_spacing, self._standoff_mm,
+                profile=self._generation_profile, cancel=self.isInterruptionRequested)
             print("Mesh Flow global diagnostics:", route._meshflow_diagnostics, flush=True)
             self.finished.emit(([route], dropped))
         except Exception as exc:
@@ -452,8 +463,8 @@ class _UpAxisDialog(QDialog):
             layout.addWidget(btn)
             self._btns.append(btn)
         self._btns[2].setChecked(True)
-        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok)
-        buttons.accepted.connect(self.accept)
+        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok|QDialogButtonBox.StandardButton.Cancel)
+        buttons.accepted.connect(self.accept);buttons.rejected.connect(self.reject)
         layout.addWidget(buttons)
 
     def up_axis(self) -> int:
@@ -515,7 +526,9 @@ class MainWindow(QMainWindow):
     def __init__(self) -> None:
         super().__init__()
         self.setWindowTitle('SmartGrid  -  3D Surface Grid & Pitch Mapper')
-        self.resize(1600, 860)
+        screen=self.screen()
+        available=screen.availableGeometry() if screen is not None else None
+        self.resize(min(1600,available.width()),min(860,available.height())) if available is not None else self.resize(1600,860)
         self.setAcceptDrops(True)
         self.setStyleSheet(
             'QMainWindow{background:#e8e8e8;}'
@@ -571,6 +584,7 @@ class MainWindow(QMainWindow):
 
         from app.ui.ribbon import RIBBON_H
         self._ribbon = SmartRibbon()
+        self._ribbon.source_units.requested.connect(self._change_standard_source_unit)
         self._ribbon.set_standoff_from_profile(get_active_profile())
         ribbon_scroll = QScrollArea()
         self._ribbon_scroll = ribbon_scroll
@@ -786,21 +800,9 @@ class MainWindow(QMainWindow):
         if self._coverage_context is None or not self._current_routes: return None
         mesh, ids, standoff, pitch, label, region_names, up_axis = self._coverage_context
         try:
-            from app.path.face_grid_coverage import estimate_coverage, estimate_visible_adaptive_coverage, estimate_meshflow_coverage
-            if label in ('Adaptive', 'Conform'):
-                r=estimate_visible_adaptive_coverage(mesh,ids,region_names,up_axis,self._current_routes,
-                        pitch,standoff,use_stored_normals=True)
-            elif label == 'Mesh Flow':
-                r=estimate_meshflow_coverage(mesh,self._current_routes,pitch,standoff)
-            else:
-                r=estimate_coverage(mesh,ids,self._current_routes,pitch,standoff,
-                                    use_stored_normals=False)
-            r['spray_length']=sum(float(np.linalg.norm(np.diff(p.points,axis=0),axis=1).sum())
-                                  for route in self._current_routes for p in route.passes
-                                  if label != 'Mesh Flow' or p.process_state is None or p.process_state.gun_on)
-            r['connector_length']=sum(float(np.linalg.norm(np.diff(c.points,axis=0),axis=1).sum())
-                                      for route in self._current_routes for c in route.connections)
-            r['algorithm']=label; self._coverage_result=r
+            from app.path.generation_service import estimate_route_coverage
+            r=estimate_route_coverage(mesh,ids,standoff,pitch,label,region_names,up_axis,self._current_routes)
+            self._coverage_result=r
             return r
         except Exception as exc:
             QMessageBox.warning(self,'Coverage unavailable',str(exc)); return None
@@ -934,6 +936,7 @@ class MainWindow(QMainWindow):
         # Wait for any in-flight background QThread so Qt doesn't destroy it while
         # its run() is still executing (causes "QThread: Destroyed while thread is
         # still running" and can crash if the thread touches a since-freed widget).
+        if self._load_worker is not None: self._load_worker.requestInterruption()
         workers = [self._worker, self._load_worker, self._coll_worker,
                    self._norm_worker, self._import_worker, self._preload_worker, *self._zombie_workers]
         for worker in workers:
@@ -955,6 +958,8 @@ class MainWindow(QMainWindow):
         self._ribbon_scroll.setVisible(not enabled and not self._factory_active)
         if self._factory is not None and hasattr(self, '_factory_scroll'):
             self._factory_scroll.setVisible(not enabled and self._factory_active)
+        if self._factory_active and self._factory is not None and getattr(self._factory,"sidebars",None) is not None:
+            self._factory.sidebars.set_maximized(enabled)
         self.statusBar().setVisible(not enabled)
         self._maximize_mesh_action.setText(
             'Restore Mesh View' if enabled else 'Maximize Mesh View')
@@ -1088,6 +1093,9 @@ class MainWindow(QMainWindow):
         self._factory.container.setVisible(enabled)
         self._factory.set_workspace_visible(enabled)
         maximized = self._maximize_mesh_action.isChecked()
+        if enabled and getattr(self._factory,"sidebars",None) is not None:
+            self._factory.sidebars.set_maximized(maximized)
+            self._factory.sidebars.apply(force=True)
         self._ribbon_scroll.setVisible(not enabled and not maximized)
         self._factory_scroll.setVisible(enabled and not maximized)
         self._standard_path_menu.setEnabled(not enabled)
@@ -1142,27 +1150,72 @@ class MainWindow(QMainWindow):
             return
         up_axis = dlg.up_axis()
 
-        self._clear_paths()
-        self._selected_regions.clear()
-        self._current_routes = []
-        # Reset region buttons
-        for region in ('TOP', 'BOTTOM', 'FRONT', 'REAR', 'LEFT', 'RIGHT'):
-            self._ribbon.set_region_checked(region, False)
         self._ribbon.set_model_loaded(False)
         self.statusBar().showMessage(f'Reading {os.path.basename(filepath)}...')
 
-        worker = _LoadWorker(filepath, up_axis)
+        worker = _LoadWorker(filepath, up_axis, 'AUTO')
+        self._start_load_worker(worker)
+
+    def _start_load_worker(self,worker):
+        self._ribbon.source_units.setEnabled(False)
+        worker.cancelled.connect(self._on_load_cancelled)
         worker.progress.connect(self.statusBar().showMessage)
         worker.finished.connect(self._on_load_ready)
         worker.error.connect(self._on_load_error)
         self._load_worker = worker
         worker.start()
 
+    def _present_standard_source_unit(self):
+        model=self._model
+        data=model.data if model is not None and model.is_loaded else None
+        self._ribbon.source_units.setEnabled(True)
+        self._ribbon.source_units.present(getattr(data,'unit_resolution',None),data,
+            not (self._load_worker or self._worker),getattr(data,'source_unit',None))
+
+    def _change_standard_source_unit(self,requested):
+        if self._factory_active or self._closing or self._model is None or self._worker or self._load_worker:
+            self._present_standard_source_unit();return
+        data=self._model.data
+        from app.factory.unit_detector import existing_unit_evidence,resolve_import_unit
+        try:
+            evidence=existing_unit_evidence(getattr(data,'unit_resolution',None),data.source_unit,data.trimesh_mesh.vertices)
+            resolution=resolve_import_unit(evidence,requested)
+        except ValueError as exc:
+            self._present_standard_source_unit();self.statusBar().showMessage(str(exc));return
+        previous=getattr(data,'unit_resolution',None)
+        if resolution.unit==data.source_unit:
+            # Metadata-only source-unit changes do not change geometry or paths.
+            if previous!=resolution:
+                data.unit_resolution=resolution;data.unit_evidence=evidence
+            self._present_standard_source_unit()
+            self.statusBar().showMessage(f'Source unit: {resolution.unit} ({resolution.status}); physical scale unchanged.',7000)
+            return
+        self._ribbon.set_model_loaded(False)
+        self._ribbon.source_units.present(previous,data,False,data.source_unit,pending=requested)
+        self.statusBar().showMessage(f'Updating source scale: {data.source_unit} → {resolution.unit}…')
+        self._start_load_worker(_LoadWorker(data.source_path,data.up_axis,requested,previous_data=data))
+
+    def _on_load_cancelled(self):
+        if getattr(self,'_closing',False):return
+        if self._load_worker is not None:
+            self._load_worker.wait();self._load_worker.deleteLater();self._load_worker=None
+        self._ribbon.set_model_loaded(bool(self._model and self._model.is_loaded))
+        self._ribbon.set_path_exists(bool(self._current_routes))
+        self._present_standard_source_unit()
+        self.statusBar().showMessage('Import cancelled; previous geometry retained.')
+
     def _on_load_ready(self, model) -> None:
         if getattr(self, "_closing", False): return
         if self._load_worker:
+            self._load_worker.wait()
             self._load_worker.deleteLater()
             self._load_worker = None
+        self._clear_paths()
+        self._current_routes=[]
+        if not getattr(model.data,'unit_rescale',False):
+            self._selected_regions.clear()
+            for region in ('TOP','BOTTOM','FRONT','REAR','LEFT','RIGHT'):
+                self._ribbon.set_region_checked(region,False)
         self._model = model
         if self._viewer is None:
             return  # viewer still initialising; _create_viewer will call _apply_loaded_model
@@ -1178,9 +1231,14 @@ class MainWindow(QMainWindow):
         _STARTUP_LOG.info("Mesh viewer upload: %.3fs", perf_counter()-started)
         print(f"SmartGrid initial viewer upload: {perf_counter()-started:.3f}s", flush=True)
         self._viewer.enable_bbox_clicking(self._on_bbox_region_clicked)
+        if getattr(model.data,'unit_rescale',False):
+            for region in self._selected_regions:
+                self._viewer.highlight_bbox_region(region,True,negative=self._is_mesh_flow_mode())
+                self._ribbon.set_region_checked(region,True)
 
         self._ribbon.set_model_loaded(True)
-        self._ribbon.set_standoff_from_profile(get_active_profile())
+        if not getattr(model.data,'unit_rescale',False):
+            self._ribbon.set_standoff_from_profile(get_active_profile())
         self._ribbon.set_path_exists(False)
         self._ribbon.set_select_mode(False)
         self._viewer.set_select_mode(False)
@@ -1192,14 +1250,15 @@ class MainWindow(QMainWindow):
             f'Triangles  {n_faces:,}',
         ])
 
-        b = model.data.pyvista_mesh.bounds
-        max_extent = max(b[1]-b[0], b[3]-b[2], b[5]-b[4])
-        detected = _detect_unit(max_extent)
-        self._ribbon.set_unit(detected)
-
+        source_unit=getattr(model.data,'source_unit','mm')
+        if not getattr(model.data,'unit_rescale',False):self._ribbon.set_unit('mm')
+        self._present_standard_source_unit()
+        resolution=getattr(model.data,'unit_resolution',None)
+        verification=resolution.status if resolution is not None else 'Manual'
         self.statusBar().showMessage(
             f'Loaded: {os.path.basename(model.data.source_path)}'
-            f'  |  {n_faces:,} triangles  |  Unit: {detected} (auto-detected)'
+            f'  |  {n_faces:,} triangles  |  Source: {source_unit} → mm ({verification})'
+            f'  |  Dimensions: '+ ' × '.join(f'{v:.5g}' for v in model.data.bbox_extents)+' mm'
             f'  —  click a bounding box face to select a region.'
         )
         try:
@@ -1209,12 +1268,18 @@ class MainWindow(QMainWindow):
 
     def _on_load_error(self, message: str) -> None:
         if getattr(self, "_closing", False): return
+        replacing=getattr(self._load_worker,'_previous_data',None) is not None
         if self._load_worker:
+            self._load_worker.wait()
             self._load_worker.deleteLater()
             self._load_worker = None
         self._ribbon.set_model_loaded(bool(self._model and self._model.is_loaded))
-        QMessageBox.critical(self, 'Load error', message)
-        self.statusBar().showMessage('Load failed.')
+        self._ribbon.set_path_exists(bool(self._current_routes))
+        self._present_standard_source_unit()
+        if replacing:self.statusBar().showMessage('Source unit unchanged: '+message.splitlines()[0],10000)
+        else:
+            QMessageBox.critical(self, 'Load error', message)
+            self.statusBar().showMessage('Load failed.')
 
     # ------------------------------------------------------------------
     # Bbox region selection
@@ -1410,34 +1475,10 @@ class MainWindow(QMainWindow):
                     started=perf_counter()
                     results = []
                     pairs=self._pairs
-                    from app.path.adaptive_refinement import FirstSurface, generate_improved_adaptive_route, classify_adaptive_regions
-                    regions=classify_adaptive_regions(self._mesh,self._up)
-                    pairs=[(r,regions[r]) for r,_ in pairs]
-                    if any(not len(f) for _,f in pairs):
-                        raise ValueError('At least one selected side has no forward-facing classified faces.')
-                    locator=FirstSurface(self._mesh)
-                    generator=generate_improved_adaptive_route
-                    for region, faces in pairs:
-                        route, grid_pts = generator(
-                            region, faces, self._mesh, self._up,
-                            spray_width_mm=self._spray,
-                            direction_offset=self._offset,
-                            waypoint_spacing_mm=self._wpt,
-                            standoff_mm=self._standoff,
-                            direction=self._direction,
-                            _locator=locator,
-                        )
-                        rc = _fg_gen.get_face_grid_plane_corners(
-                            region, faces, self._mesh, self._up, standoff_mm=0.0,
-                        )
-                        from app.ui.mesh_display_helpers import grid_sample_counts
-                        counts = grid_sample_counts(grid_pts, self._direction)
-                        print(f'Adaptive {region} pitch={self._spray:g} mm: '
-                              f"valid={counts['valid']}, rejected={counts['invalid']}, "
-                              f"isolated={counts['isolated']}, passes={len(route.passes)}, "
-                              f"reasons={route._adaptive_sample_rejections}, recovery={route._adaptive_recovery}, "
-                              f"refinement={route._adaptive_refinement}", flush=True)
-                        results.append((route, grid_pts, rc))
+                    from app.path.generation_service import generate_adaptive
+                    results, _ = generate_adaptive(self._mesh,self._up,[r for r,_ in pairs],
+                        self._spray,self._offset,self._wpt,self._standoff,self._direction,
+                        cancel=self.isInterruptionRequested)
                     print(f"Adaptive generation: {perf_counter()-started:.3f}s", flush=True)
                     self.finished.emit(results)
                 except Exception as exc:
@@ -1451,14 +1492,8 @@ class MainWindow(QMainWindow):
             # Keep raw samples for the grid only; waypoint dots must be actual passes.
             adaptive = [(rc, gp, np.vstack([p.points for p in r.passes]))
                         for r, gp, rc in results]
-            if len(routes)>1:
-                from app.path.bbox_generator import merge_routes
-                frames={r.region_id:(r.spray_normal, r.passes[0].tangent[0]) for r in routes}
-                merged=merge_routes(routes)
-                for p in merged.passes:
-                    n,t=frames[p.region_id]
-                    p.normals=np.tile(n,(len(p.points),1)); p.tangent=np.tile(t,(len(p.points),1))
-                routes=[merged]
+            from app.path.generation_service import merge_adaptive
+            routes=merge_adaptive(routes)
             self._on_route_ready(routes)
             self._face_grid_planes_cache = None
             self._adaptive_grid_cache    = (adaptive, spray_mm)
@@ -1495,14 +1530,11 @@ class MainWindow(QMainWindow):
         offset   = 1 if self._ribbon.is_direction_flipped() else 0
         wpt_mm   = 0.0
 
-        from app.path.adaptive_refinement import classify_adaptive_regions
-        classified = classify_adaptive_regions(mesh, up)
-        pairs = [(r, classified[r]) for r in sorted(self._selected_regions)]
-        if any(not len(faces) for _, faces in pairs):
-            QMessageBox.warning(self, 'No faces', 'At least one selected side has no forward-facing classified faces.')
-            return
-        if not pairs:
-            QMessageBox.warning(self, 'No faces', 'Selected regions have no classified faces.')
+        from app.path.generation_service import region_pairs
+        try:
+            pairs, _ = region_pairs(mesh,up,self._selected_regions)
+        except ValueError as exc:
+            QMessageBox.warning(self, 'No faces', str(exc))
             return
 
         # Build ref/spray plane corners for each selected region
@@ -1551,21 +1583,10 @@ class MainWindow(QMainWindow):
                     from time import perf_counter
                     started = perf_counter()
                     routes = []
-                    from app.path.adaptive_refinement import FirstSurface
-                    from app.path.conform_refinement import generate_improved_conform_route
-                    locator = FirstSurface(self._mesh)
-                    generate = generate_improved_conform_route
-                    for region, faces in self._pairs:
-                        r = generate(
-                            region, faces, self._mesh, self._up,
-                            spray_width_mm=self._spray,
-                            direction_offset=self._offset,
-                            waypoint_spacing_mm=self._wpt,
-                            standoff_mm=self._standoff,
-                            direction=self._direction,
-                            locator=locator, max_orientation_change_deg=max_angle,
-                        )
-                        routes.append(r)
+                    from app.path.generation_service import generate_conform
+                    routes=generate_conform(self._mesh,self._up,self._pairs,self._spray,self._offset,
+                        self._wpt,self._standoff,self._direction,max_angle,profile=profile,
+                        cancel=self.isInterruptionRequested)
                     print(f"Conform generation: {perf_counter()-started:.3f}s", flush=True)
                     print(f"Conform parameters: up_axis={self._up}; pitch={self._spray:g} mm; standoff={self._standoff:g} mm; direction={self._direction}; sweep_offset={self._offset}; max_orientation_change={max_angle:g} deg", flush=True)
                     for r in routes:
@@ -1579,14 +1600,12 @@ class MainWindow(QMainWindow):
                                 self._ribbon.get_direction())
         def _on_conform_done(routes):
             if getattr(self, "_closing", False): return
-            from app.path.conform_refinement import merge_improved_conform_routes, conform_generation_summary
-            summary=conform_generation_summary(routes)
+            from app.path.generation_service import merge_conform
+            try:
+                merged,summary=merge_conform(routes)
+            except ValueError as exc:
+                self._on_route_error(str(exc)); return
             empty=summary['empty_regions']
-            if len(empty) == len(routes):
-                self._on_route_error('No eligible Conform passes survived sampled clearance checks. Inspect the selected regions and standoff.')
-                return
-            merged=merge_improved_conform_routes(routes)
-            merged._conform_generation_summary=summary
             self._on_route_ready([merged])
             if summary['review_required']:
                 print(f'Conform candidate diagnostics: {summary}. Inspect coverage and clearance before use.', flush=True)
@@ -2016,12 +2035,12 @@ class MainWindow(QMainWindow):
     def _show_factory_help(self):
         self._show_help_page('Factory Workspace Guide', """
         <h2>Factory Mode</h2><p>Ctrl+M switches independent workspaces without discarding models or paths.</p>
-        <h3>1. Import</h3><p>Open STL, OBJ or STEP, choose quantities, source units and up-axis. STL/OBJ coordinates are converted once to millimetres using your selected units; STEP uses embedded CAD units and requests mm output. Factory Mode Settings enables Automatic Mesh Repair by default for subsequent imports. Exact-coordinate repairs and diagnostic small-hole caps are confined to an auxiliary containment representation; original triangles remain active. Workpieces show topology status.</p>
-        <h3>2. Factory Setup</h3><p>The fixed right panel has Arrange, Mount and Review tabs. Apply updates the viewport; Reset discards pending stage edits. Apply and move forward with Mount or Review. Automatic arrangement targets a square layout; manual columns and X/Y gaps are editable. Mount changes automatically replan the unlocked grid.</p>
-        <p>Select workpieces and configure mounting face, stand, height and XYZ angles. Pick Contact selects an actual source triangle on one visible workpiece. Optional stand dimensions are collapsed. Paint mounting surface is off by default; it never overrides physical obstruction. Invalid tilt or dimensions produce contextual errors.</p>
-        <p>Review: Lock &amp; Validate freezes all workpieces, including hidden ones, then checks geometric clearance and fixture contact. Unlock before editing or importing. Show Details displays component topology, repair outcomes, finding codes, impact and suggested corrections; Copy Report copies the complete report. Genuine open shells, inferred closures or unresolved contact remain UNCERTAIN. Small detached fragments outside every fixture bound may be excluded from the local volume query, never from surface checks. Show Stands and Show Floor affect display only. Virtual stands are not structural designs; review does not certify robot safety, reachability or coating.</p>
-        <h3>3. Path settings</h3><p>Global mode, pitch and standoff apply to all inheriting instances and new imports. Select one or more workpieces and open Path Settings in the manager to configure individual overrides or resume global inheritance. Factory paths and exports are not available yet.</p>
-        <h3>4. Workpieces and view</h3><p>Use Workpieces to hide or show the fixed left panel. Left-click selects; Ctrl+click toggles selection; Shift+click selects a range. Double-click fits selection. Search filters names. Right-click uses the existing selection. Show All stays in the manager; Isolate / Restore preserves visibility; Delete confirms removal. Locked positions never move due to visibility changes.</p>
+        <h3>1. Import</h3><p>Open STL, OBJ or STEP, choose quantities and up-axis. Units are detected without a unit popup. Select one or more workpieces and use Source Units in the ribbon to check or change the applied source unit. Hover for evidence, scale and physical dimensions. Detected or estimated units are applied automatically. Correct the source unit if the dimensions are wrong; no confirmation is required. STEP uses embedded CAD units and requests mm output. Unlock and remove the stand before changing mounted geometry scale. A corrected size that exceeds the fixed floor remains an editable preview; adjust the floor or arrangement before locking. Failed unit changes retain the previous geometry and report the reason in Source Units and the status bar. Factory Mode Settings enables Automatic Mesh Repair by default for subsequent imports. Exact-coordinate repairs and diagnostic small-hole caps are confined to an auxiliary containment representation; original triangles remain active. Workpieces show topology status.</p>
+        <h3>2. Factory Setup</h3><p>The adjustable right panel has Arrange, Mount and Review tabs. Drag the divider or use the arrow to collapse/expand it. Arrangement edits update the viewport immediately; Reset restores default arrangement settings. Mount moves to the Mount tab. Mount Selected builds the chosen stand once; Go to Review navigates without modifying mounts. Automatic arrangement targets a square layout. Custom specifies the initial columns and X/Y gaps, then lets you drag a workpiece surface to floor-grid cell centres and drag its compact highlighted rotation ring or handles in 45° steps. The status bar shows cell movement; scroll side panels if needed. Body and fixture move together; invalid previews revert. Factory Mode Settings also offers a fixed rectangular floor centred at the world origin, with X/Y dimensions and edge clearance. The grid search includes hidden physical components and fixtures in fixed mode and rejects arrangements that do not fit. Mount changes in Custom mode preserve positions where possible and search for minimal local adjustment if needed. Navigating with unchanged Custom settings does not repack workpieces.</p>
+        <p>Mount Selected and Mount All directly run the existing mounting worker with the current settings, without opening the editor; already mounted components are skipped. Configure mounting face, stand, height and roll/pitch in Mounting Settings. Planar rotation uses the mouse ring in Custom arrangement. Pick Contact selects an actual source triangle on one visible workpiece. Optional stand dimensions are collapsed. Paint mounting surface is off by default; it never overrides physical obstruction. Invalid tilt or dimensions produce contextual errors.</p>
+        <p>Review: Lock &amp; Validate freezes all workpieces, including hidden ones, and checks geometric clearance and fixture contact. Unlock before editing or importing. Show Details displays component topology, repair outcomes, finding codes, impact and suggested corrections; Copy Report copies the complete report. Genuine open shells, inferred closures or unresolved contact remain UNCERTAIN. Small detached fragments outside every fixture bound may be excluded from the local volume query, never from surface checks. Show Stands and Show Floor affect display only. Virtual stands are not structural designs; review does not certify robot safety, reachability or coating.</p>
+        <h3>3. Path settings</h3><p>Global mode, pitch and standoff apply to all inheriting instances and new imports. Select one or more workpieces and open Path Settings in the manager to configure individual overrides or resume global inheritance. Select paint regions or Automatic, then Generate Selected or Generate All. Factory generation runs sequentially in the background. Paths and routed transfers appear as the adjacent workpieces become ready. The overall work estimate uses stage weights; the current stage reports measured units or an indeterminate indicator. Paths and coverage are geometric previews only; executable Factory export remains unavailable.</p>
+        <h3>4. Workpieces and view</h3><p>Use Workpieces or the sidebar arrow to collapse/expand the left panel. Drag either divider to resize; widths persist between sessions. F11 temporarily hides both panels. Left-click selects; Ctrl+click toggles selection; Shift+click selects a range. Double-click a workpiece list row to fit selection; double-click empty viewport space to deselect all. Search filters names. Removing the last model unlocks the workspace. Paint paths remain visible for visible workpieces. Use Direction arrows, Connections and Coverage toggles, and Coverage Report for individual and combined estimates. Right-click uses the existing selection; Lock Positions freezes positions and starts geometric review; Unlock Positions restores editing. Use the Geometry Type submenu to declare an open surface or solid; Automatic is the default. Show All stays in the manager; Isolate / Restore preserves visibility; Delete confirms removal. Locked positions never move due to visibility changes.</p>
         <p>Ctrl+O opens models; Ctrl+H opens recent models; Ctrl+Home fits visible models; F11 maximizes/restores the mesh view. Home restores LEFT–TOP–FRONT. Standard Mode retains its four path modes and existing export safety gates.</p>""")
 
     def _show_help(self) -> None:
@@ -2036,7 +2055,7 @@ class MainWindow(QMainWindow):
         tb.setStyleSheet('font-family:"Segoe UI",Arial;font-size:12px;')
         tb.setHtml('''
 <h2>Quick Start</h2><p><b>Prepare → Generate → Review → Export</b></p><p>Use Help → Path Modes Guide for detailed mode selection and Path Generation Formulas for equations.</p>
-<h3>1. Open model</h3><ul><li>Open (Ctrl+O) or drag in STL, OBJ or STEP.</li><li>Confirm units and up axis; coordinates are not automatically rescaled.</li><li>File → Recent Models: reopen, pin or remove history entries.</li></ul>
+<h3>1. Open model</h3><ul><li>Open (Ctrl+O) or drag in STL, OBJ or STEP.</li><li>Choose the up-axis. Source units are detected automatically without a unit popup. Parameters → Unit shows Auto Detect or the selected source unit; hover for physical dimensions, scale and evidence. Change the unit only if the automatically applied scale is incorrect. Changing source units rescales the loaded geometry, while spray width and standoff remain in millimetres. STEP uses embedded CAD units.</li><li>File → Recent Models: reopen, pin or remove history entries.</li></ul>
 <h3>2. Choose mode and regions</h3><ul><li><b>Boundary Box:</b> flat bounding-face raster; no standoff.</li><li><b>Adaptive:</b> variable-pitch raster; fixed regional spray axis.</li><li><b>Conform:</b> surface slices with local spray axes.</li><li><b>Mesh Flow:</b> automatic exterior raster; checked sides are excluded.</li><li>Other modes include checked sides. Mesh Flow: no selection paints all eligible sides; checked sides are excluded.</li></ul>
 <h3>3. Set parameters</h3><ul><li>Set pitch and standoff; Mesh Flow requires positive standoff.</li><li>Save Robot Settings or use Custom standoff.</li><li>Waypoints are automatic.</li></ul>
 <h3>4. Generate and inspect</h3><ul><li>Generate: Ctrl+G or F5.</li><li>Show Coverage: Adaptive, Conform and Mesh Flow.</li><li>Green: covered; yellow: partial; red: missed; grey: excluded/unselected.</li><li>Help › Coverage Report: estimated coverage, not paint deposition.</li><li>Grid OFF hides Conform reference/standoff planes and Adaptive reference/grid overlays. Show Connectors OFF hides connector lines and connector-only waypoint markers; paint waypoints remain subject to the waypoint setting. The compact ViewCube provides camera navigation; Home restores the isometric orientation. Narrow projected face labels may be omitted; hover for identification. Display settings do not alter exports.</li></ul>

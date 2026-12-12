@@ -179,5 +179,5 @@ def test_b2_ui_source_contracts():
     assert 'Preferred proportions' not in ui and 'Automatic relative preview spacing' not in ui and 'All loaded source coordinates' not in ui
     assert "QCheckBox('Show Stands')" in controller and "QCheckBox('Show Floor')" in controller
     assert "group('Global Path Settings')" in controller and 'configure_individual_path' in controller
-    assert 'Lock & Validate' in ui and 'Apply or Reset the pending edits' in ui
+    assert 'Lock & Validate' in ui and 'Apply or Reset the pending edits' not in ui
     assert 'normalize_mesh_mm(mesh,unit)' in importer and 'step_target_unit=\'MM\'' in importer

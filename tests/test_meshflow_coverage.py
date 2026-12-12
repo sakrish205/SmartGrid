@@ -74,7 +74,13 @@ def test_existing_sync_viewer_path_is_used():
     root=Path(__file__).resolve().parents[1]
     source=(root/'app/main_window.py').read_text(encoding='utf-8')
     methods={n.name:ast.unparse(n) for n in ast.walk(ast.parse(source)) if isinstance(n,ast.FunctionDef)}
-    assert 'estimate_meshflow_coverage(mesh, self._current_routes, pitch, standoff)' in methods['_ensure_coverage']
+    assert 'estimate_route_coverage(mesh, ids, standoff, pitch, label, region_names, up_axis, self._current_routes)' in methods['_ensure_coverage']
+    service = ast.parse((root / 'app/path/generation_service.py').read_text(encoding='utf-8'))
+    shared = next(n for n in service.body if isinstance(n, ast.FunctionDef) and n.name == 'estimate_route_coverage')
+    branch = next(n for n in ast.walk(shared) if isinstance(n, ast.If) and ast.unparse(n.test) == "label == 'Mesh Flow'")
+    calls = [n for stmt in branch.body for n in ast.walk(stmt) if isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id == 'estimate_meshflow_coverage']
+    assert len(calls) == 1
+    assert [ast.unparse(a) for a in calls[0].args] == ['mesh', 'routes', 'pitch', 'standoff']
     assert "'Mesh Flow'" in methods['_on_route_ready']
     assert '_meshflow_selected_faces' in methods['_on_route_ready']
     assert 'params.spray_width_mm' in methods['_on_route_ready']

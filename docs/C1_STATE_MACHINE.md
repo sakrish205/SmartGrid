@@ -1,4 +1,6 @@
-# C1 STATE_MACHINE reference (candidate)
+# C1 STATE_MACHINE reference (historical foundation)
+
+> Historical C1 foundation. Current implemented C2 behavior and evidence: [C2 closeout](C2_CLOSEOUT.md) and [state lifecycle](C2_STATE_MACHINE.md).
 
 StateManager is owned by Workspace. Baseline mutation methods retain their legacy revisions; outer mutation boundaries compare content and advance independent instance counters and a workspace revision. Controller uses sender checks and one-shot tickets for mounting and review, with cancellation and current content checks. Existing preview eligibility is retained; generation eligibility additionally requires a bound physical review and no pending drafts or busy operation. Source indexing and signed winding are hashed without repair. Numeric snapshot arrays use immutable bytes-backed storage. Physical review hashes all physical members when locked, including hidden workpieces. Individual changes stale affected route states; combined state becomes stale. Ticket acceptance requires identity, revision, fingerprint and non-cancelled completion. No robot executable authority or actual generation is introduced.
 

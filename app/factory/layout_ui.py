@@ -1,3 +1,4 @@
+from .c2_snapshots import copy_models
 """Integrated non-modal Factory setup, individual settings and review worker."""
 from dataclasses import replace
 from PySide6.QtCore import QThread, Signal, Qt, QSize
@@ -6,6 +7,7 @@ from PySide6.QtWidgets import (QWidget,QDialog,QVBoxLayout,QHBoxLayout,QFormLayo
     QToolButton,QAbstractSpinBox,QTabWidget,QScrollArea,QFrame,QSizePolicy,QMessageBox)
 from app.ui.ribbon import _BTN_CSS, _CHK_CSS, _SPIN_CSS
 from .layout import LayoutConfig
+from .c21_sidebars import light_panel
 from .mounting import MountSpec
 from .validation import validate_layout, Report, Status, Finding
 
@@ -77,7 +79,11 @@ class MountEditor(QWidget):
         self.height.setToolTip('Floor to the selected contact point, not the lowest point of the workpiece.')
         self.axes=[]
         for label in ('Roll X','Pitch Y','Yaw Z'):
-            field=SpinField(0.,-180.,180.,'°',5.); self.axes.append(field); form.addRow(label,field)
+            field=SpinField(0.,-180.,180.,'°',5.,parent=self);self.axes.append(field)
+            # Preserve existing stored mounting yaw, but planar assembly rotation
+            # is now mouse-only. Roll and pitch still define contact inclination.
+            if label=='Yaw Z':field.hide()
+            else:form.addRow(label,field)
         self.advanced=QToolButton(self); self.advanced.setText('Stand dimensions'); self.advanced.setCheckable(True)
         self.advanced.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
         self.advanced.setArrowType(Qt.ArrowType.RightArrow); layout.addWidget(self.advanced)
@@ -128,7 +134,7 @@ class MountEditor(QWidget):
 
 
 class FactorySetupPanel(QWidget):
-    """Fixed right-side setup. Apply commits each stage; Reset discards its draft.
+    """Fixed right-side setup. Arrange commits edits immediately; mounting is explicit.
 
     No modal Arrange -> Mount -> Arrange loop. The viewport remains visible.
     Lock & Validate first freezes ALL physical groups (including hidden ones),
@@ -138,18 +144,23 @@ class FactorySetupPanel(QWidget):
         super().__init__(parent); self.controller=controller; self.workspace=controller.workspace
         self._arrange_key=None; self._mount_key=None
         self._arrange_dirty=False; self._mount_dirty=False; self._resetting=False
-        self.setObjectName('FactorySetupPanel'); self.setFixedWidth(346)
-        self.setStyleSheet(style+'#FactorySetupPanel{border-left:1px solid #b0b0b0;}')
+        self.setObjectName('FactorySetupPanel'); self.setMinimumWidth(0)
+        self.setStyleSheet(style+'#FactorySetupPanel{background:#f0f0f0;border-left:1px solid #b0b0b0;}'
+                           'QTabWidget#FactorySetupTabs::pane{background:#f0f0f0;border:1px solid #c8c8c8;}'
+                           'QTabWidget#FactorySetupTabs QTabBar{background:#f0f0f0;}'
+                           'QTabWidget#FactorySetupTabs QTabBar::tab{background:#e5e5e5;color:#222;padding:5px 10px;}'
+                           'QTabWidget#FactorySetupTabs QTabBar::tab:selected{background:#f0f0f0;}'
+                           'QTabWidget#FactorySetupTabs QStackedWidget, QScrollArea#FactorySetupPageScroll, '
+                           'QWidget#FactorySetupPageViewport, QWidget#FactorySetupPage{background:#f0f0f0;}')
+        light_panel(self)
         layout=QVBoxLayout(self); layout.setContentsMargins(8,6,8,6); layout.setSpacing(6)
-        header=QHBoxLayout(); heading=QLabel('Factory Setup'); heading.setStyleSheet('font-weight:700;'); header.addWidget(heading,1)
-        close=QToolButton(self); self.close_button=close; close.setText('×'); close.setToolTip('Close setup panel (keeps applied settings)'); close.setAccessibleName('Close Factory Setup')
-        close.clicked.connect(lambda _=False:controller.set_setup_visible(False)); header.addWidget(close); layout.addLayout(header)
         self.lock_banner=QWidget(); lock_row=QHBoxLayout(self.lock_banner); lock_row.setContentsMargins(0,0,0,0)
         lock_row.addWidget(_note('Positions locked'),1); self.unlock=QPushButton('Unlock'); self.unlock.clicked.connect(self._unlock); lock_row.addWidget(self.unlock)
         layout.addWidget(self.lock_banner); self.lock_banner.hide()
-        self.tabs=QTabWidget(self); layout.addWidget(self.tabs,1)
+        self.tabs=QTabWidget(self);self.tabs.setObjectName('FactorySetupTabs')
+        light_panel(self.tabs);light_panel(self.tabs.tabBar());layout.addWidget(self.tabs,1)
         self._build_arrange(); self._build_mount(); self._build_review()
-        self.message=_note(); self.message.setStyleSheet('color:#9a3412;'); layout.addWidget(self.message); self.message.hide()
+        self.message=_note(); self.message.setStyleSheet('color:#9a3412;background:#f0f0f0;'); layout.addWidget(self.message); self.message.hide()
         self.message_details=QPushButton('Show Details'); self.message_details.clicked.connect(self._show_error_details)
         layout.addWidget(self.message_details); self.message_details.hide(); self._error_details=''
         self.operation_row=QWidget(); operation=QHBoxLayout(self.operation_row); operation.setContentsMargins(0,0,0,0)
@@ -160,23 +171,25 @@ class FactorySetupPanel(QWidget):
         self.sync()
 
     def _page(self,title):
-        scroll=QScrollArea(); scroll.setWidgetResizable(True); scroll.setFrameShape(QFrame.Shape.NoFrame)
+        scroll=QScrollArea(); scroll.setObjectName('FactorySetupPageScroll'); scroll.setWidgetResizable(True); scroll.setFrameShape(QFrame.Shape.NoFrame)
+        scroll.viewport().setObjectName('FactorySetupPageViewport')
+        light_panel(scroll);light_panel(scroll.viewport())
         scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        content=QWidget(); layout=QVBoxLayout(content); layout.setContentsMargins(5,7,5,5); layout.setSpacing(8)
+        content=QWidget(); content.setObjectName('FactorySetupPage');light_panel(content)
+        layout=QVBoxLayout(content); layout.setContentsMargins(5,7,5,5); layout.setSpacing(8)
         scroll.setWidget(content); self.tabs.addTab(scroll,title); return layout
 
-    def _buttons(self,layout,reset,apply,next_action,next_label):
+    def _buttons(self,layout,reset,action,label):
         row=QHBoxLayout(); row.setSpacing(4)
         reset_button=QPushButton('Reset'); reset_button.clicked.connect(reset); row.addWidget(reset_button)
-        apply_button=QPushButton('Apply'); apply_button.clicked.connect(apply); row.addWidget(apply_button)
-        next_button=QPushButton(next_label); next_button.clicked.connect(next_action); row.addWidget(next_button)
-        layout.addLayout(row); return reset_button,apply_button,next_button
+        action_button=QPushButton(label); action_button.clicked.connect(action); row.addWidget(action_button)
+        layout.addLayout(row); return reset_button,action_button
 
     def _build_arrange(self):
         layout=self._page('Arrange')
-        layout.addWidget(_note('Arrange workpieces in rows and columns.'))
+        layout.addWidget(_note('Arrange workpieces on the floor.'))
         self.arrange_fields=QWidget(); vl=QVBoxLayout(self.arrange_fields); vl.setContentsMargins(0,0,0,0); f=_form(vl)
-        self.arrangement=QComboBox(); self.arrangement.addItems(['Automatic','Manual columns']); f.addRow('Arrangement',self.arrangement)
+        self.arrangement=QComboBox(); self.arrangement.addItems(['Automatic','Custom']); self.arrangement.setToolTip('Custom: arrange in columns, then drag bodies on the floor grid or rotate by 45°.'); f.addRow('Arrangement',self.arrangement)
         self.columns=SpinField(2,1,2,'',1,integer=True); self.columns_label=QLabel('Columns'); f.addRow(self.columns_label,self.columns)
         self.gx=SpinField(300.,0.,1e7); self.gy=SpinField(300.,0.,1e7)
         f.addRow('Column gap (X)',self.gx); f.addRow('Row gap (Y)',self.gy)
@@ -186,13 +199,11 @@ class FactorySetupPanel(QWidget):
         self.arrangement.currentIndexChanged.connect(self._arrange_changed)
         for field in (self.columns,self.gx,self.gy):
             field.spin.valueChanged.connect(self._arrange_changed)
-            field.spin.lineEdit().textEdited.connect(self._arrange_changed)
         layout.addWidget(self.arrange_fields)
         self.grid_summary=_note(); layout.addWidget(self.grid_summary)
-        self.arrange_draft=_note(); layout.addWidget(self.arrange_draft)
-        self.units_note=_note('Source units are selected when importing models.'); layout.addWidget(self.units_note)
+        self.arrange_draft=_note('Changes are applied automatically.'); layout.addWidget(self.arrange_draft)
         layout.addStretch(1)
-        self.arrange_reset,self.arrange_apply,self.arrange_next=self._buttons(layout,self._reset_arrange,lambda _=False:self._apply_arrange(),lambda _=False:self._apply_arrange(True),'Mount ›')
+        self.arrange_reset,self.arrange_next=self._buttons(layout,self._restore_arrange_defaults,lambda _=False:self.tabs.setCurrentIndex(1),'Mount ›')
 
     def _columns_visible(self,_=None):
         visible=self.arrangement.currentIndex()==1; self.columns.setVisible(visible); self.columns_label.setVisible(visible)
@@ -206,7 +217,7 @@ class FactorySetupPanel(QWidget):
         self.mount_draft=_note(); layout.addWidget(self.mount_draft)
         self.mount_editor.changed.connect(self._mount_changed)
         layout.addStretch(1)
-        self.mount_reset,self.mount_apply,self.mount_next=self._buttons(layout,self._reset_mount,lambda _=False:self._apply_mount(),lambda _=False:self._apply_mount(True),'Review ›')
+        self.mount_reset,self.mount_apply=self._buttons(layout,self._reset_mount,lambda _=False:self._apply_mount(),'Mount Selected')
         self.skip_mount=QPushButton('Go to Review'); self.skip_mount.setToolTip('Review the currently applied geometry without changing mounting settings.')
         self.skip_mount.clicked.connect(lambda _=False:self.tabs.setCurrentIndex(2)); layout.addWidget(self.skip_mount)
 
@@ -239,31 +250,51 @@ class FactorySetupPanel(QWidget):
 
     def _arrange_changed(self,*args):
         if not self._resetting:
-            self._arrange_dirty=True; self.arrange_draft.setText('Unapplied arrangement changes')
+            self._arrange_dirty=True; self._apply_arrange()
 
     def _mount_changed(self,*args):
-        self._mount_dirty=True; self.mount_draft.setText('Unapplied mounting changes')
+        self._mount_dirty=True; self.mount_draft.setText('Settings for next Mount Selected action')
 
     def _reset_arrange(self):
         self._resetting=True
         cfg=self.workspace.layout_config; count=len(self.workspace.ordered_models())
-        self.arrangement.setCurrentIndex(0 if cfg.columns==0 else 1)
+        self.arrangement.setCurrentIndex(1 if cfg.manual or cfg.columns>0 else 0)
         self.columns.setRange(1,max(count,1)); self.columns.setValue(min(cfg.columns or 2,max(count,1)))
         self.gx.setValue(cfg.gap_x if cfg.gap_x is not None else 300.)
         self.gy.setValue(cfg.gap_y if cfg.gap_y is not None else 300.)
         self._columns_visible(); self._show_message('')
-        self._resetting=False; self._arrange_dirty=False; self.arrange_draft.clear()
+        self._resetting=False; self._arrange_dirty=False
+        self.arrange_draft.setText('Changes are applied automatically.')
+
+    def _restore_arrange_defaults(self):
+        self._resetting=True
+        try:
+            self.arrangement.setCurrentIndex(0)
+            self.columns.setValue(min(2,self.columns.spin.maximum()))
+            self.gx.setValue(300.); self.gy.setValue(300.)
+            self._columns_visible()
+        finally:self._resetting=False
+        self._arrange_dirty=True
+        self._apply_arrange()
 
     def _apply_arrange(self,next_stage=False):
         w=self.workspace
-        if w.layout_locked or not w.layout_config.confirmed_mm: return
-        cfg=replace(w.layout_config,columns=0 if self.arrangement.currentIndex()==0 else self.columns.value(),
-                    gap_x=self.gx.value(),gap_y=self.gy.value(),aspect=1.)
-        was_dirty=self._arrange_dirty; self._arrange_dirty=False
-        if self._perform(lambda:self.controller.apply_arrangement(cfg)):
-            self._arrange_dirty=False; self.arrange_draft.clear()
-            if next_stage: self.tabs.setCurrentIndex(1)
-        else: self._arrange_dirty=was_dirty
+        if self._resetting:return
+        if w.layout_locked or not w.layout_config.confirmed_mm or self.controller.busy:
+            self._reset_arrange();return
+        custom=self.arrangement.currentIndex()==1
+        # Interpret completed edits once without reentrant valueChanged signals.
+        self._resetting=True
+        try:
+            cfg=replace(w.layout_config,columns=self.columns.value() if custom else 0,
+                        manual=custom,gap_x=self.gx.value(),gap_y=self.gy.value(),aspect=1.)
+        finally:self._resetting=False
+        self._arrange_dirty=False
+        if cfg!=w.layout_config:
+            if not self._perform(lambda:self.controller.apply_arrangement(cfg)):
+                message=self.message.text();self._reset_arrange();self._show_message(message);return
+        self.arrange_draft.setText('Changes are applied automatically.')
+        if next_stage:self.tabs.setCurrentIndex(1)
 
     def _reset_mount(self):
         w=self.workspace; m=w.active
@@ -287,7 +318,7 @@ class FactorySetupPanel(QWidget):
             if next_stage: self.tabs.setCurrentIndex(2)
             self._show_message('Mounting preview applied. Lock & Validate to check geometry.')
         else:
-            self._mount_dirty=True; self.mount_draft.setText('Unapplied mounting changes')
+            self._mount_dirty=True; self.mount_draft.setText('Settings for next Mount Selected action')
             self._show_message('Mounting cancelled; previous configuration retained.' if error and error.startswith('Mounting cancelled') else 'Mounting could not be applied. Previous configuration retained.', '' if error and error.startswith('Mounting cancelled') else error or 'No mounting result.')
 
     def _remove_mount(self):
@@ -298,10 +329,8 @@ class FactorySetupPanel(QWidget):
 
     def _review(self):
         w=self.workspace
-        if self._arrange_dirty or self._mount_dirty:
-            self.tabs.setCurrentIndex(0 if self._arrange_dirty else 1)
-            self._show_message('Apply or Reset the pending edits before locking and validating.'); return
-        if not w.layout_config.confirmed_mm: self._show_message('Import workpieces with confirmed units.'); return
+        if not w.layout_config.confirmed_mm:
+            self._show_message('Import normalized geometry before reviewing.'); return
         if not w.layout_locked and not self._perform(lambda:self.controller.apply_arrangement(w.layout_config,True)): return
         self._perform(self.controller.start_validation)
 
@@ -315,7 +344,6 @@ class FactorySetupPanel(QWidget):
         cfg=w.layout_config; locked=w.layout_locked; ready=n>0 and cfg.confirmed_mm and not self.controller.busy
         self.tabs.setEnabled(not self.controller.busy)
         job=self.controller.mount_worker or self.controller.validation_worker
-        self.close_button.setEnabled(not self.controller.busy)
         self.operation_row.setVisible(job is not None)
         if job is not None:
             stopping=job.isInterruptionRequested()
@@ -323,9 +351,7 @@ class FactorySetupPanel(QWidget):
             self.cancel_operation.setEnabled(not stopping)
         arrange_key=(cfg,n)
         if arrange_key!=self._arrange_key:
-            had_draft=self._arrange_dirty
             self._arrange_key=arrange_key; self._reset_arrange()
-            if had_draft: self._show_message('Layout changed; unapplied arrangement edits were reset.')
         mount_key=(w.active_id,tuple((x.model_id,x.fixture.spec if x.fixture is not None else None) for x in models if x.model_id in ids))
         if mount_key!=self._mount_key:
             had_draft=self._mount_dirty
@@ -334,19 +360,23 @@ class FactorySetupPanel(QWidget):
         editable=ready and not locked
         self.lock_banner.setVisible(locked); self.unlock.setEnabled(locked and not self.controller.busy)
         self.arrange_fields.setEnabled(editable)
-        for b in (self.arrange_reset,self.arrange_apply,self.arrange_next): b.setEnabled(editable)
-        self.units_note.setVisible(not cfg.confirmed_mm)
+        self.arrange_reset.setEnabled(editable)
+        self.arrange_next.setEnabled(n>0 and not self.controller.busy)
         plan=w.layout_plan
-        self.grid_summary.setText(f'{plan.rows} rows × {plan.columns} columns' if plan is not None else 'No visible workpieces arranged')
+        grid_text='Custom · drag workpieces on floor grid' if cfg.manual else (f'{plan.rows} rows × {plan.columns} columns' if plan is not None else ('Automatic · positions retained' if any(x.visible for x in models) else 'No visible workpieces arranged'))
+        if cfg.floor_x is not None and plan is None and models:
+            from .manual_layout import layout_problems
+            if layout_problems(models,cfg):grid_text+='\nFloor or spacing conflict — adjust arrangement or floor before locking.'
+        self.grid_summary.setText(grid_text)
         selected=[x for x in models if x.model_id in ids]; mounted=sum(x.fixture is not None for x in selected)
         label=f'{len(selected)} selected · {mounted} mounted'
-        if len(selected)>1 and len({x.fixture.spec if x.fixture else None for x in selected})>1: label+='\nMixed settings — Apply replaces selected mounts.'
+        if len(selected)>1 and len({x.fixture.spec if x.fixture else None for x in selected})>1: label+='\nMixed settings — Mount Selected replaces selected mounts.'
         if not selected: label='Select workpieces in the manager or viewport.'
         self.selected.setText(label)
         can_mount=editable and bool(ids) and m is not None
         self.mount_editor.setEnabled(can_mount); self.select_all.setEnabled(editable and n>0)
         self.remove.setEnabled(can_mount and mounted>0)
-        for b in (self.mount_reset,self.mount_apply,self.mount_next): b.setEnabled(can_mount)
+        for b in (self.mount_reset,self.mount_apply): b.setEnabled(can_mount)
         self.skip_mount.setEnabled(n>0 and not self.controller.busy)
         total_mounted=sum(x.fixture is not None for x in models)
         self.review_summary.setText(f'{n} workpieces · {total_mounted} mounted\n'+('Positions locked' if locked else 'Editable preview'))
@@ -363,13 +393,13 @@ class FactorySetupPanel(QWidget):
             review_text='Run geometric validation to check the preview.'
         eligible,reason=getattr(self.controller,"generation_eligibility",w.preview_eligibility)()
         if report.status in (Status.VALID,Status.UNCERTAIN,Status.INVALID):
-            review_text+='\n'+reason+' Path generation is not implemented in C1.'
+            review_text+='\n'+reason+' C2 paths are geometric previews only.'
         self.review_details.setText(review_text)
         self.review_button.setText('Validate again' if locked else 'Lock & Validate'); self.review_button.setEnabled(ready)
         self.details_button.setEnabled(bool(models) and not self.controller.busy)
 
 
-def individual_path_dialog(parent,workspace,style):
+def individual_path_dialog(parent,workspace,style,apply=None):
     """Explicit shared edit of the selected instances; other models unaffected."""
     active=workspace.active; selected=[m for m in workspace.ordered_models() if m.model_id in workspace.selected_ids]
     if active is None or not selected: return None
@@ -389,16 +419,24 @@ def individual_path_dialog(parent,workspace,style):
     inheritance.currentIndexChanged.connect(lambda _:state()); state()
     buttons=QDialogButtonBox(QDialogButtonBox.StandardButton.Ok|QDialogButtonBox.StandardButton.Cancel)
     buttons.button(QDialogButtonBox.StandardButton.Ok).setText('Apply')
-    buttons.accepted.connect(dialog.accept); buttons.rejected.connect(dialog.reject); layout.addWidget(buttons)
+    def values(): return inheritance.currentIndex()==1,dict(mode=mode.currentText(),pitch_mm=pitch.value(),standoff_mm=standoff.value())
+    def accept_path():
+        pitch.spin.interpretText(); standoff.spin.interpretText()
+        try:
+            if apply is not None: apply(*values())
+        except ValueError as exc:
+            QMessageBox.warning(dialog,'Path settings not applied',str(exc)); return
+        dialog.accept()
+    buttons.accepted.connect(accept_path); buttons.rejected.connect(dialog.reject); layout.addWidget(buttons)
     if dialog.exec()!=QDialog.DialogCode.Accepted: return None
-    return inheritance.currentIndex()==1,dict(mode=mode.currentText(),pitch_mm=pitch.value(),standoff_mm=standoff.value())
+    return values()
 
 
 class ValidationWorker(QThread):
     result=Signal(object)
     progress=Signal(str)
     def __init__(self, models, config, locked, revision, parent=None):
-        super().__init__(parent); self.models=tuple(replace(m,transform=m.transform.copy(),settings=replace(m.settings),regions=set(m.regions)) for m in models); self.config=config; self.locked=locked; self.revision=revision
+        super().__init__(parent); self.models=copy_models(models); self.config=config; self.locked=locked; self.revision=revision
     def run(self):
         try:
             report=validate_layout(self.models,self.config,self.locked,self.revision,self.isInterruptionRequested,self.progress.emit)
@@ -416,7 +454,7 @@ class MountWorker(QThread):
     def __init__(self,models,ids,spec,config,revision,parent=None):
         super().__init__(parent)
         # Geometry is immutable and never rendered or edited by the worker.
-        self.models=tuple(replace(m,transform=m.transform.copy(),settings=replace(m.settings),regions=set(m.regions)) for m in models)
+        self.models=copy_models(models)
         self.ids=tuple(ids); self.spec=spec; self.config=config; self.revision=revision
 
     def run(self):

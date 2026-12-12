@@ -450,12 +450,11 @@ class SmartRibbon(QWidget):
         unit_hl = QHBoxLayout()
         unit_hl.setSpacing(4)
         unit_hl.addWidget(_row_label('Unit'))
-        self._unit_combo = QComboBox()
-        self._unit_combo.addItems(_UNITS)
-        self._unit_combo.setCurrentText('mm')
-        self._unit_combo.setFixedWidth(58)
+        from app.factory.unit_controls import SourceUnitControl
+        self.source_units=SourceUnitControl(g,compact=True)
+        self._unit_combo=self.source_units.combo
         self._unit_combo.setStyleSheet(_COMBO_CSS)
-        unit_hl.addWidget(self._unit_combo)
+        unit_hl.addWidget(self.source_units)
 
         pitch_hl = QHBoxLayout()
         pitch_hl.setSpacing(4)
@@ -741,7 +740,6 @@ class SmartRibbon(QWidget):
         self._none_btn.clicked.connect(self._clear_all_regions)
         self._select_btn.toggled.connect(self.select_mode_changed)
 
-        self._unit_combo.currentTextChanged.connect(self._on_unit_changed)
         self._pitch_spin.valueChanged.connect(self._on_pitch_changed)
 
         # idClicked fires once per user click (not twice like toggled on both radios)
@@ -909,10 +907,11 @@ class SmartRibbon(QWidget):
 
     def set_model_loaded(self, loaded: bool) -> None:
         self._model_loaded = bool(loaded)
+        self.source_units.setEnabled(bool(loaded))
         for btn in self._region_btns.values():
             btn.setEnabled(loaded)
         for w in (self._all_btn, self._none_btn, self._select_btn,
-                  self._unit_combo, self._pitch_spin,
+                  self._pitch_spin,
                   self._cw_radio, self._ccw_radio,
                   self._bbox_radio,
                   self._fg_shadow_radio, self._fg_mesh_radio, self._mesh_flow_radio,
@@ -933,12 +932,13 @@ class SmartRibbon(QWidget):
 
     def set_generating(self, generating: bool) -> None:
         self._generating = bool(generating)
+        self.source_units.setEnabled(not generating and self._model_loaded)
         self._gen_btn.setText('Generating…' if generating else 'Generate\nPath')
         enabled = not generating
         for btn in self._region_btns.values():
             btn.setEnabled(enabled)
         for w in (self._all_btn, self._none_btn, self._select_btn,
-                  self._unit_combo, self._pitch_spin,
+                  self._pitch_spin,
                   self._cw_radio, self._ccw_radio,
                   self._bbox_radio,
                   self._fg_shadow_radio, self._fg_mesh_radio, self._mesh_flow_radio,
@@ -966,7 +966,7 @@ class SmartRibbon(QWidget):
 
     def set_unit(self, unit: str) -> None:
         if unit in _UNITS and unit != self._current_unit:
-            self._unit_combo.setCurrentText(unit)  # triggers _on_unit_changed
+            self._on_unit_changed(unit)  # internal display-only API; never changes source scale
 
     def set_region_checked(self, region: str, checked: bool) -> None:
         btn = self._region_btns.get(region)

@@ -219,7 +219,7 @@ def test_review_ui_source_is_grouped_and_caps_are_never_pickable():
     root=Path(__file__).resolve().parents[1]
     controller=(root/'app/factory/controller.py').read_text(encoding='utf-8')
     assert 'QTreeWidgetItem' in controller and 'Copy Report' in controller and 'topology.details()' in controller
-    assert 'Model representation' in controller and 'Phase C preview' in controller
+    assert 'Geometry Type' in controller and 'Phase C preview' in controller
 
 
 def test_declared_surface_actual_review_remains_restricted():

@@ -4,7 +4,7 @@
 
 ## Scope and terminology
 
-This reference describes the frozen Phase B source. State names in diagrams are conceptual unless the source defines an enum or an explicit value. SmartGrid has cooperating state domains, not a single application-wide finite-state machine. The proposed Phase C contracts below are not implemented features.
+This reference describes the accepted C2 baseline, retaining historical Phase B diagrams where applicable. State names in diagrams are conceptual unless the source defines an enum or an explicit value. SmartGrid has cooperating state domains, not a single application-wide finite-state machine. C1 revision state and C2 generation/transfer publication are implemented; later full-cell verification is pending.
 
 ## 1. Application and workspace lifecycle
 
@@ -58,7 +58,7 @@ Workspace membership, active model, selected IDs, visibility and isolation are s
 
 Import: idle → sequential load → topology analysis → instance creation → completion or per-source failure. `start_import` refuses a busy or locked workspace. `ImportWorker.run` validates format, converts units, analyzes topology, caches geometry and emits results. Cancellation is cooperative; earlier successful imports are not necessarily removed. `_loaded` rolls back additions from a failed instance-creation operation, and `_finished` refreshes arrangement and reports errors.
 
-Source units and millimetre confirmation are physical prerequisites. `surface_intent` accepts AUTO, OPEN_SURFACE and SOLID via `set_surface_intent` when unlocked. These are declarations, not automatic proof. Topology classification is derived from the analysis report. Original source triangles remain authoritative for paint/contact/interference; reconstructed display geometry retains provenance and inferred closure faces are display-only.
+Normalized millimetre geometry is a physical prerequisite, but source-unit confidence or manual confirmation is not. Source-unit edits stage a complete selected batch, reject stale or cancelled results, publish geometry and actors transactionally, and invalidate review and routes. An infeasible fixed-floor correction remains an unlocked preview. `surface_intent` accepts AUTO, OPEN_SURFACE and SOLID via `set_surface_intent` when unlocked. These are declarations, not automatic proof. Topology classification is derived from the analysis report. Original source triangles remain authoritative for paint/contact/interference; reconstructed display geometry retains provenance and inferred closure faces are display-only.
 
 ## 4. Arrangement and mounting
 
@@ -75,7 +75,7 @@ stateDiagram-v2
 
 The diagram shows a typical sequence, not a restriction that locking requires fixtures. Eligibility independently requires fixtures for every workpiece. A fixture is provisional until review; fixture existence alone proves no geometric clearance or load capacity.
 
-`_arrange_dirty` and `_mount_dirty` are independent draft flags. Reset/apply and `mount_completed` synchronize committed settings with drafts. Review navigation refuses unapplied changes. Contact picking has a separate armed/cancel/triangle-selected lifecycle (`pick_mount`, `cancel_mount_pick`, `mount_triangle`).
+Arrangement changes commit immediately; Reset restores defaults. Mount edits are drafts until Mount Selected or Mount All executes. Review checks committed geometry rather than executing unused drafts. Contact picking has a separate armed/cancel/triangle-selected lifecycle (`pick_mount`, `cancel_mount_pick`, `mount_triangle`).
 
 `apply_mount` starts a worker with a snapshot of model IDs, selection, configuration and revision. `_mount_received` rejects interrupted or closing operations. `_mount_finished` commits only successful, non-cancelled results. `commit_preview_mounts` additionally checks lock, workspace revision, model identities, selection, geometry identity, visibility and individual revisions before writing. Failed or cancelled search retains the previous configuration.
 
@@ -96,7 +96,7 @@ flowchart TD
 
 `NOT_CHECKED`, `VALID`, `UNCERTAIN`, `INVALID` are explicit status values. `start_validation` requires a locked, nonempty, idle workspace and invalidates old review before starting. `_validation_result` accepts current-revision results only, while `_validation_finished` invalidates cancelled review.
 
-Preview eligibility requires all workpieces, confirmed units, fixtures, a locked layout, matching revision and a review covering the expected IDs. VALID with no findings permits geometric preview. UNCERTAIN with only UNCERTAIN `TOP-001` findings permits restricted preview; other uncertainty, INVALID, unchecked or stale review blocks it. Neither result authorizes executable export. Phase B has no Factory path-generation or executable export implementation.
+Preview eligibility requires all workpieces, normalized geometry, fixtures, a locked layout, matching revision and a review covering the expected IDs. VALID with no findings permits geometric preview. UNCERTAIN with only UNCERTAIN `TOP-001` findings permits restricted preview; other uncertainty, INVALID, unchecked or stale review blocks it. Neither result authorizes executable export. C2 provides Factory geometric path generation; executable Factory export is unavailable.
 
 ## 6. Revisions and settings
 
@@ -106,7 +106,7 @@ Visibility changes invalidate unlocked review but are not physical exclusion fro
 
 ## 7. Worker, process and export domains
 
-Workers: `MainWindow` and `FactoryController`; `ImportWorker`, `MountWorker`, `ValidationWorker`. Conceptual lifecycle is created → running → completion/failure or interruption requested → finished → disposed. Interruption is not immediate cancellation. Factory `busy` derives from the presence of import, validation or mount worker references. Standard uses multiple worker references and a timer. Each callback must respect its own ownership and shutdown rules.
+Workers: `MainWindow` and `FactoryController`; `ImportWorker`, `MountWorker`, `ValidationWorker`. Conceptual lifecycle is created → running → completion/failure or interruption requested → finished → disposed. Interruption is not immediate cancellation. Factory `busy` derives from import/unit-change, validation, mount or C2 generation worker references. Standard uses multiple worker references and a timer. Each callback must respect its own ownership and shutdown rules.
 
 Process: `app/path/path_model.py` defines `MotionSegmentKind`, `ProcessState`, `ValidationStatus` and route reports. `app/meshflow/process_state_planner.py:apply_process_states` explicitly sets paint passes ON and non-paint connectors OFF; it rejects a connector tagged PAINT. This is Mesh Flow logic, not a claim that every Standard route uses identical process semantics.
 
@@ -118,9 +118,9 @@ Export: `app/main_window.py` export handlers and `app/meshflow/export_gate.py:en
 
 `app/recent_models.py` and `app/ui/recent_models_menu.py` manage recent and pinned model history; `app/robot/robot_profile.py` owns saved and active robot profiles. `app/reference/reference_model.py` and the ABB, Fanuc and Dürr parsers represent reference motion/process state read-only. These are data and UI state domains, not proof of complete controller simulation.
 
-## 9. Phase C contract — proposed, not implemented
+## 9. Implemented C1/C2 route lifecycle and remaining C3 scope
 
-Introduce explicit per-workpiece route states EMPTY, GENERATING, READY, STALE, FAILED and CANCELLED, with independently tracked combined-route state. Store immutable input snapshots, operation identity and revision tokens. Accept worker results only if every relevant input still matches. Do not use visibility as a physical collision exclusion.
+C1 defines explicit per-workpiece route states EMPTY, GENERATING, READY, STALE, FAILED and CANCELLED, with independently tracked trajectory state. C2 stores immutable input snapshots, operation identity and revision tokens and checks current input identity before publication. Do not use visibility as a physical collision exclusion.
 
 ```mermaid
 flowchart LR
@@ -133,7 +133,7 @@ flowchart LR
 
 Separate physical, path-configuration and trajectory revision domains. Physical edits invalidate affected routes and combined trajectory; path edits invalidate affected routes and combined trajectory without needlessly remounting; sequence/transfer edits invalidate combined trajectory. Preserve independent source meshes and source face provenance. Exclude inferred caps from painting. Transfers are explicitly gun-OFF and require scene-wide geometric checks; failure to find a permitted transfer must block a complete combined route.
 
-Test stale results, duplicate and cancelled callbacks, failure retention, hidden obstacle inclusion, locked layout edits, draft guards, process transitions, review eligibility, shutdown and export denial. These are future acceptance requirements, not new Phase B code.
+Test stale results, duplicate and cancelled callbacks, failure retention, hidden obstacle inclusion, locked layout edits, draft guards, process transitions, review eligibility, shutdown and export denial. These are regression requirements; C2 Windows and owner functional acceptance are recorded in the closeout. C3 full-cell verification remains pending.
 
 ## 10. Audit limitations
 

@@ -44,6 +44,8 @@ class Geometry:
     def checkpoint(self, stage=None):
         now = perf_counter()
         if stage is not None:
+            from app.factory.c24_support import report
+            report("Mesh Flow: "+stage)
             self.stage = stage
             print(f'Mesh Flow: {stage}', flush=True)
             self._last_report = now

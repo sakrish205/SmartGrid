@@ -2,15 +2,15 @@
 
 [Mathematical reference](MATHEMATICAL_REFERENCE.md) — equations, symbols, units, tolerances and source functions.
 
-[State machine reference](STATE_MACHINE_REFERENCE.md) — current state ownership, transitions, guards and proposed Phase C lifecycle.
+[State machine reference](STATE_MACHINE_REFERENCE.md) — current state ownership, transitions, guards and C2 lifecycle.
 
-**Current Factory baseline:** V7.2B5.5, scope frozen 10 December 2026. [Release evidence](RELEASE_HISTORY.md#phase-b-scope-freeze--10-december-2026) · [Phase C handover](PHASE_C_HANDOVER.md). Older candidate descriptions are historical; the final correction section governs current behavior.
+**Current Factory baseline:** V7.2 C2.6.4 — C2 functional acceptance complete (12 December 2026). [Release evidence](RELEASE_HISTORY.md#c2-functional-closeout--12-december-2026) · [C2 closeout](C2_CLOSEOUT.md) · [C3 handover](PHASE_C_HANDOVER.md). Earlier candidate sections are historical; the current C2 contract governs operation.
 
 [Back to README](../README.md) · [Illustrated user guide](USER_GUIDE.md) · [Algorithm reference](ALGORITHM_REFERENCE.md) · [Closeout](RELEASE_HISTORY.md)
 
-**Scope:** Standard planning at V7.1.3 R6 and the frozen Factory Phase B layout and mounting implementation. Earlier test counts are historical.
+**Scope:** Standard planning at V7.1.3 R6 and the accepted Factory C2.6.4 implementation. Earlier test counts are historical.
 
-The current installed Windows baseline passed **711 strict tests in 17.23 s**, including 319 targeted tests in 6.62 s. See Release History for acceptance evidence and limitations.
+The current installed Windows baseline passed **944 strict tests in 61.22 s**, including 445 targeted tests in 40.89 s. Owner GUI acceptance completed the two remaining scaling checks through eight focused scenarios. See Release History for acceptance evidence and limitations.
 
 Historical V6 strict active-suite run: **357 passed in 27.67 s** at `edf6fae` (`tests/ -W error`). The earlier STL checkpoint had 349 passed with NumPy 2.4.6 and VTK 9.6.2. The older 331-test baseline below is retained as historical context. External OLP and physical robot validation remain outstanding.
 
@@ -51,7 +51,7 @@ The [Algorithm Reference](ALGORITHM_REFERENCE.md) covers execution logic, pseudo
 
 ### Mesh and route lifecycle
 
-The Standard import workflow loads and preprocesses one source mesh. MeshData carries the source path, triangle mesh, face normals and centroids, axis-aligned bounds, up-axis and PyVista representation. Coordinate units must be confirmed; a display-unit suggestion does not rescale the source.
+The Standard import workflow loads and preprocesses one source mesh. MeshData carries the source path, triangle mesh, face normals and centroids, axis-aligned bounds, up-axis and PyVista representation. Source units are detected or estimated and normalized automatically; a manual Parameters → Unit change rescales loaded mesh geometry.
 
 Face ownership and visibility are planning concepts, not actor-selection state.
 
@@ -92,7 +92,7 @@ Delete is routed to selected workpieces with confirmation and is guarded against
 - Historical Phase A compaction skipped hidden models and translated visible models in insertion order along X. The incoming model's maximum transformed extent determines its gap. Rotation, Y/Z translation and settings remain intact. Initial instance creation maps source up-axis to Z, centres Y and sets minimum Z to zero. See [Factory preview geometry](ALGORITHM_REFERENCE.md#8-factory-phase-a--preview-geometry-and-arrangement) for the exact equations.
 - Camera fitting uses aggregate visible actor bounds and viewport aspect ratio. Home aligns LEFT–TOP–FRONT relative to the active up-axis. Factory uses orthographic fitting; camera operations do not alter workpiece transforms. Viewport state is independent of Standard state.
 
-These are the Phase A mechanisms; the current Phase B layout and fixture extension is documented below. No Factory generation, inter-body transfer validation or export exists yet.
+These are historical Phase A mechanisms; the Phase B layout and fixture foundation is documented below. The current C2 baseline adds Factory generation and bounded geometric transfers; executable Factory export is still unavailable.
 
 ### Validation and testing responsibilities
 
@@ -145,7 +145,7 @@ The normal setup and installer compatibility checks run without it; no reference
 
 ## Workflow
 
-1. Open a workpiece and confirm its up-axis. Confirm coordinate units and up-axis; model coordinates are not automatically rescaled. The display-unit suggestion is size-based.
+1. Open a workpiece. Choose up-axis and correct the automatically applied source unit only if necessary; source-unit correction rescales mesh coordinates.
 2. Select a path mode and painting sides. Mesh Flow uses exclusion selection; the other modes use inclusion selection.
 3. Set nominal pitch and standoff. Waypoint placement is automatic: Boundary Box uses endpoints, Adaptive retains directional-depth-critical knots, Conform retains surface-profile and normal-critical knots, and Mesh Flow uses fitted knots. No fixed waypoint field is needed. Standoff Custom still overrides saved settings. Before saving Robot Settings, manual standoff remains editable with a model loaded.
 4. Choose CW or CCW sweep where supported, then generate the path. Inspect travel arrowheads, orientation markers, paint passes, connectors and validation findings. Regenerate after changing geometric settings.
@@ -390,7 +390,7 @@ World frame is Z-up. Mount height refers to the selected surface point. The defa
 
 Generic supports require the selected outward normal to face downward within 75 degrees. A side-facing physical fixture, custom CAD fixture, certified load calculation, exact 3D clearance distance and complete robot collision model are outside this candidate.
 
-See [Factory layout and mounting algorithms](ALGORITHM_REFERENCE.md#10-factory-layout-and-mounting) for equations and acceptance limits. `tests/test_factory_layout.py` adds numeric, state, VTK and static GUI-contract regressions; full Windows integration and actual automotive GUI checks remain acceptance requirements. Factory paths and export remain disabled.
+See [Factory layout and mounting algorithms](ALGORITHM_REFERENCE.md#10-factory-layout-and-mounting) for equations and acceptance limits. `tests/test_factory_layout.py` adds numeric, state, VTK and static GUI-contract regressions; Windows integration and owner-reported automotive GUI checks passed for C2. Factory geometric paths are enabled; executable Factory export remains disabled.
 
 ### Adaptive mounting contact geometry
 
@@ -453,7 +453,7 @@ Both values are ranking heuristics, not acceptance or mechanical safety threshol
 
 VALID with no findings permits normal geometric preview eligibility. UNCERTAIN with exclusively explicit TOP-001 findings permits restricted geometric preview eligibility. Any contact, clearance, geometry-query, missing-fixture, stale-review or INVALID finding blocks preview. Text matching is used only for legacy diagnostic display, never authorization.
 
-Phase B does not implement Factory path generation or executable OLP export; existing Standard gates remain unchanged. No structural, coating, reachability or physical robot certification is implied.
+At the historical Phase B checkpoint (superseded by C2), Factory path generation and executable OLP export were not implemented; existing Standard gates remain unchanged. No structural, coating, reachability or physical robot certification is implied.
 
 
 ### Frozen Phase B verification and ownership
@@ -463,3 +463,7 @@ Phase B does not implement Factory path generation or executable OLP export; exi
 `workspace.py` owns locked-revision eligibility; `controller.py` and `layout_ui.py` present review groups. Inferred faces have negative provenance IDs and remain display-only. The original normalized source triangles are authoritative for painting and contact. Native Windows full strict regression: 711 passed in 17.23 s; targeted: 319 in 6.62 s.
 
 See the [Phase C handover](PHASE_C_HANDOVER.md) for planned integration interfaces and acceptance gates. No existing generator, export gate or dependency is modified by this documentation closeout.
+
+## Current Factory C2 integration
+
+`generation_service.py` is shared by Standard and Factory; `c1_state.py`, `c2_snapshots.py`, `c2_routes.py`, `c2_gui.py` and `c22_transfers.py` own revision-bound jobs, results and transfers. Source-unit changes use `units.py`, `unit_detector.py`, `importer.py`, `controller.py`, `workspace.py` and `scene.py`. The complete selected batch is staged, then committed with rollback; old actors are hidden and made nonpickable before publication, with cleanup retry on failure. GUI signals are queued, and stale/cancelled results are rejected. Fixed-floor conflicts stay editable and cannot be approved; no unit-confidence confirmation gate remains. The 500 MB import benchmark is outstanding. See [C2 technical notes](C2_TECHNICAL.md) and [C2 closeout](C2_CLOSEOUT.md).

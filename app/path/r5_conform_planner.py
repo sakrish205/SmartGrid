@@ -83,7 +83,7 @@ def adapt_conform(base,args,locator,max_angle):
     from app.path.adaptive_refinement import exterior_side_candidates,exterior_normals,adaptive_surface_basis,visible_coverage_faces,classify_adaptive_regions
     from app.path.face_grid_coverage import estimate_coverage
     from app.path.r5_zones import _locally_supported,fixed_end_zone_order
-    from app.robot.robot_profile import get_active_profile
+    from app.path.generation_service import active_generation_profile as get_active_profile
     region,faces,mesh,up,width,offset,spacing,h,direction=args
     records=getattr(base,'_r5_lane_records',[])
     if not 2<=len(records)<=32 or not 2<=len(base.passes)<=128:return base
@@ -122,7 +122,9 @@ def adapt_conform(base,args,locator,max_angle):
         if not witnesses.replace(old,new):return False
         active=out;current=list(candidate);return True
     # Rebuild only changed slots. A failed shifted slot retains its V6 solution.
+    from app.factory.c24_support import report
     for i,(station,old,_,_) in enumerate(records):
+        report("Conform refinement",i,len(records))
         if not old:continue
         if len(old)==1 and not _jiggle(old[0],width) and np.allclose(proposed[i],station,rtol=0,atol=1e-8):continue
         if not any(len(p.points)>2 for p in old) and np.allclose(proposed[i],station,rtol=0,atol=1e-8):continue

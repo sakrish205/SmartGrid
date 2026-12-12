@@ -2,15 +2,15 @@
 
 [README](../README.md) · [Technical reference](TECHNICAL_REFERENCE.md) · [Algorithms and pseudocode](ALGORITHM_REFERENCE.md) · [Factory guide](FACTORY_GUIDE.md) · [Release evidence](RELEASE_HISTORY.md)
 
-This is the equation index for the frozen Factory Phase B and existing Standard engine. Use the algorithm reference for execution order, acceptance gates and historical development. Code is authoritative; a formula is not a physical qualification.
+This is the equation index for the accepted Factory C2 baseline and existing Standard engine. Use the algorithm reference for execution order, acceptance gates and historical development. Code is authoritative; a formula is not a physical qualification.
 
-**Conventions.** Distances are in mm after confirmed normalization, areas in mm², volumes in mm³, angles in radians unless degrees are explicitly written. Vectors below are column vectors; NumPy row arrays multiply by the transpose of the rotation matrix. $Q$ is a surface target, $T$ is a TCP, $h$ is standoff, $P$ is nominal path pitch, $n$ is regional outward unit axis, $m$ is a local unit aim, and $s,d$ are cross-pass and sweep unit directions.
+**Conventions.** Distances are in mm after normalization, areas in mm², volumes in mm³, angles in radians unless degrees are explicitly written. Vectors below are column vectors; NumPy row arrays multiply by the transpose of the rotation matrix. $Q$ is a surface target, $T$ is a TCP, $h$ is standoff, $P$ is nominal path pitch, $n$ is regional outward unit axis, $m$ is a local unit aim, and $s,d$ are cross-pass and sweep unit directions.
 
 ## 1. Units and rigid transformations
 
 Source: [`units.normalize_mesh_mm`](../app/factory/units.py), [`workspace.rigid_matrix`](../app/factory/workspace.py), [`mounting._build_mount`](../app/factory/mounting.py).
 
-For STL/OBJ, $v_{mm}=k v_{source}$ with $k=1,10,1000,25.4,304.8$ for mm, cm, m, in, ft respectively. STEP arrives in mm and uses $k=1$. No inference from model size is used.
+For STL/OBJ, $v_{mm}=k v_{source}$ with $k=0.001,1,10,1000,25.4,304.8$ for µm, mm, cm, m, in, ft respectively. STEP arrives in mm and uses $k=1$. Metadata is preferred; unknown units use a size heuristic, not measurement. For finite positive maximum raw extent $d$, the fallback suggestion is mm if $d>100$, cm if $1<d\le100$, otherwise m. Unresolved evidence falls back to mm; an explicit mesh unit overrides the estimate. Manual correction of normalized vertices uses $v_{new}=v_{old}(k_{new}/k_{old})$. Physical process parameters remain in mm. See [`rescale_normalized_mesh`](../app/factory/units.py) and [`unit_detector.py`](../app/factory/unit_detector.py).
 
 $$M=\begin{bmatrix}R&t\\0&1\end{bmatrix},\quad p_w=Rp_l+t,\quad n_w=Rn_l.$$
 
@@ -206,4 +206,4 @@ VALID without findings permits normal eligibility; UNCERTAIN with only explicit 
 
 The frozen baseline passed 319 targeted and 711 full strict Windows tests. Read [release evidence](RELEASE_HISTORY.md#phase-b-scope-freeze--10-december-2026) for the exact test conditions and real-model limitations.
 
-Phase C transfer cost, cell-aware route optimization, trigger timing, robot kinematics, full tool swept volume and coating deposition are **not implemented Factory mathematics**. Keep proposed equations labelled as proposals until their implementation and regression evidence exist. See [Phase C handover](PHASE_C_HANDOVER.md).
+C2 implements bounded geometric transfer planning and known polyline lengths, not globally optimal cell-wide routing. See [C2 mathematics](C2_MATHEMATICAL.md) and [transfer planning](C22_TRANSFERS.md). Trigger timing, robot kinematics, full tool swept volume and coating deposition are **not implemented Factory mathematics**. Keep proposed equations labelled as proposals until their implementation and regression evidence exist. See [Phase C handover](PHASE_C_HANDOVER.md).

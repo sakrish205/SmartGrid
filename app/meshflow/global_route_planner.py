@@ -98,10 +98,13 @@ def generate_global_route(mesh_data,regions,lane_pitch_strategy,explicit_pitch_m
         if seen[ids].any():raise ValueError("Mesh Flow: overlapping region face masks; build selected regions together")
         seen[ids]=True
     routes=[]
+    from app.factory.c24_support import report
     for i,r in enumerate(regions,1):
+        report("Mesh Flow regions",i-1,len(regions))
         geom.checkpoint(f"region {i}/{len(regions)} {r.region_id}: {len(r.face_indices):,} selected faces")
         d=user_direction.get(r.region_id) if isinstance(user_direction,dict) else user_direction
         routes.append(_generate(mesh_data,r,lane_pitch_strategy,explicit_pitch_mm,waypoint_spacing_mm,d,standoff_mm,geometry=geom))
+    report("Mesh Flow route assembly")
     references=[getattr(r,'_r5_reference',r) for r in routes]
     if all(a is b for a,b in zip(references,routes)):
         return _assemble(routes.copy(),geom,seen,standoff_mm,start)
@@ -111,7 +114,7 @@ def generate_global_route(mesh_data,regions,lane_pitch_strategy,explicit_pitch_m
         from app.path.r5_pattern import better_route
         from app.path.r5_conform_planner import NewMotionGuard
         from app.robot.robot_profile import get_active_profile
-        profile=get_active_profile();clearance=profile.nozzle_radius_mm if profile else 0.
+        profile=mesh_data._factory_profile if hasattr(mesh_data,"_factory_profile") else get_active_profile();clearance=profile.nozzle_radius_mm if profile else 0.
         if better_route(baseline,candidate) and NewMotionGuard(baseline,geom.mesh,clearance,geometry=geom).accepts(candidate):
             candidate._meshflow_diagnostics['r5_global_verified']=True
             return candidate

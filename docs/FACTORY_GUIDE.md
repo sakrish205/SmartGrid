@@ -2,7 +2,7 @@
 
 [Mathematical reference](MATHEMATICAL_REFERENCE.md) — equations, symbols, units, tolerances and source functions.
 
-**Current Factory baseline:** V7.2B5.5, scope frozen 10 December 2026. [Release evidence](RELEASE_HISTORY.md#phase-b-scope-freeze--10-december-2026) · [Phase C handover](PHASE_C_HANDOVER.md). Older candidate descriptions are historical; the final correction section governs current behavior.
+**Current Factory baseline:** V7.2 C2.6.4 — C2 functional acceptance complete (12 December 2026). [Release evidence](RELEASE_HISTORY.md#c2-functional-closeout--12-december-2026) · [C2 closeout](C2_CLOSEOUT.md) · [C3 handover](PHASE_C_HANDOVER.md). Earlier candidate sections are historical; the current C2 contract governs operation.
 
 [README](../README.md) · [User guide](USER_GUIDE.md) · [Technical reference](TECHNICAL_REFERENCE.md) · [Algorithms](ALGORITHM_REFERENCE.md)
 
@@ -12,10 +12,10 @@ Factory Mode prepares independent workpieces in a common Z-up geometric workspac
 
 ```mermaid
 flowchart LR
- A[Ctrl+M] --> B[Open models] --> C[Quantity, units, up-axis] --> D[Factory Setup]
+ A[Ctrl+M] --> B[Open models] --> C[Quantity and up-axis] --> D[Factory Setup]
 ```
 
-Open STL, OBJ or STEP using Open, Ctrl+O, drag and drop, or Load Models. Enter quantity (1–99), source units and source up-axis for each file. STL/OBJ have no dependable unit metadata; the visible default is mm, so change it if needed.
+Open STL, OBJ or STEP using Open, Ctrl+O, drag and drop, or Load Models. Enter quantity (1–99) and source up-axis for each file. Auto Detect applies source metadata when available, otherwise an estimate. No unit verification is required. Select one or more mesh workpieces in the ribbon to correct their source units when dimensions are wrong; embedded STEP/STP CAD scales are preserved. Unlock and remove stands before changing physical scale. Corrected source geometry is retained in the editable preview if it cannot fit a fixed floor. The fixed floor is not enlarged silently; adjust its settings or the arrangement before locking. A failed scale transaction retains the previous geometry and reports the reason in the status bar and Source Units tooltip.
 
 STEP uses embedded CAD units and requests millimetre output from the Gmsh/OpenCASCADE importer. No second scale is applied to STEP. Geometry is converted once before preprocessing; identical instances share the normalized source mesh but retain independent transforms and settings.
 
@@ -30,19 +30,19 @@ flowchart LR
  C --> E[Lock and validate]
 ```
 
-Click **Factory Setup** in the ribbon. Its fixed right panel keeps the viewport and existing Workpieces manager visible. Choose the Arrange, Mount or Review tab. Apply commits the stage and updates the viewport; Reset discards only that stage's pending edits.
+Click **Factory Setup** in the ribbon. Its resizable right panel keeps the viewport and existing Workpieces manager visible. Choose the Arrange, Mount or Review tab. Arrange edits update the viewport automatically; Reset restores default arrangement settings. Mount settings are executed with Mount Selected.
 
-The Mount › and Review › buttons apply the current stage before advancing. Tab navigation retains pending edits while the selection and underlying configuration remain unchanged. A selection change reloads the mounting values; any discarded draft is announced.
+Mount › and Go to Review navigate without regenerating geometry. Mount Selected executes the mounting settings once. A selection change reloads the mounting values; any discarded draft is announced.
 
-Lock & Validate requires pending edits to be applied or reset. Closing Setup retains applied settings and any current draft. Unlock is available from any tab when positions are locked.
+Lock & Validate checks the actual committed geometry without requiring unused mounting edits to be executed. Closing Setup retains committed settings and any current mount draft. Unlock is available from any tab when positions are locked.
 
 ### Arrange
 
-Choose Automatic or Manual columns. Enter a column gap (X) and row gap (Y), both in mm. Default gaps are 300 mm; the automatic grid uses a fixed square (1:1) target rather than a user-facing proportions control.
+Choose Automatic or Custom. Custom uses the initial column count and grid-snapped mouse movement and 45° rotation. Enter a column gap (X) and row gap (Y), both in mm. Default gaps are 300 mm; the automatic grid uses a fixed square (1:1) target rather than a user-facing proportions control.
 
-The actual footprint depends on model and stand dimensions. Automatic layout tries stable import, footprint-area and longest-side orders. Manual columns preserve import order. For at least three items automatic layout considers at least two rows and columns.
+The actual footprint depends on model and stand dimensions. Automatic layout tries stable import, footprint-area and longest-side orders. Custom columns preserve import order. For at least three items automatic layout considers at least two rows and columns.
 
-Arrange changes XY positions, not workpiece orientations. Applying a new mount or removing a stand recalculates the unlocked visible grid from the combined workpiece/fixture footprints.
+Arrangement parameters update automatically. Custom preserves mouse-edited poses unless packing settings change; mounting and rotation use existing local spacing checks. The combined workpiece/fixture footprints determine spacing.
 
 ### Mount
 
@@ -54,16 +54,16 @@ If no suitable central candidate exists, select another side or deliberately use
 
 The source triangle is resolved with a cached VTK locator and loaded into the Mount tab. Pick Contact again cancels picking.
 
-- Height is the distance from the floor to the reference contact point, not the lowest point of the body. With distributed inclined pads, their individual heights may differ. Roll X, Pitch Y and Yaw Z rotate around that contact. The outward contact normal must stay within 75° of downward; invalid angles or floor/support penetration are rejected with a contextual message.
+- Height is the distance from the floor to the reference contact point, not the lowest point of the body. With distributed inclined pads, their individual heights may differ. Roll X and Pitch Y tilt around that contact; use the Custom rotation ring for 45° floor yaw. The outward contact normal must stay within 75° of downward; invalid angles or floor/support penetration are rejected with a contextual message.
 - Choose Pedestal, Dual post or Frame. Pedestals use one pad. Dual post spans the longer mounted horizontal dimension; dual-post/frame fixtures try two/four separated pads on proven coplanar regions, including separate planar ribs. The layout may retain a single shared central pad when a separated set does not fit. The support head is a convex transition to the inclined underside; the vertical posts end below it. Stand dimensions opens the optional base width/depth, post width and pad width fields; zero means Automatic. Conventional planar automatic pads can shrink down to 8 mm; adaptive contact columns use a 10 mm geometric floor and an independently sized main post (see the current mesh processing and review section). Neither case relaxes footprint proof. Explicit dimensions are preserved. A closed surface with no proven automatic pad is rejected; an open curved shell may receive a provisional pad for Review, not geometric approval. The bounded adaptive contact fallback described below can fit some curved footprints; mechanical load calculations are not provided. These dimensions are geometric proposals, not structural recommendations.
-- **Paint mounting surface** is off by default. It stores future eligibility and cannot override physical obstruction. Mixed selections show a replacement warning; Apply assigns the displayed mounting values to the selected models. Remove Stand affects selected mounted workpieces and restores their source-up-to-Z orientation and floor placement.
+- **Paint mounting surface** is off by default. It controls mounting-surface target eligibility and cannot override physical obstruction. Mixed selections show a replacement warning; Mount Selected assigns the displayed mounting values to the selected models. Remove Stand affects selected mounted workpieces and restores their source-up-to-Z orientation and floor placement.
 - Show Stands and Show Floor are compact Display checkboxes. The context-menu Show / Hide Stand affects selected fixtures. Hiding a workpiece also hides its stand. These controls change visualization only, not physical validation.
 
-Apply runs the bounded mounting proposal calculation in a background worker. Identical instances that share the same imported geometry and mounting request reuse one proposal; each instance still has its own placement and settings.
+Mount Selected runs the bounded mounting proposal calculation in a background worker. Identical instances that share the same imported geometry and mounting request reuse one proposal; each instance still has its own placement and settings.
 
 Factory Setup shows only **Calculating mounting…** and Cancel, not a candidate-count popup. The previous applied configuration is retained on cancellation or failure. A mount is a **provisional preview**, not a passed collision review.
 
-Full interference and containment review is deferred to the Review stage; no exhaustive checked-fixture search is performed on Apply.
+Full interference and containment review is deferred to the Review stage; no exhaustive checked-fixture search is performed when mounting.
 
 ### Review
 
@@ -93,9 +93,17 @@ Multiple selection applies one shared configuration to the selected models. Indi
 
 Global parameters are not a combined global trajectory.
 
+### Generate and inspect paths
+
+After a current eligible locked review, select paint regions or Automatic (all eligible named directions) and click Generate Selected or Generate All. Factory positive region selection differs from Standard Mesh Flow exclusion selection. Adaptive and Conform support horizontal or vertical direction; Mesh Flow uses its existing automatic direction and sweep. Each immutable workpiece job runs sequentially through the shared generation service; accepted results and eligible adjacent transfers appear incrementally. Cancellation retains current accepted local results; stale results cannot publish. Progress uses weighted stages and measured units or an indeterminate indication.
+
+Connections displays local and blue inter-workpiece gun-OFF travel. A missing checked transfer is an explicit gap, not a straight-line substitute. Hidden physical objects and fixtures remain obstacles. Use Direction arrows, Coverage and Coverage Report to inspect per-workpiece results, combined area-weighted coverage, travel lengths and gaps. Grey is excluded/unselected, red missed, yellow partial and green covered. Estimates use nominal pitch as the footprint convention, not a calibrated deposition model.
+
+See [shared generation](C2_ALGORITHM.md) and [transfer planning](C22_TRANSFERS.md).
+
 ## 4 · Manage and view
 
-Use Workpieces to toggle the fixed-width left sidebar. Left-click selects; Ctrl+click toggles selection; Shift+click selects a list range. Double-click fits the selection. Right-click does not change selection. Search filters names, not visibility.
+Use Workpieces to toggle the resizable left sidebar. Left-click selects; Ctrl+click toggles selection; Shift+click selects a list range. Double-click fits the selection. Right-click does not change selection. Search filters names, not visibility.
 
 Hide / Show acts on selected models; Show All stays in the manager. Isolate / Restore preserves previous visibility. Delete confirms removal and does not act during field editing. Unlocked preview compacts visible groups; locked positions remain fixed.
 
@@ -103,11 +111,11 @@ Home restores LEFT–TOP–FRONT. Fit All and Fit Selected include visible stand
 
 ## Scope boundary
 
-Factory paths, gun-off inter-body transfers, combined trajectories and Factory exports remain future phases. Standard Mode retains its four path modes and existing validation/export gates. Native Windows Qt/PyVista and actual STEP-file acceptance are required. Geometric validation is not physical robot qualification.
+Factory paths and gun-off inter-body transfers are geometric previews. Full-cell clearance, combined executable trajectories and Factory executable exports remain future phases. Standard Mode retains its four path modes and existing validation/export gates. Native Windows Qt/PyVista regression passed; a separate real STEP-file acceptance result has not been supplied. Geometric validation is not physical robot qualification.
 
 ### Adaptive contact pads on curved surfaces
 
-When automatic pad and post dimensions are used and a flat footprint cannot be established, Apply can construct locally conforming pads from actual connected mesh triangles. The post beneath each pad terminates at its own height; two/four independent pads may be used for Dual post/Frame.
+When automatic pad and post dimensions are used and a flat footprint cannot be established, Mount Selected can construct locally conforming pads from actual connected mesh triangles. The post beneath each pad terminates at its own height; two/four independent pads may be used for Dual post/Frame.
 
 The fallback searches only a bounded region and does not guarantee a feasible support. Explicit pad/post dimensions and manual contact picks retain their existing behavior. Review independently rechecks the adaptive footprint and the complete fixture.
 
@@ -138,9 +146,9 @@ Keep Automatic Mesh Repair enabled in Factory Mode Settings and reimport the ori
 
 Not every open shell can be made into a reliable closed solid. Use the workpiece context menu → Model representation if the CAD intent is known; Auto is the default, and declaring a surface does not remove containment uncertainty.
 
-Automatic adaptive fixtures retain their independently calculated main post width. A narrower contact pad may connect through a separate tapered adapter. Apply remains a provisional geometric proposal. Lock & Validate checks the complete support assembly, the original surface and the locked arrangement.
+Automatic adaptive fixtures retain their independently calculated main post width. A narrower contact pad may connect through a separate tapered adapter. Mount Selected remains a provisional geometric proposal. Lock & Validate checks the complete support assembly, the original surface and the locked arrangement.
 
-Show Details now groups workpieces with expandable findings and topology components; Copy Report retains the full text. The Review panel also reports eligibility for the future Phase C geometric preview. VALID or topology-only UNCERTAIN may be eligible, but Phase B does not generate Factory robot paths.
+Show Details now groups workpieces with expandable findings and topology components; Copy Report retains the full text. The Review panel reports eligibility for the current Factory geometric preview. VALID or topology-only UNCERTAIN may be eligible; executable Factory robot paths remain unavailable.
 
 Any other uncertainty or invalid geometry blocks eligibility. No executable robot output is authorized by this review.
 
@@ -154,8 +162,8 @@ No orange patch is guaranteed for an open model.
 
 ## 6 · Interpreting the locked review
 
-- VALID: normal future geometric-preview eligibility when the review covers the current locked revision and no findings remain.
-- UNCERTAIN with only explicit TOP-001 findings: restricted future preview eligibility; solid containment unresolved.
+- VALID: normal geometric-preview eligibility when the review covers the current locked revision and no findings remain.
+- UNCERTAIN with only explicit TOP-001 findings: restricted preview eligibility; solid containment unresolved.
 - Any other uncertainty, INVALID, NOT_CHECKED or stale review: blocked. Unlock, correct geometry and validate again.
 
-Phase B only supplies eligibility metadata; no Factory path generator or executable export is implemented. The front bumper is an open-surface candidate; do not declare a solid solely to suppress a warning. Review the complete assembly visually and obtain independent mechanical and robot-cell verification before physical use.
+C2 implements geometric path generation and bounded inter-workpiece transfers, not executable export. The front bumper is an open-surface candidate; do not declare a solid solely to suppress a warning. Review the complete assembly visually and obtain independent mechanical and robot-cell verification before physical use.

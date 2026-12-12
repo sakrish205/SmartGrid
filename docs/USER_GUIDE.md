@@ -2,11 +2,11 @@
 
 [Mathematical reference](MATHEMATICAL_REFERENCE.md) — equations, symbols, units, tolerances and source functions.
 
-**Current Factory baseline:** V7.2B5.5, scope frozen 10 December 2026. [Release evidence](RELEASE_HISTORY.md#phase-b-scope-freeze--10-december-2026) · [Phase C handover](PHASE_C_HANDOVER.md). Older candidate descriptions are historical; the final correction section governs current behavior.
+**Current Factory baseline:** V7.2 C2.6.4 — C2 functional acceptance complete (12 December 2026). [Release evidence](RELEASE_HISTORY.md#c2-functional-closeout--12-december-2026) · [C2 closeout](C2_CLOSEOUT.md) · [C3 handover](PHASE_C_HANDOVER.md). Earlier candidate sections are historical; the current C2 contract governs operation.
 
 [README](../README.md) · [Technical reference](TECHNICAL_REFERENCE.md) · [Algorithm reference](ALGORITHM_REFERENCE.md) · [Closeout](RELEASE_HISTORY.md)
 
-**Standard Mode** is the single-model path workflow described below. **Factory Mode** prepares multiple workpieces with automatic grid arrangement, configurable virtual stands and mounting in a separate workspace. Select units during import, use Factory Setup (Arrange → Mount → Review) and global path settings with per-workpiece overrides; see the [Factory workspace guide](FACTORY_GUIDE.md).
+**Standard Mode** is the single-model path workflow described below. **Factory Mode** prepares multiple workpieces in a separate workspace, with Automatic or Custom arrangement, virtual stands, automatic source units and shared geometric path generation. Use Factory Setup (Arrange → Mount → Review) and global path settings with per-workpiece overrides; see the [Factory workspace guide](FACTORY_GUIDE.md).
 
 Ctrl+M switches modes; Ctrl+H opens Recent Models.
 
@@ -16,11 +16,11 @@ Start with a workpiece, generate a geometric spray trajectory, then inspect it b
 
 ```mermaid
 flowchart LR
- A[Open model] --> B[Confirm units and up axis] --> C[Choose mode and sides]
+ A[Open model] --> B[Auto units and choose up-axis] --> C[Choose mode and sides]
 ```
 
 - Open STL, OBJ or STEP with Ctrl+O or drag and drop. File → Recent Models reopens successful imports; pin up to five, remove missing entries or clear history without deleting models.
-- Confirm units and up-axis; coordinates are not automatically rescaled.
+- Choose up-axis; units are detected or estimated and normalized to mm. Correct Parameters → Unit if the physical dimensions are wrong. No confirmation is required.
 - Set nominal pitch and applicable standoff. Waypoint placement is automatic.
 
 ## Choose a mode
@@ -125,18 +125,18 @@ Keep Automatic Mesh Repair enabled in Factory Mode Settings and reimport the ori
 
 Not every open shell can be made into a reliable closed solid. Use the workpiece context menu → Model representation if the CAD intent is known; Auto is the default, and declaring a surface does not remove containment uncertainty.
 
-Automatic adaptive fixtures retain their independently calculated main post width. A narrower contact pad may connect through a separate tapered adapter. Apply remains a provisional geometric proposal. Lock & Validate checks the complete support assembly, the original surface and the locked arrangement.
+Automatic adaptive fixtures retain their independently calculated main post width. A narrower contact pad may connect through a separate tapered adapter. Mount Selected creates a provisional geometric proposal. Lock & Validate checks the complete support assembly, the original surface and the locked arrangement.
 
-Show Details now groups workpieces with expandable findings and topology components; Copy Report retains the full text. The Review panel also reports eligibility for the future Phase C geometric preview. VALID or topology-only UNCERTAIN may be eligible, but Phase B does not generate Factory robot paths.
+Show Details now groups workpieces with expandable findings and topology components; Copy Report retains the full text. The Review panel reports eligibility for the current Factory geometric preview. VALID or topology-only UNCERTAIN may be eligible; executable Factory export remains unavailable.
 
 Any other uncertainty or invalid geometry blocks eligibility. No executable robot output is authorized by this review.
 
 ## Factory quick start — current workflow
 
-1. Switch with Ctrl+M; import models and quantities with correct units and source up-axis.
+1. Switch with Ctrl+M; import models and quantities; choose up-axis and correct Source Units only if needed.
 2. In Factory Settings, keep Automatic Mesh Repair enabled for subsequent imports. Use Model representation in the unlocked Workpieces context menu to record intended surface/solid type if known.
-3. Arrange with physical gaps; choose a mount direction, stand type, height and XYZ rotations; Apply to create a provisional fixture.
+3. Arrange with Automatic or Custom and physical gaps (immediate updates); choose a mount direction, stand type, height and orientation; Mount Selected creates a provisional fixture.
 4. Inspect the post, pad and adapter, then Lock & Validate. Open Show Details and expand findings; Copy Report for support.
-5. If the result is INVALID or uncertainty is not exclusively TOP-001, correct the arrangement before further planning. Topology-only uncertainty supports restricted *future* geometric preview eligibility, not executable export.
+5. If the result is INVALID or uncertainty is not exclusively TOP-001, correct the arrangement before further planning. Topology-only uncertainty supports restricted geometric preview eligibility, not executable export.
 
-The Factory workflow is documented in the [Factory guide](FACTORY_GUIDE.md). Standard Mode still provides the four existing path modes and its established export gates. Factory path generation is planned for Phase C.
+The Factory workflow is documented in the [Factory guide](FACTORY_GUIDE.md). Standard Mode still provides the four existing path modes and its established export gates. After eligible review, choose Global Path Settings or individual overrides, select regions and Generate Selected / All. Inspect coverage, blue connections and reported gaps. Factory paths are geometric previews, not executable programs.

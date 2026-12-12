@@ -2,11 +2,11 @@
 
 [Mathematical reference](MATHEMATICAL_REFERENCE.md) — equations, symbols, units, tolerances and source functions.
 
-**Current Factory baseline:** V7.2B5.5, scope frozen 10 December 2026. [Release evidence](RELEASE_HISTORY.md#phase-b-scope-freeze--10-december-2026) · [Phase C handover](PHASE_C_HANDOVER.md). Older candidate descriptions are historical; the final correction section governs current behavior.
+**Current Factory baseline:** V7.2 C2.6.4 — C2 functional acceptance complete (12 December 2026). [Release evidence](RELEASE_HISTORY.md#c2-functional-closeout--12-december-2026) · [C2 closeout](C2_CLOSEOUT.md) · [C3 handover](PHASE_C_HANDOVER.md). Earlier candidate sections are historical; the current C2 contract governs operation.
 
 [README](../README.md) · [User guide](USER_GUIDE.md) · [Technical reference](TECHNICAL_REFERENCE.md) · [Factory guide](FACTORY_GUIDE.md) · [Release history](RELEASE_HISTORY.md)
 
-This reference describes the Standard planning engine at the V7.1.3 R6 checkpoint and the Factory preview and Phase B layout/mounting algorithms. The dedicated [Mathematical Reference](MATHEMATICAL_REFERENCE.md) consolidates formulas with units, tolerances and source functions.
+This reference describes the Standard planning engine at the V7.1.3 R6 checkpoint and the Factory layout/mounting foundation and accepted C2 preview algorithms. The dedicated [Mathematical Reference](MATHEMATICAL_REFERENCE.md) consolidates formulas with units, tolerances and source functions.
 
 Equations retained here support the algorithm explanations and historical context. Pseudocode is explanatory, not executable source. No result establishes physical robot reachability, coating quality or production safety.
 
@@ -23,7 +23,7 @@ Equations retained here support the algorithm explanations and historical contex
 | $d,s$ | Sweep and cross-pass directions |
 | $W$ | Span along the cross-pass direction |
 
-Confirm source units before planning; imported coordinates are not automatically rescaled. The surface sampling resolution is not a fixed exported waypoint interval.
+Source units are detected or estimated and applied automatically; manual correction rescales normalized mesh coordinates using the conversion-factor ratio. The surface sampling resolution is not a fixed exported waypoint interval.
 
 ```mermaid
 flowchart LR
@@ -255,7 +255,7 @@ The shared ViewCube Home target combines LEFT, TOP and FRONT relative to the act
 
 Display toggles do not change trajectory data. JSON/CSV preserve neutral route data. STL is spray-only reference geometry (default path/marker diameters 3/6 mm). Full Pack ZIP records permitted and blocked outputs; it does not bypass export gates.
 
-Native OLP templates require independent review; global Mesh Flow OLP is preview-only. Phase B introduces virtual stands, mounting and grid arrangement (see section 10). Per-body path generation, combined route and Factory export remain future phases.
+Native OLP templates require independent review; global Mesh Flow OLP is preview-only. Phase B introduces virtual stands, mounting and grid arrangement (see section 10). C2 adds per-body geometric previews and bounded gun-OFF transfers. Full-cell validation and executable Factory export remain outside this baseline.
 
 No physical safety or coating certification is implied.
 
@@ -263,7 +263,7 @@ No physical safety or coating certification is implied.
 
 These equations describe the Phase B layout and mounting implementation including the B2 corrections. The Phase A one-axis compaction described earlier is historical compatibility code; the current controller uses `Workspace.arrange_preview`. Factory STL/OBJ coordinates use the source-unit factor chosen on import, $v_{mm}=s_uv_{source}$.
 
-STEP requests millimetre target units from Gmsh/OpenCASCADE and receives no second scaling. Unconfirmed legacy preview cannot lock or mount. No units are inferred.
+STEP requests millimetre target units from Gmsh/OpenCASCADE and receives no second scaling. Legacy non-normalized geometry cannot lock or mount; automatic estimates on normalized GUI imports do not require confirmation.
 
 ### 10.1 Transformed group envelopes
 
@@ -371,7 +371,7 @@ A VTK contact segment alone does not prove a valid pad. In pad-local coordinates
 
 Other component contact is invalid. Strict convex-hull half-space membership of workpiece vertices detects penetration even for open shells. Closed consistently wound meshes also receive VTK enclosed-point tests of interior fixture samples to identify full containment without boundary crossings.
 
-This is not an exhaustive volume or exact minimum-distance solver. A missing/ambiguous pad contact, non-closed or inconsistent mesh, unavailable geometry query, unconfirmed units, zero requested clearance in a locked layout, preview state or missing fixture yields UNCERTAIN; definite rule violations yield INVALID.
+This is not an exhaustive volume or exact minimum-distance solver. A missing/ambiguous pad contact, non-closed or inconsistent mesh, unavailable geometry query, non-normalized geometry, zero requested clearance in a locked layout, preview state or missing fixture yields UNCERTAIN; definite rule violations yield INVALID.
 
 Only a locked current report without findings is VALID for the implemented geometric checks. Results never authorize robot operation.
 
@@ -475,7 +475,7 @@ Both values are ranking heuristics, not acceptance or mechanical safety threshol
 
 VALID with no findings permits normal geometric preview eligibility. UNCERTAIN with exclusively explicit TOP-001 findings permits restricted geometric preview eligibility. Any contact, clearance, geometry-query, missing-fixture, stale-review or INVALID finding blocks preview. Text matching is used only for legacy diagnostic display, never authorization.
 
-Phase B does not implement Factory path generation or executable OLP export; existing Standard gates remain unchanged. No structural, coating, reachability or physical robot certification is implied.
+At the historical Phase B checkpoint (superseded by C2), Factory path generation and executable OLP export were not implemented; existing Standard gates remain unchanged. No structural, coating, reachability or physical robot certification is implied.
 
 
 ### Frozen baseline verification
@@ -485,3 +485,7 @@ The Windows installation passed 319 targeted and 711 full strict tests. Five ori
 Both combined configurations had five generated mounts and no INVALID findings; four TOP-001 findings persisted. The later native report confirms the same topology findings and restricted eligibility, but does not encode pose or stand parameters.
 
 These results do not prove global self-intersection freedom, optimum support distribution or mechanically valid fixtures. See [release evidence](RELEASE_HISTORY.md#phase-b-scope-freeze--10-december-2026).
+
+## 11. Current Factory C2 generation and scaling
+
+See [C2 generation algorithm](C2_ALGORITHM.md), [C2 mathematics](C2_MATHEMATICAL.md) and [transfer planning](C22_TRANSFERS.md). Automatic source detection uses metadata or a size heuristic; manual correction applies `F_new / F_old` to normalized source vertices before rebuilding geometry. The GUI publishes complete selected batches, retains a fixed-floor conflict only as an unlocked preview, and invalidates stale paths/review. See [C2 closeout](C2_CLOSEOUT.md) for implemented limits and acceptance.

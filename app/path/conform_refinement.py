@@ -372,7 +372,10 @@ def _generate_raster(region, face_indices, mesh, up_axis,
         lane_count=max(1,int(np.ceil((hi-lo)/spray_width_mm-1e-10)))
         probe=max(1e-4,min(5.,spray_width_mm/4.))
         visible_count=0
-        for pos in (lo+(np.arange(lane_count)+.5)*(hi-lo)/lane_count if _positions is None else _positions):
+        from app.factory.c24_support import report
+        positions=(lo+(np.arange(lane_count)+.5)*(hi-lo)/lane_count if _positions is None else _positions)
+        for lane_index,pos in enumerate(positions):
+            report("Conform slicing",lane_index,len(positions))
             before=diagnostics.copy(); start_pass=len(passes); start_rejected=rejected
             try:
                 local_faces=ids[(low<=pos+1e-8)&(high>=pos-1e-8)]

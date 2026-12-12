@@ -145,10 +145,8 @@ class MeshViewer(QWidget):
 
     def show_coverage(self, mesh, states):
         self.clear_coverage()
-        faces = np.column_stack((np.full(len(mesh.faces),3),mesh.faces)).ravel()
-        surface = pv.PolyData(np.asarray(mesh.vertices),faces)
-        palette = np.array([[160,160,160],[220,55,55],[235,174,45],[45,168,82]],dtype=np.uint8)
-        surface.cell_data['coverage_rgb'] = palette[np.asarray(states,dtype=int)]
+        from app.ui.coverage_display import coverage_surface
+        surface=coverage_surface(mesh,states)
         actor = self.plotter.add_mesh(surface, scalars='coverage_rgb', rgb=True,
                                      preference='cell', reset_camera=False, render=False)
         actor.SetPickable(False)

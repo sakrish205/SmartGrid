@@ -328,7 +328,9 @@ def generate_improved_adaptive_route(
     recovery_counts = dict(isolated=0, recovered=0, unresolved=0)
     # Check the entire mesh, not only the selected triangles. One first-hit query per grid anchor.
     # The original depth envelope is a seed only: do not let its fallback invent a hidden target.
+    from app.factory.c24_support import report
     for i, s in enumerate(h_steps):
+        report("Adaptive grid sampling",i,len(h_steps))
         for j, p in enumerate(v_steps):
             # Every local seed is bounded by global_depth, and the locator starts
             # outside the entire mesh. Re-scanning the vertices cannot change the
@@ -372,6 +374,7 @@ def generate_improved_adaptive_route(
         return abs(float((b-a) @ mean_n)) <= 3.0*abs(du)+1e-6
 
     for i, lane in enumerate(lanes):
+        report("Adaptive lane generation",i,len(lanes))
         is_forward = ((i + direction_offset) % 2 == 0)
         valid = np.isfinite(lane).all(axis=1)
         isolated = np.flatnonzero(valid & ~np.r_[False,valid[:-1]] & ~np.r_[valid[1:],False])

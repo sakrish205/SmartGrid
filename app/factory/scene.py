@@ -35,8 +35,16 @@ class FactoryScene(MeshViewer):
         if self._closing:
             return False
         if obj is self.plotter:
+            manual=getattr(self,"manual_interaction",None)
+            if manual is not None and manual.event(event): return True
             if event.type() == QEvent.Type.MouseButtonPress and event.button() == Qt.MouseButton.LeftButton:
                 self._factory_press = event.position()
+            elif event.type() == QEvent.Type.MouseButtonDblClick and event.button() == Qt.MouseButton.LeftButton:
+                self._factory_press=None
+                if self.mount_target is None:
+                    pos=event.position(); width,height=self.plotter.render_window.GetSize()
+                    x=pos.x()*width/max(1,self.plotter.width()); y=height-1-pos.y()*height/max(1,self.plotter.height())
+                    if self._pick((x,y),deselect_empty=True): return True
             elif event.type() == QEvent.Type.ContextMenu:
                 self._show_factory_menu(event.globalPos())
                 return True
@@ -63,7 +71,7 @@ class FactoryScene(MeshViewer):
         if action is not None: menu.addAction(action)
         menu.exec(global_pos)
 
-    def _pick(self, pos, extend=False):
+    def _pick(self, pos, extend=False, *, deselect_empty=False):
         picker = vtkCellPicker()
         picker.SetTolerance(0.005)
         picker.PickFromListOn()
@@ -72,7 +80,10 @@ class FactoryScene(MeshViewer):
                 picker.AddPickList(actor)
         picker.Pick(pos[0], pos[1], 0, self.plotter.renderer)
         if picker.GetCellId() < 0:
-            return
+            if deselect_empty and self.mount_target is None:
+                self._select_callback(None,False); return True
+            return False
+        if deselect_empty: return False
         picked = picker.GetActor()
         for mid, actor in self._factory_actors.items():
             if picked is not None and picked.GetAddressAsString('') == actor.GetAddressAsString('') and self._factory_models[mid].visible:
@@ -138,8 +149,68 @@ class FactoryScene(MeshViewer):
         if not any(m.geometry.trimesh_mesh is mesh for m in self._factory_models.values()): self._source_locators.pop(id(mesh),None)
         self._remove_fixture(mid)
 
+    def _retire_unit_actor(self, actor):
+        """Old actors are hidden before publication; renderer cleanup is retryable."""
+        import logging
+        try:
+            self.plotter.remove_actor(actor,render=False)
+        except Exception:
+            logging.getLogger(__name__).exception('Factory source-scale actor cleanup failed')
+            self._retired_unit_actors=getattr(self,'_retired_unit_actors',[])+[actor]
+
+    def replace_workpiece_geometries(self,candidates,commit):
+        from dataclasses import replace
+        from uuid import uuid4
+        temporary_ids={};old_meshes={};old_state=[]
+        def discard_temporary(tid):
+            body=self._factory_actors.pop(tid,None)
+            cap=self._repair_actors.pop(tid,None)
+            self._factory_models.pop(tid,None)
+            for actor in (body,cap):
+                if actor is not None:
+                    actor.SetVisibility(False);actor.SetPickable(False)
+                    self._retire_unit_actor(actor)
+        try:
+            for mid,candidate in candidates.items():
+                old_meshes[mid]=self._factory_models[mid].geometry.trimesh_mesh
+                temporary=replace(candidate,model_id=uuid4().hex)
+                self.add_workpiece(temporary)
+                temporary_ids[mid]=temporary.model_id
+            # Do not destroy any live actor before the commit succeeds. A
+            # removal exception must never leave two visible/pickable bodies.
+            for mid in temporary_ids:
+                for actor in (self._factory_actors[mid],self._repair_actors.get(mid)):
+                    if actor is not None:
+                        old_state.append((actor,actor.GetVisibility(),actor.GetPickable()))
+                        actor.SetVisibility(False);actor.SetPickable(False)
+            lives=commit()
+        except Exception:
+            for actor,visible,pickable in old_state:
+                actor.SetVisibility(visible);actor.SetPickable(pickable)
+            for tid in temporary_ids.values():discard_temporary(tid)
+            raise
+        retired=[]
+        # Only in-memory dictionary operations after publication. Cleanup
+        # failures are logged and retried, never reported as a failed scale.
+        for mid,tid in temporary_ids.items():
+            retired.append(self._factory_actors[mid])
+            cap=self._repair_actors.pop(mid,None)
+            if cap is not None:retired.append(cap)
+            self._factory_actors[mid]=self._factory_actors.pop(tid)
+            self._factory_models.pop(tid);self._factory_models[mid]=lives[mid]
+            if tid in self._repair_actors:self._repair_actors[mid]=self._repair_actors.pop(tid)
+        for old_mesh in old_meshes.values():
+            if not any(m.geometry.trimesh_mesh is old_mesh for m in self._factory_models.values()):self._source_locators.pop(id(old_mesh),None)
+        for actor in retired:self._retire_unit_actor(actor)
+
+    def replace_workpiece_geometry(self,mid,candidate,commit):
+        self.replace_workpiece_geometries({mid:candidate},lambda:{mid:commit()})
+
     def refresh(self, active_id):
         from app.ui.viewer import _hex_to_rgb
+        retired=getattr(self,'_retired_unit_actors',[])
+        self._retired_unit_actors=[]
+        for actor in retired:self._retire_unit_actor(actor)
         for mid, actor in self._factory_actors.items():
             model = self._factory_models[mid]
             actor.SetVisibility(model.visible)
@@ -151,6 +222,8 @@ class FactoryScene(MeshViewer):
             actor.GetProperty().SetColor(*_hex_to_rgb('#0078d4' if mid in (active_id or set()) else self._colors['mesh']))
         self._refresh_fixtures()
         self._refresh_floor()
+        manual=getattr(self,"manual_interaction",None)
+        if manual is not None: manual.refresh_ring()
         self.plotter.render()
 
     def _remove_fixture(self,mid):
@@ -180,20 +253,27 @@ class FactoryScene(MeshViewer):
         import pyvista as pv
         actors=[a for a in self._factory_actors.values() if a.GetVisibility()]
         actors += [a for group in self._fixture_actors.values() for a in group if a.GetVisibility()]
-        if not actors or not self.floor_visible:
+        fixed=getattr(self,"fixed_floor",None)
+        if (not actors and fixed is None) or not self.floor_visible:
             if self._floor_actor is not None: self._floor_actor.SetVisibility(False)
             return
-        bounds=np.array([a.GetBounds() for a in actors]).reshape(-1,3,2)
-        lo=bounds[:,:,0].min(axis=0); hi=bounds[:,:,1].max(axis=0)
-        span=max(float(np.max((hi-lo)[:2])),1.); padding=span*.08
-        # A grid at Z=0, not a physical obstacle mesh; no picks or path ownership.
-        key=(float(lo[0]-padding),float(hi[0]+padding),float(lo[1]-padding),float(hi[1]+padding))
+        manual=getattr(self,"manual_grid",None)
+        if manual is not None:
+            key=manual
+        elif fixed is not None:
+            x,y=fixed; key=(-x/2,x/2,-y/2,y/2)
+        else:
+            bounds=np.array([a.GetBounds() for a in actors]).reshape(-1,3,2)
+            lo=bounds[:,:,0].min(axis=0); hi=bounds[:,:,1].max(axis=0)
+            span=max(float(np.max((hi-lo)[:2])),1.); padding=span*.08
+            key=(float(lo[0]-padding),float(hi[0]+padding),float(lo[1]-padding),float(hi[1]+padding))
         if key!=self._floor_key:
             if self._floor_actor is not None: self.plotter.remove_actor(self._floor_actor,render=False)
-            x0,x1,y0,y1=key; points=[]; lines=[]
-            for x in np.linspace(x0,x1,13):
+            x0,x1,y0,y1=key[:4]; points=[]; lines=[]
+            nx,ny=(int(round((x1-x0)/key[4]))+1,int(round((y1-y0)/key[5]))+1) if len(key)==6 else (13,13)
+            for x in np.linspace(x0,x1,nx):
                 i=len(points); points.extend([(x,y0,0.),(x,y1,0.)]); lines.extend([2,i,i+1])
-            for y in np.linspace(y0,y1,13):
+            for y in np.linspace(y0,y1,ny):
                 i=len(points); points.extend([(x0,y,0.),(x1,y,0.)]); lines.extend([2,i,i+1])
             grid=pv.PolyData(np.array(points)); grid.lines=np.array(lines)
             self._floor_actor=self.plotter.add_mesh(grid,color='#a4a9ae',line_width=1,opacity=.45,reset_camera=False,render=False,pickable=False,name='factory:floor')
@@ -248,4 +328,6 @@ class FactoryScene(MeshViewer):
             self._fit_bounds(actor.GetBounds())
 
     def shutdown(self):
+        manual=getattr(self,"manual_interaction",None)
+        if manual is not None and not self._closing: manual.close()
         super().shutdown()

@@ -11,6 +11,11 @@ class LayoutConfig:
     aspect: float = 1.0
     balance: float = 0.8
     confirmed_mm: bool = False
+    floor_x: float | None = None
+    floor_y: float | None = None
+    edge: float = 0.
+    manual: bool = False
+    manual_grid: tuple | None = None
 
 
 @dataclass(frozen=True)
@@ -22,6 +27,17 @@ class GridPlan:
     gaps: tuple
     order: tuple
     score: float
+
+
+def validate_floor(config):
+    fixed=config.floor_x is not None or config.floor_y is not None
+    if fixed:
+        if (config.floor_x is None or config.floor_y is None or
+            not np.isfinite([config.floor_x,config.floor_y,config.edge]).all() or
+            min(config.floor_x,config.floor_y)<=0 or config.edge<0 or
+            2*config.edge>=min(config.floor_x,config.floor_y)):
+            raise ValueError("Invalid fixed floor dimensions or edge clearance")
+    return fixed
 
 
 def grid_plan(sizes, config=LayoutConfig()):
@@ -59,7 +75,8 @@ def grid_plan(sizes, config=LayoutConfig()):
     else:
         counts = sorted({1, n, *np.linspace(1, n, 128, dtype=int),
                          *range(max(1, int(np.sqrt(n))-16), min(n, int(np.sqrt(n))+16)+1)})
-    if config.columns == 0 and n >= 3:
+    fixed = validate_floor(config)
+    if config.columns == 0 and n >= 3 and not fixed:
         counts = [c for c in counts if 2 <= c < n]
     area_ref = max(float(np.prod(sizes/span, axis=1).sum()), 1e-15)
     best = None
@@ -74,7 +91,8 @@ def grid_plan(sizes, config=LayoutConfig()):
             extent = np.array([widths.sum()+(c-1)*gx, depths.sum()+(r-1)*gy])
             if not np.isfinite(extent).all() or np.any(extent<=0):
                 raise ValueError("Layout exceeds numeric range")
-            score = float(np.prod(extent/span)/area_ref + config.balance*abs(np.log(extent[0])-np.log(extent[1])-np.log(config.aspect)))
+            if fixed and np.any(extent+2*config.edge > np.array([config.floor_x,config.floor_y])+1e-7): continue
+            score = float(np.prod(extent/span)/area_ref + config.balance*abs(np.log(extent[0])-np.log(extent[1])-np.log(config.floor_x/config.floor_y if fixed else config.aspect)))
             if not np.isfinite(score): raise ValueError("Layout score exceeds numeric range")
             key = (score, priority, c)
             if best is None or key < best[0]:
@@ -83,6 +101,7 @@ def grid_plan(sizes, config=LayoutConfig()):
                 centres = np.empty((n,2))
                 centres[order] = np.column_stack((xs[col]+widths[col]/2, ys[row]+depths[row]/2))-extent/2
                 best = (key, GridPlan(centres,c,r,tuple(extent),(gx,gy),tuple(int(i) for i in order),score))
+    if best is None: raise ValueError("No arrangement fits the fixed floor with the configured spacing")
     return best[1]
 
 
@@ -113,6 +132,7 @@ def group_bounds(model):
 
 
 def propose_transforms(models, config):
+    validate_floor(config)
     models = tuple(models)
     if not models:
         return {}, None

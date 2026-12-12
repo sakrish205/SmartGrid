@@ -1,5 +1,7 @@
 # V7.2B.1 maintenance — indexed OBJ preservation
 
+> Historical maintenance record; current Factory baseline is documented in [C2 closeout](C2_CLOSEOUT.md).
+
 Baseline: published `v7.2B`, commit `d86d4a09adefe6b1dbdd453b783d766d736c648e`.
 This maintenance release is not a Phase C implementation. The original v7.2B tag remains unchanged.
 

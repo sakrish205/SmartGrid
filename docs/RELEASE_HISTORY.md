@@ -194,3 +194,9 @@ The [State Machine Reference](STATE_MACHINE_REFERENCE.md) records existing state
 ## V7.2B.1 — Indexed OBJ maintenance
 
 Factory import preserves indexed connectivity and signed shell orientation for eligible closed OBJ sources. Existing STL and Standard Mode processing and validation gates remain unchanged. See [Indexed OBJ maintenance](INDEXED_OBJ_MAINTENANCE.md) for scope and limitations. Windows verification: 719 strict regression tests, including eight new tests, and the actual R5.7 source audit passed. The original v7.2B tag remains immutable; no Phase C implementation is included.
+
+## C2 functional closeout — 12 December 2026
+
+Accepted V7.2 C2.6.4 closes the Factory C2 functional stage. C2.6.3 passed 935 strict tests but the owner reported two Factory scaling failures (17/19 GUI checks passed). C2.6.4 corrected fixed-floor preview handling, batch/scene publication and persistent error reporting. Windows preflight checked 195 files; nine edits installed; dependency check clean; 445 targeted tests passed in 40.89 s and 944 full strict tests passed in 61.22 s, both exit 0. The new native async/real actor-bounds test passed. The owner confirmed all eight final scaling checks, including ABC bumper single/batch scaling and Fixed Floor behavior. No remaining reported C2 GUI defects; consolidated functional acceptance 19/19, not a fresh 19-case GUI rerun. The 500 MB benchmark, C3 full-cell validation and publication remain pending. See [C2 closeout](C2_CLOSEOUT.md).
+
+This documentation patch changes Markdown only. It does not change runtime code, dependencies, generators or export gates and does not commit or push.

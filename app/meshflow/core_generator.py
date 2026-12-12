@@ -104,7 +104,7 @@ def _generate(mesh_data,region,lane_pitch_strategy,explicit_pitch_mm,waypoint_sp
     short=sum(abs(float((p.points[-1]-p.points[0])@d))<base.spacing_mm*.5 for p in base.passes)
     if short<2 or len(base.passes)-diag['visible_lanes']<2:return finish(base)
     from .r5_support import improve_regional_support
-    profile=get_active_profile();clearance=profile.nozzle_radius_mm if profile else 0.
+    profile=mesh_data._factory_profile if hasattr(mesh_data,"_factory_profile") else get_active_profile();clearance=profile.nozzle_radius_mm if profile else 0.
     # Fit accepted strokes on their original exact visible profiles. Keep the
     # baseline lane order and connector endpoints. Only if that yields no
     # usable result consider a single uniform shifted raster family.
@@ -124,7 +124,7 @@ def _generate(mesh_data,region,lane_pitch_strategy,explicit_pitch_mm,waypoint_sp
         if td['rejected_intervals']>diag['rejected_intervals'] or not better_route(base,trial,d):return finish(base)
         # Do not alter regional entry/exit on a support-only candidate;
         # moved families may alter them, so global assembly has its own gate.
-        profile=get_active_profile();clearance=profile.nozzle_radius_mm if profile else 0.
+        profile=mesh_data._factory_profile if hasattr(mesh_data,"_factory_profile") else get_active_profile();clearance=profile.nozzle_radius_mm if profile else 0.
         if not NewMotionGuard(base,mesh,clearance,geometry=geom).accepts(trial):return finish(base)
         pitch=lane_planner.resolve_lane_pitch(explicit_pitch_mm,lane_pitch_strategy)
         ids=base._meshflow_selected_faces
@@ -188,7 +188,9 @@ def _generate_once(mesh_data,region,lane_pitch_strategy,explicit_pitch_mm,waypoi
     diag.fit_tolerance=fit_tol;diag.clearance=clearance
     passes=[];lane_groups=[]; t=perf_counter();fit_time=0.
     geom.checkpoint(f"{region.region_id}: slicing and fitting {len(planes)} lanes")
-    for _,origin,position in planes:
+    from app.factory.c24_support import report
+    for lane_index,(_,origin,position) in enumerate(planes):
+        report("Mesh Flow lanes",lane_index,len(planes))
         geom.checkpoint()
         chains=slicer.chains(float(origin@s))
         if not chains:diag.empty_lanes+=1;continue

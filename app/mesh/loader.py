@@ -48,6 +48,8 @@ def load_mesh(filepath: str, *, step_target_unit: str | None = None,
     # Factory-only opt-in: retain explicit indices and signed shell winding
     # for already closed, consistently oriented OBJ sources. Open or damaged
     # OBJ inputs keep the existing repair path, as do STL and Standard Mode.
+    raw = None
+    indexed_fallback=False
     if preserve_indexed_obj and os.path.splitext(filepath)[1].lower() == '.obj':
         import numpy as np
         indexed = trimesh.load(filepath, force='mesh', process=False)
@@ -57,7 +59,10 @@ def load_mesh(filepath: str, *, step_target_unit: str | None = None,
                 and np.all(indexed.area_faces > 0)):
             indexed.metadata['_smartgrid_preserve_indexed_obj'] = True
             return indexed
-    raw = trimesh.load(filepath, force='mesh')
+        raw=indexed
+        indexed_fallback=True
+    else:
+        raw = trimesh.load(filepath, force='mesh')
 
     # OBJ with material groups returns a Scene; merge into one Trimesh
     if isinstance(raw, trimesh.Scene):
@@ -66,6 +71,7 @@ def load_mesh(filepath: str, *, step_target_unit: str | None = None,
     if not isinstance(raw, trimesh.Trimesh):
         raise ValueError(f"Could not load a single mesh from: {filepath}")
 
+    if indexed_fallback:raw.process(validate=False)
     if raw.is_empty or len(raw.faces) < 4:
         raise ValueError("Mesh has no usable faces — check the file.")
 

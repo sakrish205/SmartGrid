@@ -40,6 +40,9 @@ class Fixture:
     face_ids: tuple
     parts: tuple
     normal: np.ndarray
+    yaw_steps: int = 0
+    canonical_parts: tuple | None = None
+    canonical_rotation: np.ndarray | None = None
 
     def translation(self, transform):
         p = transform[:3,:3] @ self.contact + transform[:3,3]

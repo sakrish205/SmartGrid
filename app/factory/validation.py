@@ -169,6 +169,28 @@ def _contained_components(volumes,samples,tolerance):
 
 
 def validate_model(model, cancelled=lambda:False):
+    fixture=model.fixture
+    if fixture is not None and getattr(fixture,'yaw_steps',0):
+        from dataclasses import replace
+        from .manual_layout import rotation_z, rotated_parts
+        from .c1_state import fingerprint
+        def equivalent(actual,expected):
+            if len(actual)!=len(expected):return False
+            for a,b in zip(actual,expected):
+                if a.name!=b.name or not np.array_equal(a.faces,b.faces) or fingerprint(a.contact_footprint)!=fingerprint(b.contact_footprint):return False
+                for key in ('vertices','centre','rotation','half'):
+                    av,bv=np.asarray(getattr(a,key)),np.asarray(getattr(b,key))
+                    if av.shape!=bv.shape or not np.isfinite(av).all() or not np.allclose(av,bv,rtol=0.,atol=1e-8):return False
+            return True
+        if (fixture.canonical_parts is None or fixture.canonical_rotation is None or
+                not 1<=fixture.yaw_steps<=7 or
+                not equivalent(fixture.parts,rotated_parts(fixture.canonical_parts,fixture.yaw_steps)) or
+                not np.allclose(model.transform[:3,:3],rotation_z(fixture.yaw_steps)@fixture.canonical_rotation,rtol=0.,atol=1e-8)):
+            return [Finding(Status.INVALID,model.model_id,f'{model.name}: rotated fixture evidence mismatch','MNT-003')]
+        T=model.transform.copy(); anchor=T[:3,:3]@fixture.contact+T[:3,3]
+        T[:3,:3]=fixture.canonical_rotation; T[:3,3]=anchor-T[:3,:3]@fixture.contact
+        canonical=replace(fixture,parts=fixture.canonical_parts,yaw_steps=0,canonical_parts=None,canonical_rotation=None)
+        return validate_model(replace(model,transform=T,fixture=canonical),cancelled)
     findings=[]; mid=model.model_id; name=model.name
     def finding(status,message,code="GEO-001"): findings.append(Finding(status,mid,f'{name}: {message}',code))
     mesh=getattr(model.geometry,'trimesh_mesh',None)
@@ -293,15 +315,22 @@ def _validate_layout_c1_original(models, config, locked, revision=-1, cancelled=
     if not models: return Report(Status.NOT_CHECKED,(),revision)
     if not config.confirmed_mm: findings.append(Finding(Status.UNCERTAIN,'','Source coordinates not confirmed as millimetres','GEO-001'))
     if not locked: findings.append(Finding(Status.UNCERTAIN,'','Preview arrangement is not locked; hidden objects may move','GEO-001'))
-    included=models if locked else tuple(m for m in models if m.visible)
+    included=models if locked or config.floor_x is not None else tuple(m for m in models if m.visible)
     if not included: return Report(Status.NOT_CHECKED,tuple(findings),revision)
     try:
+        from .layout import validate_floor
+        validate_floor(config)
         bounds=[(m.model_id,*group_bounds(m)) for m in included]
         span=max(max(float((hi-lo)[:2].max()),1e-6) for _,lo,hi in bounds)
         gaps=(span*.15 if config.gap_x is None or not config.confirmed_mm else config.gap_x, span*.15 if config.gap_y is None or not config.confirmed_mm else config.gap_y)
         if locked and min(gaps)<=0:
             findings.append(Finding(Status.UNCERTAIN,'','Zero requested clearance: touching/access is not resolved','CLR-002'))
         names={m.model_id:m.name for m in included}
+        if config.floor_x is not None:
+            limit=np.array([config.floor_x,config.floor_y])/2-config.edge
+            for mid,lo,hi in bounds:
+                if np.any(lo[:2]<-limit-1e-7) or np.any(hi[:2]>limit+1e-7):
+                    findings.append(Finding(Status.INVALID,mid,f"{names[mid]}: fixed floor boundary violation","CLR-002"))
         for a,b in clearance_violations(bounds,gaps):
             findings.append(Finding(Status.INVALID,a,f'{names[a]} / {names[b]}: group envelope clearance violation','CLR-002'))
     except Exception as exc:

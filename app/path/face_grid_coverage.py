@@ -42,7 +42,9 @@ def estimate_coverage(mesh, selected, routes, width, standoff, *, use_stored_nor
     bary = np.array([[1/3,1/3,1/3],[.8,.1,.1],[.1,.8,.1],[.1,.1,.8],[.45,.45,.1],[.45,.1,.45],[.1,.45,.45]])
     fractions = np.zeros(len(ids)); state = np.zeros(len(mesh.faces),dtype=np.int8)
     sample_hits = np.zeros((len(ids),len(bary)),dtype=bool) if return_sample_hits else None
+    from app.factory.c24_support import report
     for start in range(0,len(ids),4096):
+        report("Coverage sampling",start,len(ids))
         block = ids[start:start+4096]
         pts = np.einsum('ij,fjk->fik',bary,mesh.triangles[block]).reshape(-1,3)
         hit = np.zeros(len(pts),dtype=bool)
@@ -69,7 +71,7 @@ def estimate_coverage(mesh, selected, routes, width, standoff, *, use_stored_nor
 
 
 def estimate_visible_adaptive_coverage(mesh, original_ids, regions, up_axis, routes,
-                                       width, standoff, *, use_stored_normals=True):
+                                       width, standoff, *, use_stored_normals=True, excluded_faces=()):
     """Use a common eligible-face reference for Original and Improved Adaptive.
 
     The reference is the union of the original and refined region assignments.
@@ -80,7 +82,9 @@ def estimate_visible_adaptive_coverage(mesh, original_ids, regions, up_axis, rou
     from app.path.adaptive_refinement import classify_adaptive_regions, visible_coverage_faces, exterior_normals
     classified = classify_adaptive_regions(mesh, up_axis)
     pairs = [(name, classified[name]) for name in regions]
-    eligible = visible_coverage_faces(mesh, pairs, up_axis)
+    visible_pairs=[(name,np.setdiff1d(ids,excluded_faces)) for name,ids in pairs] if len(excluded_faces) else pairs
+    eligible = visible_coverage_faces(mesh, visible_pairs, up_axis)
+    if len(excluded_faces): eligible=np.setdiff1d(eligible,excluded_faces)
     all_ids = np.unique(np.concatenate([np.asarray(original_ids,dtype=int)] +
                                        [ids for _, ids in pairs]))
     all_ids = all_ids[mesh.area_faces[all_ids] > 1e-12]
