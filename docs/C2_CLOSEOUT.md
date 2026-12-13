@@ -34,11 +34,29 @@ flowchart LR
 | C2.6.4 native async/actor bounds | Passed |
 | C2.6.4 owner scaling acceptance | 8/8 passed |
 
-The previous 17 GUI passes covered arrangement, mouse movement/rotation, Standard scaling, Factory detection, no unit verification, mounting, locking/review, mixed generation, coverage, connectors and shutdown. The final eight owner tests were: single ABC bumper mm→cm and cm→mm; two bumpers with one selected; both bumpers together; a different model; Custom arrangement; Fixed Floor conflict retaining corrected geometry; Standard scaling unchanged. These close the two reported C2.6.3 failures. Consolidated functional acceptance is 19/19; the 17 earlier checks were not separately rerun as a complete new GUI suite on C2.6.4. The final Windows regression suite passed, including the real PyVista actor-bound/asynchronous controller test. The original exact runtime exception for the C2.6.3 failures was not captured.
+The previous 17 GUI passes covered arrangement, mouse movement/rotation, Standard scaling, Factory detection, no unit verification, mounting, locking/review, mixed generation, coverage, connectors and shutdown.
+
+The final eight owner tests were: single ABC bumper mm→cm and cm→mm; two bumpers with one selected; both bumpers together; a different model; Custom arrangement; Fixed Floor conflict retaining corrected geometry; Standard scaling unchanged.
+
+These close the two reported C2.6.3 failures.
+
+Consolidated functional acceptance is 19/19; the 17 earlier checks were not separately rerun as a complete new GUI suite on C2.6.4.
+
+The final Windows regression suite passed, including the real PyVista actor-bound/asynchronous controller test.
+
+The original exact runtime exception for the C2.6.3 failures was not captured.
 
 ## Limits and remaining work
 
-The 500 MB import benchmark is pending. Full-cell paint/transit clearance validation (C3), independent full tool/robot swept volume, robot reachability, joint limits, mechanical fixture qualification, controller timing and coating quality are not certified. Factory executable exports are unavailable; Standard export gates are unchanged. The requested new Mesh Flow path styles and unified multi-region planner remain deferred. No publication or commit is implied by this record.
+The 500 MB import benchmark is pending.
+
+Full-cell paint/transit clearance validation (C3), independent full tool/robot swept volume, robot reachability, joint limits, mechanical fixture qualification, controller timing and coating quality are not certified.
+
+Factory executable exports are unavailable; Standard export gates are unchanged.
+
+The requested new Mesh Flow path styles and unified multi-region planner remain deferred.
+
+No publication or commit is implied by this record.
 
 ## Documentation map
 

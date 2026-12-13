@@ -67,6 +67,10 @@ class Result:
     coverage_states: np.ndarray | None = None
     discontinuities: tuple = ()
     contact_unresolved: int = 0
+    animation_local: tuple = ()
+    animation_world: tuple = ()
+    animation_warnings: tuple = ()
+    animation_mode: str = ""
 
 
 def capture(model, profile, key):
@@ -214,7 +218,7 @@ def local_cache_key(job):
 
 def reinstance(job,result):
     return replace(result,model_id=job.model_id,key=job.key,operation=job.operation,
-        world=world_segments(result.local,job.transform),seconds=0.,
+        world=world_segments(result.local,job.transform),animation_world=world_segments(result.animation_local,job.transform),seconds=0.,
         diagnostics=(*result.diagnostics,"Identical local inputs: reused this batch's cached generation."))
 
 
@@ -293,6 +297,7 @@ def generate(job,cancel=lambda:False):
     if not np.isin(target,requested).all() or np.intersect1d(target,job.excluded).size:
         raise ValueError('Invalid generation target scope')
     progress_report("Local connector checks")
+    animation_local=freeze_routes(routes,job.speed,allow_discontinuities=True)
     routes,connection_notes=engine.checked_preview_routes(routes,mesh,job.mode,job.standoff,job.nozzle_radius)
     notes.extend(connection_notes); engine.check_cancel(cancel)
     local=freeze_routes(routes,job.speed,allow_discontinuities=job.mode!='Mesh Flow')
@@ -313,7 +318,8 @@ def generate(job,cancel=lambda:False):
         perf_counter()-start,sum(length(x.points) for x in local if x.gun_on),
         sum(length(x.points) for x in local if not x.gun_on),job.operation,requested_area,
         excluded_area,eligible_area,covered_area,immutable_array(requested),contact_samples,
-        states,gaps,unresolved[0])
+        states,gaps,unresolved[0],animation_local,world_segments(animation_local,job.transform),
+        tuple("COLLISION / NEAR-MISS WARNING — visualization only: "+n if "after source-mesh clearance check" in n else "ANIMATION ONLY — "+n for n in connection_notes),job.mode)
 
 
 def validate_result(job,r):
@@ -345,6 +351,18 @@ def validate_result(job,r):
         if r.coverage_states.dtype.kind not in 'iu' or r.coverage_states.shape!=(len(job.faces),) or np.any((r.coverage_states<0)|(r.coverage_states>3)) or not np.array_equal(np.flatnonzero(r.coverage_states),r.targets): raise ValueError('Invalid coverage states')
     elif r.coverage is not None: raise ValueError('Missing coverage states')
     if r.coverage is not None and el<=0: raise ValueError('Coverage without eligible area')
+    if r.animation_local or r.animation_world:
+        if len(r.animation_local)!=len(r.animation_world): raise ValueError('Animation segment count mismatch')
+        for a,b,w in zip(r.animation_local,r.animation_world,world_segments(r.animation_local,job.transform)):
+            for seg in (a,b):
+                frozen(seg.points)
+                if not np.isfinite(seg.points).all(): raise ValueError('Nonfinite animation segment')
+                if seg.gun_on:
+                    frozen(seg.normals); frozen(seg.tangents); validate_frames(seg.normals,seg.tangents)
+            if not np.allclose(b.points,w.points,rtol=0,atol=1e-7): raise ValueError('Animation transform mismatch')
+        paint=tuple(x for x in r.animation_local if x.gun_on)
+        checked=tuple(x for x in r.local if x.gun_on)
+        if len(paint)!=len(checked) or any(not np.array_equal(a.points,b.points) for a,b in zip(paint,checked)): raise ValueError('Animation paint mismatch')
     transformed=world_segments(r.local,job.transform)
     paint=[]; links=[]; last=None; pending=None
     for a,b,w in zip(r.local,r.world,transformed):

@@ -15,11 +15,31 @@ flowchart LR
 
 ## C3 — proposed full-cell collision and clearance validation
 
-C3 is not implemented in this documentation patch. Extend independent validation of candidate paint and transit geometry against all physical bodies, stands and floor, including hidden objects. Preserve source targets, mounting exclusions, standoff and orientation evidence. Report unresolved geometry queries and explicit gaps rather than approving unchecked motion. Retain immutable identity and cancellation guards. Define tool envelope and continuous-segment clearance semantics before claiming swept-volume results. Robot reachability and joint limits require a validated robot model and are not implied by nozzle/TCP checks.
+C3 is not implemented in this documentation patch.
+
+Extend independent validation of candidate paint and transit geometry against all physical bodies, stands and floor, including hidden objects.
+
+Preserve source targets, mounting exclusions, standoff and orientation evidence.
+
+Report unresolved geometry queries and explicit gaps rather than approving unchecked motion.
+
+Retain immutable identity and cancellation guards.
+
+Define tool envelope and continuous-segment clearance semantics before claiming swept-volume results.
+
+Robot reachability and joint limits require a validated robot model and are not implied by nozzle/TCP checks.
 
 ## Subsequent review and handover scope
 
-Independent aggregate review and executable trajectory qualification need explicit additional acceptance criteria and verified robot/controller conventions. Factory geometric export is available; executable export remains blocked. Preserve Standard gates. Different Mesh Flow path styles and unified multi-region path planning are deferred requests, not delivered C2 functionality. Do not treat current per-region planner internals as the requested future unified planner.
+Independent aggregate review and executable trajectory qualification need explicit additional acceptance criteria and verified robot/controller conventions.
+
+Factory geometric export is available; executable export remains blocked.
+
+Preserve Standard gates.
+
+Different Mesh Flow path styles and unified multi-region path planning are deferred requests, not delivered C2 functionality.
+
+Do not treat current per-region planner internals as the requested future unified planner.
 
 ## Proposed acceptance evidence
 

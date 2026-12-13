@@ -366,6 +366,7 @@ class RouteUI(QObject):
         for t in self.transfers:
             label=f'{names.get(t.source,t.source)} → {names.get(t.target,t.target)}'
             lines.append(label+ (f': {t.length_mm/1000:.2f} m · gun OFF · geometric clearance' if t.points is not None else ': unresolved — '+t.reason))
+            if t.points is not None and t.reason: lines.append('  '+t.reason)
             if t.points is not None and t.reference_length_mm is not None: lines.append(f'  Original candidate {t.reference_length_mm/1000:.2f} m → chosen {t.length_mm/1000:.2f} m')
             if t.candidate_count: lines.append(f'  Candidates evaluated: {t.candidate_count}' + (' (search budget reached)' if t.search_limited else ''))
         d=QDialog(self.c.window); d.setWindowTitle('Factory Coverage / Route Report'); d.resize(780,520)

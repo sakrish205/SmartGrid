@@ -10,9 +10,29 @@ flowchart LR
  D --> E[Shared coverage estimate]
 ```
 
-For each Factory workpiece, the worker reconstructs the immutable source snapshot with identical vertex and triangle ordering. It excludes known mounting face IDs from target masks. The original whole mesh remains available to existing first-surface logic. Nozzle radius and orientation limits are captured at operation start. Mesh Flow receives the captured profile through its existing C2 hook; Conform's optional R5 stage uses a thread-context profile rather than re-reading mutable configuration.
+For each Factory workpiece, the worker reconstructs the immutable source snapshot with identical vertex and triangle ordering.
 
-Adaptive/Conform positive-standoff connectors are checked using the existing Standard automatic segment clearance routine. Blocked or unverified connections are omitted; paint intervals are not bridged by newly invented straight lines. At zero standoff the connection clearance check is not applicable and unverified connections are omitted. Mesh Flow retains its existing verified global connectors. Discontinuities are explicit adjacent paint pass IDs. Sampling mounting contact rays rejects a known hit on an excluded mounting face; unresolved rays are counted, reported, and remain unverified rather than causing blanket preview rejection. No continuous contact, coating, fixture, cell, robot, or execution certification is asserted.
+It excludes known mounting face IDs from target masks.
+
+The original whole mesh remains available to existing first-surface logic.
+
+Nozzle radius and orientation limits are captured at operation start.
+
+Mesh Flow receives the captured profile through its existing C2 hook; Conform's optional R5 stage uses a thread-context profile rather than re-reading mutable configuration.
+
+Adaptive/Conform positive-standoff connectors are checked using the existing Standard automatic segment clearance routine.
+
+Blocked or unverified connections are omitted; paint intervals are not bridged by newly invented straight lines.
+
+At zero standoff the connection clearance check is not applicable and unverified connections are omitted.
+
+Mesh Flow retains its existing verified global connectors.
+
+Discontinuities are explicit adjacent paint pass IDs.
+
+Sampling mounting contact rays rejects a known hit on an excluded mounting face; unresolved rays are counted, reported, and remain unverified rather than causing blanket preview rejection.
+
+No continuous contact, coating, fixture, cell, robot, or execution certification is asserted.
 
 ## Future updates
 

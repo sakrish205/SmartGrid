@@ -1,24 +1,50 @@
 # SmartGrid — Technical Reference
 
+## V7.4 animation integration
+
+- `app/animation/adapters.py`: capture current routes and checked transfers.
+- `timeline.py`: time-based gun movement and process state.
+- `preparation.py`, `worker.py`: cancellable preparation and current-result reuse.
+- `demo_surface.py`: lightweight paint events; `surface.py`, `actors.py`: display buffers and actors.
+- `controller.py`: playback controls, shortcuts and lifecycle.
+- `video.py`: live viewport frame capture and FFmpeg streaming.
+- `app/factory/v74_exterior.py`, `v74_transfer_efficiency.py`: Factory exterior transfer refinement.
+
+The video renderer uses the actual live scene. Output scaling does not require per-frame viewport resizing. The detached exporter is superseded.
+
+The visualization is not an authoritative planning or coverage result.
+
 [Mathematical reference](MATHEMATICAL_REFERENCE.md) — equations, symbols, units, tolerances and source functions.
 
 [State machine reference](STATE_MACHINE_REFERENCE.md) — current state ownership, transitions, guards and C2 lifecycle.
 
-**Current Factory baseline:** V7.2D.0-preview.1.1.1 — geometric export and scoped path-editing UI. [Release evidence](RELEASE_HISTORY.md#plan-d-retained-preview) · [C2 closeout](C2_CLOSEOUT.md) · [C3 handover](PHASE_C_HANDOVER.md). The C2 generation and physical-review contracts remain unchanged.
+**Historical Factory geometry baseline:** V7.2D.0-preview.1.1.1 — geometric export and scoped path-editing UI. [Release evidence](RELEASE_HISTORY.md#plan-d-retained-preview) · [C2 closeout](C2_CLOSEOUT.md) · [C3 handover](PHASE_C_HANDOVER.md). The C2 generation and physical-review contracts remain unchanged.
 
 [Back to README](../README.md) · [Illustrated user guide](USER_GUIDE.md) · [Algorithm reference](ALGORITHM_REFERENCE.md) · [Closeout](RELEASE_HISTORY.md)
 
 **Scope:** Standard planning at V7.1.3 R6, Factory C2 geometry algorithms, and the retained Plan D geometric-export and scoped-editing integration. Earlier test counts are historical.
 
-The historical C2 Windows baseline passed **944 strict tests in 61.22 s**, including 445 targeted tests in 40.89 s. The retained Plan D baseline passed 959 strict tests after rollback, and the owner accepted the subsequent ten UI checks. See Release History for the corrected UI publication gate.
+The historical C2 Windows baseline passed **944 strict tests in 61.22 s**, including 445 targeted tests in 40.89 s.
+
+The retained Plan D baseline passed 959 strict tests after rollback, and the owner accepted the subsequent ten UI checks.
+
+See Release History for the corrected UI publication gate.
 
 Historical V6 strict active-suite run: **357 passed in 27.67 s** at `edf6fae` (`tests/ -W error`). The earlier STL checkpoint had 349 passed with NumPy 2.4.6 and VTK 9.6.2. The older 331-test baseline below is retained as historical context. External OLP and physical robot validation remain outstanding.
 
-SmartGrid is an offline Windows desktop application for geometric spray-paint trajectory planning on STL, OBJ and STEP workpieces. It combines four path modes, interactive 3D visualization, a single robot settings configuration, geometric validation and trajectory export. It is not a certified robot controller.
+SmartGrid is an offline Windows desktop application for geometric spray-paint trajectory planning on STL, OBJ and STEP workpieces.
+
+It combines four path modes, interactive 3D visualization, a single robot settings configuration, geometric validation and trajectory export.
+
+It is not a certified robot controller.
 
 ## Architecture and implementation map
 
-SmartGrid runs a Qt desktop event loop with PySide6 controls and PyVista/VTK viewports. Trimesh and numerical geometry routines supply planning geometry; the renderer is not the authoritative trajectory data model. Standard owns its single-model planning state, while Factory owns a separate collection of preview instances.
+SmartGrid runs a Qt desktop event loop with PySide6 controls and PyVista/VTK viewports.
+
+Trimesh and numerical geometry routines supply planning geometry; the renderer is not the authoritative trajectory data model.
+
+Standard owns its single-model planning state, while Factory owns a separate collection of preview instances.
 
 Switching workspaces does not merge their models or regenerate routes.
 
@@ -51,7 +77,11 @@ The [Algorithm Reference](ALGORITHM_REFERENCE.md) covers execution logic, pseudo
 
 ### Mesh and route lifecycle
 
-The Standard import workflow loads and preprocesses one source mesh. MeshData carries the source path, triangle mesh, face normals and centroids, axis-aligned bounds, up-axis and PyVista representation. Source units are detected or estimated and normalized automatically; a manual Parameters → Unit change rescales loaded mesh geometry.
+The Standard import workflow loads and preprocesses one source mesh.
+
+MeshData carries the source path, triangle mesh, face normals and centroids, axis-aligned bounds, up-axis and PyVista representation.
+
+Source units are detected or estimated and normalized automatically; a manual Parameters → Unit change rescales loaded mesh geometry.
 
 Face ownership and visibility are planning concepts, not actor-selection state.
 
@@ -180,7 +210,11 @@ Rejected intervals may leave incomplete coverage. Connector recovery does not gu
 
 The reference uses eligible mesh-plane slices and local spray axes. The planner may adapt individual lanes, fit validated local TCP chords, remove redundantly supported short strokes and improve fixed-end sequencing. Unaccepted candidates retain the reference; rejected intervals may remain.
 
-The directional exterior envelope and uniform raster family remain distinct from Conform. The planner may improve support fits or try a bounded uniform shifted family in eligible fragmented regions. Candidate quality, sampled coverage and existing geometry/export gates remain mandatory; otherwise retain the reference or report failure.
+The directional exterior envelope and uniform raster family remain distinct from Conform.
+
+The planner may improve support fits or try a bounded uniform shifted family in eligible fragmented regions.
+
+Candidate quality, sampled coverage and existing geometry/export gates remain mandatory; otherwise retain the reference or report failure.
 
 See [Algorithm reference](ALGORITHM_REFERENCE.md) for activation bounds, pitch constraints, candidate acceptance and fallback. R6 caches Conform pass scores and optimizes the shared incremental footprint broad phase; final comparison protects unrounded coverage and original hit samples.
 
@@ -190,7 +224,11 @@ The foundational equations in the Algorithm Reference describe the reference ras
 
 Adaptive uses the regional H × V grid, serpentine ordering and straight connector construction, with forward-facing region eligibility, whole-mesh first-hit ray checks and an open-shell selected-half restriction. Visible surface targets receive a regional directional standoff.
 
-Local lane samples recover continuous eligible intervals without bridging known openings as spray passes. The open-shell heuristic may exclude legitimate deep surfaces; exact curved-surface pitch and complete coverage are not guaranteed. Adaptive uses g = min(2, sqrt(1 + ((m · s)/(m · n))²)), where m is the visible local normal, s the cross-pass direction and n the fixed regional spray axis.
+Local lane samples recover continuous eligible intervals without bridging known openings as spray passes.
+
+The open-shell heuristic may exclude legitimate deep surfaces; exact curved-surface pitch and complete coverage are not guaranteed.
+
+Adaptive uses g = min(2, sqrt(1 + ((m · s)/(m · n))²)), where m is the visible local normal, s the cross-pass direction and n the fixed regional spray axis.
 
 It samples nine along-pass stations per strip, takes the maximum metric, and places centred lanes in integrated metric distance. Density is capped at twice nominal before integer rounding. Flat surfaces retain their original centred spacing.
 
@@ -210,7 +248,11 @@ The planner may alter internal passes and transfers only after candidate checks.
 
 For Adaptive, Conform and Mesh Flow, Display → Show Coverage (below Show Connectors) shows sampled geometric footprint estimates. Open Help → Coverage Report for details. The generated route pitch is used as the assumed footprint width, not a calibrated spray footprint.
 
-Green means covered, yellow partial, red missed and grey excluded or unselected. The common Adaptive and Conform reference uses centroid-visible eligible faces and reports excluded/uncertain area separately. Mesh Flow uses its generated regional ownership masks and nominal-offset target tracks; checked sides are exclusions.
+Green means covered, yellow partial, red missed and grey excluded or unselected.
+
+The common Adaptive and Conform reference uses centroid-visible eligible faces and reports excluded/uncertain area separately.
+
+Mesh Flow uses its generated regional ownership masks and nominal-offset target tracks; checked sides are exclusions.
 
 Hidden candidate surfaces can remain in the denominator and the estimate does not check individual spray rays. Boundary Box coverage is not supported. These estimates do not establish coating thickness, full occlusion or robot safety.
 
@@ -261,7 +303,11 @@ Narrow projected face labels may be omitted; hover for identification. These con
 
 Positive-standoff Adaptive and Conform use an additional continuous centreline/nozzle-radius check on spray and connector segments; invalid movements are flagged, not rerouted. Mesh Flow retains its existing geometric checks and fail-closed export validation.
 
-Boundary Box and zero-standoff paths intentionally lie on nominal surfaces and retain their historical validation behavior. Review flags and independently validate the physical robot cell before execution. Within-pass orientation measurements include full frame rotation; they do not prove robot reachability or connector orientation safety.
+Boundary Box and zero-standoff paths intentionally lie on nominal surfaces and retain their historical validation behavior.
+
+Review flags and independently validate the physical robot cell before execution.
+
+Within-pass orientation measurements include full frame rotation; they do not prove robot reachability or connector orientation safety.
 
 Non-watertight meshes may make inside/outside classification indeterminate. Nozzle radius is a geometric approximation, not a full tool or swept-volume model.
 
@@ -308,7 +354,9 @@ ABB, FANUC and Dürr native exports are reference-inspired engineering review te
 .\.venv\smartgrid\Scripts\python.exe -m pytest tests -q -rs -W error
 ```
 
-With the authorized reference data present, the Windows strict regression run reported 331 passed, no failures, no skips and no warnings. Without those files, the expected strict regression result for that baseline is 325 passed and six skipped (no failures or warnings); these skips are intentional and do not block installation or building the executable.
+With the authorized reference data present, the Windows strict regression run reported 331 passed, no failures, no skips and no warnings.
+
+Without those files, the expected strict regression result for that baseline is 325 passed and six skipped (no failures or warnings); these skips are intentional and do not block installation or building the executable.
 
 This is a recorded result, not a guarantee for a fresh installation. Six reference tests require the original authorized ABB `Exercise_2.mod`, FANUC `S1_100.LS` and Dürr `Aleta_Ptras` and `xpos_test` programs in the ignored local `olp review details/` folder.
 
@@ -421,13 +469,19 @@ Global self-intersection is not exhaustively certified. Workpiece topology summa
 
 ### V7.2B5.5 — Frozen correction algorithm (B-50–B-60)
 
-This section supersedes the experimental B5.5 notes and the older adaptive-post sizing and preview-eligibility descriptions. Original imported triangles and source files are immutable reference geometry. The reconstructed display/containment representation is separate; original source triangle IDs continue to govern contact, paint and interference checks.
+This section supersedes the experimental B5.5 notes and the older adaptive-post sizing and preview-eligibility descriptions.
+
+Original imported triangles and source files are immutable reference geometry.
+
+The reconstructed display/containment representation is separate; original source triangle IDs continue to govern contact, paint and interference checks.
 
 **Exact topology and component reconstruction (B-50, B-51, B-54, B-59).** After exact-coordinate welding, removal of duplicate/zero-area faces and winding correction, build the edge incidence graph. At an overloaded edge, remove adjacency through overloaded edges only for analysis: a split is accepted if the remaining two-face adjacency assigns every incident face to a sheet with exactly two incidences at each original overloaded edge, without new non-manifold incidence.
 
 Independent corner fans are separated by duplicating vertex indices at exactly the same coordinates. Geometric touching remains unresolved, even after a successful connectivity split. For an unmatched directed edge a→b, trace a unique reversed boundary chain b→p1→…→a.
 
-The chain is monotone along the original segment, has at most 64 segments, and its points are tested for exact collinearity using rational arithmetic on the binary source coordinates. Replace the original triangle by a fan that partitions the same triangle; propagate its source-face ID to each new triangle.
+The chain is monotone along the original segment, has at most 64 segments, and its points are tested for exact collinearity using rational arithmetic on the binary source coordinates.
+
+Replace the original triangle by a fan that partitions the same triangle; propagate its source-face ID to each new triangle.
 
 Reject competing edits, any newly overloaded edge and any batch that fails to reduce open incidence. Near seams are diagnosed using mutually unique reversed edge pairs within min(0.05 mm, 0.0001 times source diagonal, 0.02 times either local edge length).
 
@@ -437,7 +491,13 @@ Exact closed, positively oriented candidates still require the existing geometri
 
 **Working representation (B-54, B-58, B-59).** A working mesh carries source-face provenance; negative IDs identify inferred closure triangles. Exact repaired geometry is displayed in Factory; inferred caps appear as separate orange, non-pickable display-only geometry.
 
-The paint/contact/obstacle source remains the original normalized mesh. No inferred cap enters painting, contact masks or definitive containment. Automatic analysis distinguishes closed-solid candidates, open-surface candidates, mixed/partial geometry and ambiguity. Optional declared representation (Auto, Open surface, Solid) is metadata, not permission to waive a check.
+The paint/contact/obstacle source remains the original normalized mesh.
+
+No inferred cap enters painting, contact masks or definitive containment.
+
+Automatic analysis distinguishes closed-solid candidates, open-surface candidates, mixed/partial geometry and ambiguity.
+
+Optional declared representation (Auto, Open surface, Solid) is metadata, not permission to waive a check.
 
 Automatic Mesh Repair applies to subsequent imports only.
 
@@ -447,7 +507,9 @@ Adaptive pads use a 10 mm geometric floor. A square convex transition joins a sm
 
 Post, adapter and base are individually screened against original source triangles; only a complete connected support set is committed. Pair separation and base containment use the larger of pad and post footprints.
 
-An independent review reconstructs/checks column dimensions, base connection, adapter shape and connectivity, non-overlap, pad proof and workpiece interference. If an initially feasible automatic configuration has normalized centre offset above 0.20, bounded alternative anchors are compared and only an improved feasible result replaces it; a score at or below 0.12 may terminate that search.
+An independent review reconstructs/checks column dimensions, base connection, adapter shape and connectivity, non-overlap, pad proof and workpiece interference.
+
+If an initially feasible automatic configuration has normalized centre offset above 0.20, bounded alternative anchors are compared and only an improved feasible result replaces it; a score at or below 0.12 may terminate that search.
 
 Both values are ranking heuristics, not acceptance or mechanical safety thresholds. No feasible configuration is guaranteed for arbitrary meshes. Mixed workpieces retain independent geometry and final rigid rotations; arrangement includes all physical fixtures and locked hidden instances.
 

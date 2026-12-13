@@ -200,6 +200,8 @@ class FactoryController(QObject):
         self.refresh()
 
     def _export_preview(self, key):
+        from app.animation.controller import close_preview
+        close_preview(self.window)
         from .d_export_ui import run
         run(self,key)
 

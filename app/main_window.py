@@ -536,7 +536,7 @@ class MainWindow(QMainWindow):
 
     def __init__(self) -> None:
         super().__init__()
-        self.setWindowTitle('SmartGrid V7.2D.0-preview.1.1.1  -  3D Surface Grid & Pitch Mapper')
+        self.setWindowTitle('SmartGrid V7.4B.0-preview.8.3  -  3D Surface Grid & Pitch Mapper')
         screen=self.screen()
         available=screen.availableGeometry() if screen is not None else None
         self.resize(min(1600,available.width()),min(860,available.height())) if available is not None else self.resize(1600,860)
@@ -576,6 +576,12 @@ class MainWindow(QMainWindow):
         self._factory = None
         self._build_ui()
         self._build_menus()
+        from app.animation.controller import open_preview
+        animation_menu = self.menuBar().addMenu('Animation')
+        animation_action = animation_menu.addAction('Open Animation', lambda: open_preview(self))
+        animation_action.setShortcut('Ctrl+Shift+A')
+        from app.animation.controller import install_panel_discovery
+        install_panel_discovery(self)
         self._state_timer = QTimer(self)
         self._state_timer.timeout.connect(self._sync_standard_lifecycle)
         self._state_timer.start(150)
@@ -832,6 +838,7 @@ class MainWindow(QMainWindow):
         help_menu = mb.addMenu('Help')
         help_menu.addAction('How to Use SmartGrid...', self._show_current_workspace_help)
         help_menu.addAction('Factory Workspace Guide...', self._show_factory_help)
+        help_menu.addAction('Animation and MP4 Guide...', lambda: self._show_help_page('Animation and MP4', '<h2>Animation and MP4</h2><p>Generate a current route, then open the bottom chevron or Ctrl+Shift+A. Space plays or pauses active animation.</p><p>Factory: choose All or Selected. Blue checked transfers are gun OFF. See Coverage / Route Report for missing transfers.</p><p>Export Video captures Current View and live painting, including visible mounts and platforms. FFmpeg is required. Higher output resolutions may be upscaled.</p><p>Green paint is an approximate geometric demonstration, not official coverage or robot execution clearance.</p>'))
         help_menu.addAction('Path Modes Guide...', self._show_path_modes_guide)
         help_menu.addAction('Path Generation Formulas...', self._show_formulas)
         help_menu.addAction('Robot Settings Help...', self._show_robot_settings_help)
@@ -1008,6 +1015,16 @@ class MainWindow(QMainWindow):
             pass
 
     def closeEvent(self, event) -> None:
+        from app.animation.controller import close_preview
+        close_preview(self)
+        for worker in getattr(self, '_animation_workers', ()):
+            worker.requestInterruption()
+        if any(w.isRunning() for w in getattr(self, '_animation_workers', ())):
+            event.ignore()
+            QTimer.singleShot(75, self.close)
+            return
+        from app.animation.controller import close_preview
+        close_preview(self)
         if getattr(self, '_shutdown_complete', False):
             event.accept()
             return
@@ -1153,6 +1170,8 @@ class MainWindow(QMainWindow):
             button.click()
 
     def _export_factory_preview(self, key):
+        from app.animation.controller import close_preview
+        close_preview(self)
         if self._factory_active and self._factory is not None:
             from app.factory.d_export_ui import run
             run(self._factory, key)
@@ -1162,6 +1181,8 @@ class MainWindow(QMainWindow):
             self._factory.configure_factory_settings()
 
     def _switch_factory(self, enabled):
+        from app.animation.controller import close_preview
+        close_preview(self)
         if getattr(self, "_closing", False): return
         if enabled == self._factory_active:
             return
@@ -1262,6 +1283,8 @@ class MainWindow(QMainWindow):
                 break
 
     def _load(self, filepath: str) -> None:
+        from app.animation.controller import close_preview
+        close_preview(self)
         if self._closing: return
         if self._factory_active:
             self._factory.request_files([filepath])
@@ -1514,6 +1537,8 @@ class MainWindow(QMainWindow):
         )
 
     def _on_generate(self) -> None:
+        from app.animation.controller import close_preview
+        close_preview(self)
         if getattr(self, "_factory_active", False):
             return
         if self._model is None or not self._model.is_loaded:
@@ -2140,6 +2165,8 @@ class MainWindow(QMainWindow):
         self.statusBar().showMessage('Generation failed.')
 
     def _clear_paths(self) -> None:
+        from app.animation.controller import close_preview
+        close_preview(self)
         if getattr(self, "_closing", False) or getattr(self, "_factory_active", False):
             return
         if self._worker or self._load_worker:
@@ -2355,6 +2382,8 @@ class MainWindow(QMainWindow):
     # ------------------------------------------------------------------
 
     def _export_full_pack(self) -> None:
+        from app.animation.controller import close_preview
+        close_preview(self)
         problem = standard_state.export_problem(self, get_active_profile(), motion=True)
         if problem:
             QMessageBox.warning(self, "Export unavailable", problem)
@@ -2424,6 +2453,8 @@ class MainWindow(QMainWindow):
             self.statusBar().showMessage('Export failed.')
 
     def _export_json(self) -> None:
+        from app.animation.controller import close_preview
+        close_preview(self)
         problem = standard_state.export_problem(self, get_active_profile(), motion=False)
         if problem:
             QMessageBox.warning(self, "Export unavailable", problem)
@@ -2456,6 +2487,8 @@ class MainWindow(QMainWindow):
                 self.statusBar().showMessage('Export failed.')
 
     def _export_csv(self) -> None:
+        from app.animation.controller import close_preview
+        close_preview(self)
         problem = standard_state.export_problem(self, get_active_profile(), motion=False)
         if problem:
             QMessageBox.warning(self, "Export unavailable", problem)
@@ -2494,6 +2527,8 @@ class MainWindow(QMainWindow):
             dlg.save_settings()
 
     def _export_mesh(self) -> None:
+        from app.animation.controller import close_preview
+        close_preview(self)
         problem = standard_state.export_problem(self, get_active_profile(), motion=False)
         if problem:
             QMessageBox.warning(self, "Export unavailable", problem)
@@ -2535,6 +2570,8 @@ class MainWindow(QMainWindow):
     }
 
     def _export_olp(self) -> None:
+        from app.animation.controller import close_preview
+        close_preview(self)
         problem = standard_state.export_problem(self, get_active_profile(), motion=False)
         if problem:
             QMessageBox.warning(self, "Export unavailable", problem)

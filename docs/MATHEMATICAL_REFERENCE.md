@@ -1,8 +1,22 @@
 # SmartGrid — Mathematical reference
 
+## Animation timing and footprint
+
+For TCP $P$, inward unit spray direction $a$ and standoff $h$, the nominal target is $Q=P+ha$. The demonstration footprint uses radius $W/2$ for effective width $W$.
+
+For a swept segment, project the face centre onto the target segment and clamp the fraction to $[0,1]$. Candidate distance and local visibility support approximate painting events.
+
+At elapsed time $t$, a face side is painted when its recorded arrival time is at most $t$.
+
+For duration $T$, FPS $F$ and speed factor $S$, video times are $t_i=\min(T,iS/F)$ with $N=\lceil TF/S\rceil+1$ frames. These formulas describe visualization, not physical deposition.
+
 [README](../README.md) · [Technical reference](TECHNICAL_REFERENCE.md) · [Algorithms and pseudocode](ALGORITHM_REFERENCE.md) · [Factory guide](FACTORY_GUIDE.md) · [Release evidence](RELEASE_HISTORY.md)
 
-This is the equation index for the accepted Factory C2 baseline and existing Standard engine, retained unchanged in the Plan D UI/geometric-export preview. Use the algorithm reference for execution order, acceptance gates and historical development. Code is authoritative; a formula is not a physical qualification.
+This is the equation index for the accepted Factory C2 baseline and existing Standard engine, retained unchanged in the Plan D UI/geometric-export preview.
+
+Use the algorithm reference for execution order, acceptance gates and historical development.
+
+Code is authoritative; a formula is not a physical qualification.
 
 **Conventions.** Distances are in mm after normalization, areas in mm², volumes in mm³, angles in radians unless degrees are explicitly written. Vectors below are column vectors; NumPy row arrays multiply by the transpose of the rotation matrix. $Q$ is a surface target, $T$ is a TCP, $h$ is standoff, $P$ is nominal path pitch, $n$ is regional outward unit axis, $m$ is a local unit aim, and $s,d$ are cross-pass and sweep unit directions.
 

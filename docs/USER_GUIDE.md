@@ -1,8 +1,16 @@
 # SmartGrid — Illustrated user guide
 
+## Animation and video
+
+Generate a route, then open the bottom chevron or use Ctrl+Shift+A. Press Space to play or pause the active animation.
+
+Use Stop to restore the scene, Restart to replay, and Close to end the preview. Collapse the panel without stopping playback.
+
+Export Video captures Current View and shows live painting progression. See the [animation guide](V74_ANIMATION_GUIDE.md) for settings, encoder requirements and limitations.
+
 [Mathematical reference](MATHEMATICAL_REFERENCE.md) — equations, symbols, units, tolerances and source functions.
 
-**Current Factory baseline:** V7.2D.0-preview.1.1.1 — geometric export and scoped path-editing UI. [Release evidence](RELEASE_HISTORY.md#plan-d-retained-preview) · [C2 closeout](C2_CLOSEOUT.md) · [C3 handover](PHASE_C_HANDOVER.md). The C2 generation and physical-review contracts remain unchanged.
+**Historical Factory geometry baseline:** V7.2D.0-preview.1.1.1 — geometric export and scoped path-editing UI. [Release evidence](RELEASE_HISTORY.md#plan-d-retained-preview) · [C2 closeout](C2_CLOSEOUT.md) · [C3 handover](PHASE_C_HANDOVER.md). The C2 generation and physical-review contracts remain unchanged.
 
 [README](../README.md) · [Technical reference](TECHNICAL_REFERENCE.md) · [Algorithm reference](ALGORITHM_REFERENCE.md) · [Closeout](RELEASE_HISTORY.md)
 
@@ -121,11 +129,21 @@ Global self-intersection is not exhaustively certified. Workpiece topology summa
 
 ### Current Factory mesh processing and review
 
-Keep Automatic Mesh Repair enabled in Factory Mode Settings and reimport the original files to see reconstructed working geometry. Exact seam and independent connectivity repairs do not move original vertices. Any orange closure patches are diagnostic display only and are excluded from paint targets and mounting picks.
+Keep Automatic Mesh Repair enabled in Factory Mode Settings and reimport the original files to see reconstructed working geometry.
+
+Exact seam and independent connectivity repairs do not move original vertices.
+
+Any orange closure patches are diagnostic display only and are excluded from paint targets and mounting picks.
 
 Not every open shell can be made into a reliable closed solid. Use the workpiece context menu → Model representation if the CAD intent is known; Auto is the default, and declaring a surface does not remove containment uncertainty.
 
-Automatic adaptive fixtures retain their independently calculated main post width. A narrower contact pad may connect through a separate tapered adapter. Mount Selected creates a provisional geometric proposal. Lock & Validate checks the complete support assembly, the original surface and the locked arrangement.
+Automatic adaptive fixtures retain their independently calculated main post width.
+
+A narrower contact pad may connect through a separate tapered adapter.
+
+Mount Selected creates a provisional geometric proposal.
+
+Lock & Validate checks the complete support assembly, the original surface and the locked arrangement.
 
 Show Details now groups workpieces with expandable findings and topology components; Copy Report retains the full text. The Review panel reports eligibility for the current Factory geometric preview. VALID or topology-only UNCERTAIN may be eligible; executable Factory export remains unavailable.
 

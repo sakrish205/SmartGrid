@@ -1,10 +1,30 @@
 # State Machine Reference
 
+## Animation lifecycle
+
+```mermaid
+flowchart LR
+ A[Ready] --> B[Preparing] --> C[Playing]
+ C --> D[Paused] --> C
+ C --> E[Complete]
+ D --> F[Exporting] --> D
+```
+
+Preparation is cancellable. Current route identity guards publication and playback. Stop restores normal presentation; invalidation discards stale prepared results.
+
+Video export temporarily owns playback and streams deterministic frames. On success or cancellation, restore the earlier state when the route is still current.
+
 [README](../README.md) · [Technical reference](TECHNICAL_REFERENCE.md) · [Algorithms](ALGORITHM_REFERENCE.md) · [Mathematics](MATHEMATICAL_REFERENCE.md) · [Phase C handover](PHASE_C_HANDOVER.md)
 
 ## Scope and terminology
 
-This reference describes the accepted C2 baseline and retained Plan D UI/geometric-export integration, retaining historical Phase B diagrams where applicable. State names in diagrams are conceptual unless the source defines an enum or an explicit value. SmartGrid has cooperating state domains, not a single application-wide finite-state machine. C1 revision state and C2 generation/transfer publication are implemented; later full-cell verification is pending.
+This reference describes the accepted C2 baseline and retained Plan D UI/geometric-export integration, retaining historical Phase B diagrams where applicable.
+
+State names in diagrams are conceptual unless the source defines an enum or an explicit value.
+
+SmartGrid has cooperating state domains, not a single application-wide finite-state machine.
+
+C1 revision state and C2 generation/transfer publication are implemented; later full-cell verification is pending.
 
 ## 1. Application and workspace lifecycle
 
@@ -120,7 +140,11 @@ Export: `app/main_window.py` export handlers and `app/meshflow/export_gate.py:en
 
 ## 9. Implemented C1/C2 route lifecycle and remaining C3 scope
 
-C1 defines explicit per-workpiece route states EMPTY, GENERATING, READY, STALE, FAILED and CANCELLED, with independently tracked trajectory state. C2 stores immutable input snapshots, operation identity and revision tokens and checks current input identity before publication. Do not use visibility as a physical collision exclusion.
+C1 defines explicit per-workpiece route states EMPTY, GENERATING, READY, STALE, FAILED and CANCELLED, with independently tracked trajectory state.
+
+C2 stores immutable input snapshots, operation identity and revision tokens and checks current input identity before publication.
+
+Do not use visibility as a physical collision exclusion.
 
 ```mermaid
 flowchart LR
@@ -131,13 +155,31 @@ flowchart LR
     E --> F[Independent validation]
 ```
 
-Separate physical, path-configuration and trajectory revision domains. Physical edits invalidate affected routes and combined trajectory; path edits invalidate affected routes and combined trajectory without needlessly remounting; sequence/transfer edits invalidate combined trajectory. Preserve independent source meshes and source face provenance. Exclude inferred caps from painting. Transfers are explicitly gun-OFF and require scene-wide geometric checks; failure to find a permitted transfer must block a complete combined route.
+Separate physical, path-configuration and trajectory revision domains.
 
-Test stale results, duplicate and cancelled callbacks, failure retention, hidden obstacle inclusion, locked layout edits, draft guards, process transitions, review eligibility, shutdown and export denial. These are regression requirements; C2 Windows and owner functional acceptance are recorded in the closeout. C3 full-cell verification remains pending.
+Physical edits invalidate affected routes and combined trajectory; path edits invalidate affected routes and combined trajectory without needlessly remounting; sequence/transfer edits invalidate combined trajectory.
+
+Preserve independent source meshes and source face provenance.
+
+Exclude inferred caps from painting.
+
+Transfers are explicitly gun-OFF and require scene-wide geometric checks; failure to find a permitted transfer must block a complete combined route.
+
+Test stale results, duplicate and cancelled callbacks, failure retention, hidden obstacle inclusion, locked layout edits, draft guards, process transitions, review eligibility, shutdown and export denial.
+
+These are regression requirements; C2 Windows and owner functional acceptance are recorded in the closeout.
+
+C3 full-cell verification remains pending.
 
 ## 10. Audit limitations
 
-This inventory is a source-derived engineering map of major state domains, not an exhaustive formal reachability proof of every Qt signal or library-internal state. It does not certify robot reachability, coating, collision-free physical execution or fixture loads. Native visual acceptance remains separate from automated tests. No state-machine refactoring is included in this closeout.
+This inventory is a source-derived engineering map of major state domains, not an exhaustive formal reachability proof of every Qt signal or library-internal state.
+
+It does not certify robot reachability, coating, collision-free physical execution or fixture loads.
+
+Native visual acceptance remains separate from automated tests.
+
+No state-machine refactoring is included in this closeout.
 
 
 ## Standard export guard candidate
@@ -147,4 +189,16 @@ See [state audit register](STATE_AUDIT_REGISTER.md). The generation key captures
 
 ## Stabilization candidate transitions
 
-Capture generation identity before starting work. Retain retired workers until their native thread has stopped. Reject queued results from a superseded worker. Route input changes invalidate authorization. Shutdown requests cancel work and defer teardown until all known workers stop. Factory edit and export dialogs check captured identity before applying changes. These guards are not an exhaustive formal state machine.
+Capture generation identity before starting work.
+
+Retain retired workers until their native thread has stopped.
+
+Reject queued results from a superseded worker.
+
+Route input changes invalidate authorization.
+
+Shutdown requests cancel work and defer teardown until all known workers stop.
+
+Factory edit and export dialogs check captured identity before applying changes.
+
+These guards are not an exhaustive formal state machine.

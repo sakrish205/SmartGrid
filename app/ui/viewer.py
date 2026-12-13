@@ -105,6 +105,10 @@ class MeshViewer(QWidget):
         """Close the native renderer once, on the GUI thread, before Qt teardown."""
         if self._closing:
             return
+        panel = getattr(self, '_v74_panel', None)
+        if panel is not None:
+            panel.invalidate()
+            panel.guard.stop()
         self._closing = True
         if isValid(self._view_cube):
             self._view_cube.shutdown()
@@ -162,6 +166,8 @@ class MeshViewer(QWidget):
     def load_mesh(self, mesh_data: MeshData) -> None:
         """Display mesh + tight green wireframe box + invisible picking box + axes."""
         self._remove_vtk_observers()
+        panel = getattr(self, '_v74_panel', None)
+        if panel is not None: panel.invalidate()
         self.plotter.clear()
         self._actors.clear()
         self._cube_regions.clear()

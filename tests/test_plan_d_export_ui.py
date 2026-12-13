@@ -70,7 +70,7 @@ def test_mode_menu_and_ribbon_wiring():
     assert 'self._standard_export_menu.menuAction().setVisible(not enabled)' in mw
     assert 'self._factory_export_actions[key] = action' in mw
     assert 'b.clicked.connect(action.trigger)' in ctl
-    assert 'V7.2D.0-preview.1' in mw
+    assert 'SmartGrid V7.4B.0-preview.8.3  -  3D Surface Grid & Pitch Mapper' in mw
 
 
 def _native_ribbon_smoke():

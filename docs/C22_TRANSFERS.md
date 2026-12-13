@@ -1,12 +1,38 @@
 # Factory sequential generation and inter-workpiece transfers
 
+## V7.4 Mesh Flow transfer refinement
+
+Preferred upper and lateral exterior alternatives are compared by length after existing geometric validation. A checked fallback may be retained with a warning when no preferred candidate is available.
+
+Adaptive and Conform retain their existing selection policy. Transfers remain gun-off, preserve exact painting endpoints and are checked against the captured cell geometry.
+
+TCP clearance is not full swept gun-body or robot certification. Missing transfers remain unavailable; the animation does not manufacture a path.
+
 ## Contract
 
-Standard and Factory still call the same workpiece generation and coverage service. No changes to the painting generators, their parameters, paint passes, coverage estimator or Standard GUI are included. Factory is a geometric preview, not a robot program. Existing executable-export restrictions remain in force.
+Standard and Factory still call the same workpiece generation and coverage service.
+
+No changes to the painting generators, their parameters, paint passes, coverage estimator or Standard GUI are included.
+
+Factory is a geometric preview, not a robot program.
+
+Existing executable-export restrictions remain in force.
 
 ## Publication
 
-The generation thread submits a result using an explicitly queued signal and waits on an acknowledgement event. The GUI validates the current C1 ticket, publishes the immutable result, synchronizes route actors and schedules acknowledgement on a subsequent event-loop turn. No next workpiece computation begins before acknowledgement. Cancellation interrupts the wait; previously published valid routes are retained. The existing eight-entry batch-local geometry cache is retained. The GUI avoids full fixture and workspace rendering on each result. Final batch completion still refreshes the whole workspace.
+The generation thread submits a result using an explicitly queued signal and waits on an acknowledgement event.
+
+The GUI validates the current C1 ticket, publishes the immutable result, synchronizes route actors and schedules acknowledgement on a subsequent event-loop turn.
+
+No next workpiece computation begins before acknowledgement.
+
+Cancellation interrupts the wait; previously published valid routes are retained.
+
+The existing eight-entry batch-local geometry cache is retained.
+
+The GUI avoids full fixture and workspace rendering on each result.
+
+Final batch completion still refreshes the whole workspace.
 
 ## Transfer planning
 
@@ -16,7 +42,13 @@ For each mounted obstacle with proper rigid transform `(R,t)`, a world segment e
 
 The existing `Geometry.exterior_segment` predicate uses exact segment/triangle clearance, closed-mesh containment and an outward curtain test. Clearance is the active nozzle radius plus a numerical tolerance. Without a profile, radius is zero, matching the existing generator convention; this is only point-TCP geometry. Each segment must stay above the floor by that clearance. Directional exterior evidence for open surfaces is not a claim of global solid containment. Geometry indexes are reused by exact source geometry hash, and search is bounded to 30 seconds per adjacent pair (native predicates may take longer than one checkpoint). There is no optimality or completeness guarantee.
 
-The output records immutable world-coordinate polylines, lengths, endpoint normal/tangent frames and gun-OFF state. Interior transfer orientations, reachability, robot-body collisions, joint limits, speed and trajectory timing are not verified. A transfer is not a certified executable robot motion. Local route discontinuities are preserved and reported; combined length is only the sum of known segments.
+The output records immutable world-coordinate polylines, lengths, endpoint normal/tangent frames and gun-OFF state.
+
+Interior transfer orientations, reachability, robot-body collisions, joint limits, speed and trajectory timing are not verified.
+
+A transfer is not a certified executable robot motion.
+
+Local route discontinuities are preserved and reported; combined length is only the sum of known segments.
 
 ## State and UI
 
@@ -24,6 +56,16 @@ The transfer identity combines the physical cell fingerprint, profile fingerprin
 
 ## Acceptance procedure and recorded result
 
-On Windows, run the transactional installer and the full strict suite. In the GUI, test three different workpieces, then repeated identical workpieces, and verify progressive display; cancel a later job and retain earlier results. Run two or three cuboids, repeated ABC bumpers and mixed rotated mounted bodies; verify connections, hidden physical obstructions and fixture/floor clearance. Check the Connections toggle, report lengths, no-route state, path clearing, removal, profile/layout changes and export restriction. If a transfer is unresolved, check its report rather than treating it as a connected route. Do not commit until native and real-model acceptance are complete.
+On Windows, run the transactional installer and the full strict suite.
+
+In the GUI, test three different workpieces, then repeated identical workpieces, and verify progressive display; cancel a later job and retain earlier results.
+
+Run two or three cuboids, repeated ABC bumpers and mixed rotated mounted bodies; verify connections, hidden physical obstructions and fixture/floor clearance.
+
+Check the Connections toggle, report lengths, no-route state, path clearing, removal, profile/layout changes and export restriction.
+
+If a transfer is unresolved, check its report rather than treating it as a connected route.
+
+Do not commit until native and real-model acceptance are complete.
 
 C2.6.4 Windows full strict regression passed (944 tests). The owner accepted mixed-geometry generation, coverage and blue connectors on C2.6.3, and the final C2.6.4 scaling checks passed. These are functional preview results, not independent full-cell clearance proof.

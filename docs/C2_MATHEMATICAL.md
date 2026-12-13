@@ -6,7 +6,17 @@ Pitch is the existing nominal lane spacing. Do not apply an additional Factory o
 
 ## Coverage
 
-Both modes call the same existing coverage estimator: visible eligible reference for Adaptive/Conform, and owned candidate masks for Mesh Flow. Width uses Standard's current pitch-as-estimator-width convention; this is not a calibrated spray cone or deposition model. Adaptive/Conform use the union of original and refined classification for requested scope; known mounting exclusions and sampled visibility can reduce eligible scope. Mesh Flow uses owned masks. Source face states: 0 grey excluded/unselected, 1 red uncovered, 2 yellow partial, 3 green covered. The original estimator uses area-weighted seven-point triangle sampling and normal-compatible track proximity, not full occlusion or film thickness.
+Both modes call the same existing coverage estimator: visible eligible reference for Adaptive/Conform, and owned candidate masks for Mesh Flow.
+
+Width uses Standard's current pitch-as-estimator-width convention; this is not a calibrated spray cone or deposition model.
+
+Adaptive/Conform use the union of original and refined classification for requested scope; known mounting exclusions and sampled visibility can reduce eligible scope.
+
+Mesh Flow uses owned masks.
+
+Source face states: 0 grey excluded/unselected, 1 red uncovered, 2 yellow partial, 3 green covered.
+
+The original estimator uses area-weighted seven-point triangle sampling and normal-compatible track proximity, not full occlusion or film thickness.
 
 `requested = eligible + excluded/uncertain`; `eligible = covered + uncovered`.
 

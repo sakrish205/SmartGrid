@@ -7,9 +7,21 @@ This maintenance release is not a Phase C implementation. The original v7.2B tag
 
 ## Confirmed failure and correction
 
-The R5.7 car-body OBJ had 160,052 indexed vertices, 322,104 triangles, no boundary or overloaded edges, and five negative-volume shells. The previous loader merged 43 vertex identities, introduced two overloaded edges and reoriented the five negative shells. Coordinate coincidence is not the same as indexed connectivity.
+The R5.7 car-body OBJ had 160,052 indexed vertices, 322,104 triangles, no boundary or overloaded edges, and five negative-volume shells.
 
-Factory Mode now opts in to preservation for closed, consistently wound, finite, nondegenerate OBJ sources. The loader retains their indexed representation and winding, and tags that representation for Factory topology analysis. Unit normalization preserves the marker. The analysis does not merge, split, cap, or reorient that representation; all source triangles remain authoritative. Standard Mode, STL, STEP and open or damaged OBJ sources keep their previous paths.
+The previous loader merged 43 vertex identities, introduced two overloaded edges and reoriented the five negative shells.
+
+Coordinate coincidence is not the same as indexed connectivity.
+
+Factory Mode now opts in to preservation for closed, consistently wound, finite, nondegenerate OBJ sources.
+
+The loader retains their indexed representation and winding, and tags that representation for Factory topology analysis.
+
+Unit normalization preserves the marker.
+
+The analysis does not merge, split, cap, or reorient that representation; all source triangles remain authoritative.
+
+Standard Mode, STL, STEP and open or damaged OBJ sources keep their previous paths.
 
 ## Conservative containment contract
 
@@ -17,6 +29,18 @@ Repeated coordinates within or between shells remain ambiguous, even if all loca
 
 ## Verification and handover
 
-Run the eight new regression cases and the full baseline regression suite (719 expected tests in total). Audit the R5.7 OBJ through the actual Factory loader, normalization and topology pipeline, then reimport in the GUI and repeat the mounting/review configurations. A topology-only UNCERTAIN result is acceptable; VALID is not a required outcome. Keep the original v7.2B release immutable. Phase C can use the verified maintenance baseline and continue to distinguish topology, geometry, containment and executable authorization.
+Run the eight new regression cases and the full baseline regression suite (719 expected tests in total).
 
-Windows verification: 327 targeted tests and 719 full strict tests passed; the actual R5.7 OBJ audit passed and a GUI review returned the expected UNCERTAIN classification. Remaining manual mounting configurations and Standard Mode smoke testing were not separately confirmed. No complete cavity or global self-intersection qualification is claimed.
+Audit the R5.7 OBJ through the actual Factory loader, normalization and topology pipeline, then reimport in the GUI and repeat the mounting/review configurations.
+
+A topology-only UNCERTAIN result is acceptable; VALID is not a required outcome.
+
+Keep the original v7.2B release immutable.
+
+Phase C can use the verified maintenance baseline and continue to distinguish topology, geometry, containment and executable authorization.
+
+Windows verification: 327 targeted tests and 719 full strict tests passed; the actual R5.7 OBJ audit passed and a GUI review returned the expected UNCERTAIN classification.
+
+Remaining manual mounting configurations and Standard Mode smoke testing were not separately confirmed.
+
+No complete cavity or global self-intersection qualification is claimed.

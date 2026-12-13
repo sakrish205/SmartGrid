@@ -130,6 +130,7 @@ def endpoints(result):
 
 def plan_pair(a,b,g):
     from app.meshflow.global_route_planner import _transfer
+    from .v74_exterior import prefer_exterior
     _,_,start,n=endpoints(a); end,m,_,_=endpoints(b)
     c=g.cell.radius+max(g.eps*8,1e-6)
     # Try true endpoint normals first, then bounded alternative outward directions.
@@ -174,6 +175,31 @@ def plan_pair(a,b,g):
             # Interleave the tighter candidate after each original/local group.
             candidates=[item for u,v in unique for item in
                         ([q for q in candidates if np.array_equal(q[1],u) and np.array_equal(q[2],v)]+[(body_box,u,v,True)])]
+    # Mesh Flow alone gets an early checked upper-corridor search.
+    # Adaptive and Conform keep the existing search and selection policy.
+    meshflow = 'Mesh Flow' in (getattr(a,'animation_mode',''),getattr(b,'animation_mode',''))
+    if meshflow:
+        from .v74_exterior import meshflow_upper_search
+        overall_deadline=g.deadline
+        g.deadline=min(overall_deadline,perf_counter()+12.)
+        try:
+            pts,length,count,upper_reason,upper_limited=meshflow_upper_search(start,end,unique,g,c)
+            tested+=count
+            if pts is not None:
+                first=next(s for s in b.world if s.gun_on); last=next(s for s in reversed(a.world) if s.gun_on)
+                frames=((immutable_array(last.normals[-1]),immutable_array(last.tangents[-1])),
+                        (immutable_array(first.normals[0]),immutable_array(first.tangents[0])))
+                best=Transfer(a.model_id,b.model_id,pts,length,endpoint_frames=frames,candidate_count=tested,search_limited=upper_limited)
+                limited=upper_limited
+            reason=upper_reason
+        except BaseException:
+            overall_deadline=None
+            raise
+        finally:
+            g.deadline=overall_deadline
+            g.mesh.bounds=original_bounds
+        # A failed preferred search must not starve the original checked search.
+        g.deadline=perf_counter()+30.
     checked_paths=set()
     try:
         from .c24_support import report
@@ -203,15 +229,39 @@ def plan_pair(a,b,g):
                     # valid original-planner result. Do not replace routed paths
                     # by newly discovered straight-line alternatives.
                     if len(pts)==2:
-                        best=candidate; break
-                if len(pts)>2 and (best is None or length < best.length_mm): best=candidate
+                        if not meshflow:
+                            best=candidate; break
+                        from .v74_transfer_efficiency import candidate_key
+                        if best is None or candidate_key(candidate,original_bounds,c)<candidate_key(best,original_bounds,c): best=candidate
+                if len(pts)>2:
+                    if meshflow:
+                        from .v74_transfer_efficiency import candidate_key
+                        if best is None or candidate_key(candidate,original_bounds,c)<candidate_key(best,original_bounds,c): best=candidate
+                    elif best is None or length < best.length_mm: best=candidate
             except ValueError as exc:
                 reason=str(exc)
+        # Preserve the original search, including its direct/fallback rules.
+        # Only replace a successfully checked but low route. Reuse its deadline.
+        g.mesh.bounds=original_bounds
+        if best is not None and not meshflow:
+            best, extra_tested, changed = prefer_exterior(best,start,end,unique,g,c)
+            tested+=extra_tested
+            if changed: reference=None
     except TimeoutError as exc:
         reason=str(exc); limited=True
     finally:
         g.mesh.bounds=original_bounds
         g.deadline=None
+    # Do not publish a low route if an exterior replacement could not be checked.
+    from .v74_exterior import exterior_rank
+    if best is not None and exterior_rank(best.points,original_bounds,c)==2:
+        if meshflow:
+            # Existing candidate already passed full-cell validation. It is
+            # preview-only, not a gun-body or robot clearance certification.
+            from dataclasses import replace
+            best=replace(best,reason='LOW TRANSFER WARNING: checked TCP route; preferred exterior corridor unavailable; gun-body clearance unverified. Geometric preview only.')
+        else:
+            best=None; reason='No checked upper or lateral exterior transfer available: '+reason
     if best is None: return Transfer(a.model_id,b.model_id,None,0.,reason,candidate_count=tested,search_limited=limited)
     from dataclasses import replace
     return replace(best,reference_length_mm=reference.length_mm if reference is not None else None,

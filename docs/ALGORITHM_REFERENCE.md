@@ -1,8 +1,21 @@
 # SmartGrid — Implemented algorithm reference
 
+## V7.4 animation-only approximation
+
+The demonstration uses eligible source triangle centres, spatial queries and up to nine representative visibility rays per sampled pose. Swept footprints and bounded adjacency improve continuity.
+
+```mermaid
+flowchart LR
+ A[Generated route] --> B[Sample gun poses] --> C[Local visibility] --> D[Paint events]
+```
+
+The first accepted event per triangle side controls progressive colouring. Approximate visibility may miss narrow features or closely overlapping layers.
+
+This does not replace the official coverage algorithm, source-mesh collision checks or robot export gates. See [Animation guide](V74_ANIMATION_GUIDE.md).
+
 [Mathematical reference](MATHEMATICAL_REFERENCE.md) — equations, symbols, units, tolerances and source functions.
 
-**Current Factory baseline:** V7.2D.0-preview.1.1.1 — geometric export and scoped path-editing UI. [Release evidence](RELEASE_HISTORY.md#plan-d-retained-preview) · [C2 closeout](C2_CLOSEOUT.md) · [C3 handover](PHASE_C_HANDOVER.md). The C2 generation and physical-review contracts remain unchanged.
+**Historical Factory geometry baseline:** V7.2D.0-preview.1.1.1 — geometric export and scoped path-editing UI. [Release evidence](RELEASE_HISTORY.md#plan-d-retained-preview) · [C2 closeout](C2_CLOSEOUT.md) · [C3 handover](PHASE_C_HANDOVER.md). The C2 generation and physical-review contracts remain unchanged.
 
 [README](../README.md) · [User guide](USER_GUIDE.md) · [Technical reference](TECHNICAL_REFERENCE.md) · [Factory guide](FACTORY_GUIDE.md) · [Release history](RELEASE_HISTORY.md)
 
@@ -202,7 +215,11 @@ For eligible face $f$, let $A_f$ be its area and $H_f$ its count of hit samples 
 
 $$A_{hit}=\sum_f A_f H_f/7,\qquad C=100\,\frac{A_{hit}}{\sum_f A_f}.$$
 
-A nonempty eligible denominator is required for this percentage. Do not use rounded coverage alone to decide whether a candidate preserves samples. Adaptive/Conform use their centroid-visible eligibility convention; Mesh Flow uses generated regional ownership masks and nominal offset tracks, so denominators need not agree.
+A nonempty eligible denominator is required for this percentage.
+
+Do not use rounded coverage alone to decide whether a candidate preserves samples.
+
+Adaptive/Conform use their centroid-visible eligibility convention; Mesh Flow uses generated regional ownership masks and nominal offset tracks, so denominators need not agree.
 
 Hidden candidates may remain in Mesh Flow's denominator. The estimator does not independently trace every spray ray or calculate paint film thickness. Boundary Box coverage is unavailable.
 
@@ -255,7 +272,13 @@ The shared ViewCube Home target combines LEFT, TOP and FRONT relative to the act
 
 Display toggles do not change trajectory data. JSON/CSV preserve neutral route data. STL is spray-only reference geometry (default path/marker diameters 3/6 mm). Full Pack ZIP records permitted and blocked outputs; it does not bypass export gates.
 
-Native OLP templates require independent review; global Mesh Flow OLP is preview-only. Phase B introduces virtual stands, mounting and grid arrangement (see section 10). C2 adds per-body geometric previews and bounded gun-OFF transfers. Full-cell validation and executable Factory export remain outside this baseline.
+Native OLP templates require independent review; global Mesh Flow OLP is preview-only.
+
+Phase B introduces virtual stands, mounting and grid arrangement (see section 10).
+
+C2 adds per-body geometric previews and bounded gun-OFF transfers.
+
+Full-cell validation and executable Factory export remain outside this baseline.
 
 No physical safety or coating certification is implied.
 
@@ -313,13 +336,21 @@ $$J_i=\|l_i/S\|_2+0.12(1-n_i\cdot d)+0.06\frac{h_{max}-h_i}{D_d},$$
 
 where $D_d$ is the source span along the requested direction (bounded away from zero). Zero-width dimensions use a small denominator. Search normals within 35° first, then within 55°. Each pass samples at most 12 spatially separated seeds; the separation is $\max(1,0.02D)$ mm, with $D$ the largest source extent.
 
-Area and face index break score ties. The selected patch contact must satisfy the centre rule, the 55° normal bound and an unobstructed source-locator ray towards the named side. Recessed but visible contacts are therefore possible; reverse-facing triangles and hidden contacts are not fallback candidates.
+Area and face index break score ties.
+
+The selected patch contact must satisfy the centre rule, the 55° normal bound and an unobstructed source-locator ray towards the named side.
+
+Recessed but visible contacts are therefore possible; reverse-facing triangles and hidden contacts are not fallback candidates.
 
 This is point visibility, not a fixture/tool swept-volume test.
 
 Patch growth uses face adjacency with a fixed seed normal and plane: normals within 8° and all three vertices within a plane tolerance $\max(10^{-6},\min(0.5,0.002D))$ mm. Degenerate faces are rejected. An area-weighted centroid of the connected patch is projected to the nearest actual patch triangle; its normal defines the contact plane.
 
-Alternate candidates are considered if exact pad coverage fails. Exact coplanar duplicate candidates are suppressed, but approximately coplanar curved neighbourhoods can still supply alternate seeds. A manual pick resolves the original source triangle through a VTK static cell locator and bypasses centre/directional ranking.
+Alternate candidates are considered if exact pad coverage fails.
+
+Exact coplanar duplicate candidates are suppressed, but approximately coplanar curved neighbourhoods can still supply alternate seeds.
+
+A manual pick resolves the original source triangle through a VTK static cell locator and bypasses centre/directional ranking.
 
 The reference point and source faces remain geometric data, not a centre-of-mass or load-bearing estimate.
 
@@ -331,7 +362,11 @@ The user rotation uses SciPy extrinsic `xyz` Euler angles, $R=R_zR_yR_xR_0$. Req
 
 $$t=c_w-Rq,\qquad p_w=R(p_l-q)+c_w.$$
 
-Reject floor penetration, invalid dimensions or a nonpositive support height. The source mesh, face IDs and paint parameters are not merged or changed. The selected patch face IDs and optional inclusion setting are stored for later planning, not applied to a path in Phase B.
+Reject floor penetration, invalid dimensions or a nonpositive support height.
+
+The source mesh, face IDs and paint parameters are not merged or changed.
+
+The selected patch face IDs and optional inclusion setting are stored for later planning, not applied to a path in Phase B.
 
 ### 10.4 Virtual fixture construction
 
@@ -349,7 +384,11 @@ For the four lower-head rectangle corners $L$ and all rotated pad underside corn
 
 Since all hull vertices lie on or outward of the underside plane, its interior does too. Dual post uses two offsets along the longer mounted horizontal dimension and frame uses four. The workpiece orientation convention remains unchanged when the stand type changes.
 
-Attempt separate pads above the symmetric post positions at 100%, 75% and 50% of the nominal quarter-base offsets. Every pad must be separated, central and proven by the unchanged footprint check. Additional exactly coplanar source triangles overlapping a pad footprint may support a separate rib.
+Attempt separate pads above the symmetric post positions at 100%, 75% and 50% of the nominal quarter-base offsets.
+
+Every pad must be separated, central and proven by the unchanged footprint check.
+
+Additional exactly coplanar source triangles overlapping a pad footprint may support a separate rib.
 
 The union of designated face IDs is retained. When no complete separated set fits, retain the central shared pad and adapter. The post ends meet the lower rectangle. Base, posts, head and pad remain separate closed convex solids.
 
@@ -379,7 +418,11 @@ Source: `app/factory/layout.py`, `mounting.py`, `validation.py`, `workspace.py`;
 
 ### 10.5a Preview and geometric review separation (historical B5.1 behavior)
 
-Mount Apply retains the bounded B4 proposal and coplanar pad construction. It does not run comprehensive candidate interference validation or automatically search through alternative checked fixtures. Within a worker batch, identical instances with the same immutable source geometry share a proposal for the requested mounting specification.
+Mount Apply retains the bounded B4 proposal and coplanar pad construction.
+
+It does not run comprehensive candidate interference validation or automatically search through alternative checked fixtures.
+
+Within a worker batch, identical instances with the same immutable source geometry share a proposal for the requested mounting specification.
 
 If source contact is $c$ and the proposed rotation is $R$, the instance translation is $t_i=a_i-Rc$, where $a_i$ is its old transformed contact with the vertical coordinate replaced by the requested mounting height.
 
@@ -397,7 +440,9 @@ When the B4 planar pad footprint is unproved, the background preview worker may 
 
 Require a sufficiently downward-facing first hit. Clip nearby source triangles to the requested rectangular footprint using half-plane clipping, interpolating their actual Z coordinates; select the connected downward-facing component containing the first hit.
 
-Require consistently oriented nondegenerate projected faces, an oriented single rectangular boundary without interior exposed edges, and total projected area equal to the rectangle area within numerical tolerance. Check other projected source triangles against the piecewise-linear cap: negative height differences, overlapping coincident sheets and unassigned interior contact reject the column.
+Require consistently oriented nondegenerate projected faces, an oriented single rectangular boundary without interior exposed edges, and total projected area equal to the rectangle area within numerical tolerance.
+
+Check other projected source triangles against the piecewise-linear cap: negative height differences, overlapping coincident sheets and unassigned interior contact reject the column.
 
 This screens the full vertical column, not just a centre ray. A finite face budget bounds local analysis; unsupported folds, holes, obstructed or ambiguous columns are rejected.
 
@@ -433,13 +478,21 @@ Global self-intersection is not exhaustively certified. Workpiece topology summa
 ### B5.5 experimental changes (superseded)
 Adaptive automatically sized contact-column supports use an 8 mm minimum post width and 10 mm minimum pad width, check the post volume, and prefer distributed central contact sets. These are geometric proposal constraints, not mechanical ratings; conventional and manual fixtures are unchanged.
 
-Diagnostic small convex planar boundary caps can use 3–32 corners and are never definitive solid containment evidence. Boundary-cycle and ambiguous connectivity details are recorded. Non-manifold repair, seam reconstruction, independent adapter sizing, explicit surface-model designation, and grouped expandable reports are not implemented in this candidate.
+Diagnostic small convex planar boundary caps can use 3–32 corners and are never definitive solid containment evidence.
+
+Boundary-cycle and ambiguous connectivity details are recorded.
+
+Non-manifold repair, seam reconstruction, independent adapter sizing, explicit surface-model designation, and grouped expandable reports are not implemented in this candidate.
 
 Real-world and native Windows acceptance remain pending.
 
 ### V7.2B5.5 — Frozen correction algorithm (B-50–B-60)
 
-This section supersedes the experimental B5.5 notes and the older adaptive-post sizing and preview-eligibility descriptions. Original imported triangles and source files are immutable reference geometry. The reconstructed display/containment representation is separate; original source triangle IDs continue to govern contact, paint and interference checks.
+This section supersedes the experimental B5.5 notes and the older adaptive-post sizing and preview-eligibility descriptions.
+
+Original imported triangles and source files are immutable reference geometry.
+
+The reconstructed display/containment representation is separate; original source triangle IDs continue to govern contact, paint and interference checks.
 
 **Exact topology and component reconstruction (B-50, B-51, B-54, B-59).** After exact-coordinate welding and removal of duplicate/zero-area faces, reconstruct eligible exact seams and build the edge incidence graph. Winding correction is subsequently performed per component where eligible.
 
@@ -447,7 +500,9 @@ At an overloaded edge, remove adjacency through overloaded edges only for analys
 
 Independent corner fans are separated by duplicating vertex indices at exactly the same coordinates. Geometric touching remains unresolved, even after a successful connectivity split. For an unmatched directed edge a→b, trace a unique reversed boundary chain b→p1→…→a.
 
-The chain is monotone along the original segment, has at most 64 segments, and its points are tested for exact collinearity using rational arithmetic on the binary source coordinates. Replace the original triangle by a fan that partitions the same triangle; propagate its source-face ID to each new triangle.
+The chain is monotone along the original segment, has at most 64 segments, and its points are tested for exact collinearity using rational arithmetic on the binary source coordinates.
+
+Replace the original triangle by a fan that partitions the same triangle; propagate its source-face ID to each new triangle.
 
 Reject competing edits, any newly overloaded edge and any batch that fails to reduce open incidence. Near seams are diagnosed using mutually unique reversed edge pairs within min(0.05 mm, 0.0001 times source diagonal, 0.02 times either local edge length).
 
@@ -457,7 +512,13 @@ Exact closed, positively oriented candidates still require the existing geometri
 
 **Working representation (B-54, B-58, B-59).** A working mesh carries source-face provenance; negative IDs identify inferred closure triangles. Exact repaired geometry is displayed in Factory; inferred caps appear as separate orange, non-pickable display-only geometry.
 
-The paint/contact/obstacle source remains the original normalized mesh. No inferred cap enters painting, contact masks or definitive containment. Automatic analysis distinguishes closed-solid candidates, open-surface candidates, mixed/partial geometry and ambiguity. Optional declared representation (Auto, Open surface, Solid) is metadata, not permission to waive a check.
+The paint/contact/obstacle source remains the original normalized mesh.
+
+No inferred cap enters painting, contact masks or definitive containment.
+
+Automatic analysis distinguishes closed-solid candidates, open-surface candidates, mixed/partial geometry and ambiguity.
+
+Optional declared representation (Auto, Open surface, Solid) is metadata, not permission to waive a check.
 
 Automatic Mesh Repair applies to subsequent imports only.
 
@@ -467,7 +528,11 @@ The main post width is independent of pad size: W = max(15 mm, 0.12 min(Bx, By))
 
 A square convex transition joins a smaller pad to the full-width post. The adapter height is tried at bounded multiples of max(5 mm, |W−P|/2). Post, adapter and base are individually screened against original source triangles; only a complete connected support set is committed.
 
-Pair separation and base containment use the larger of pad and post footprints. An independent review reconstructs/checks column dimensions, base connection, adapter shape and connectivity, non-overlap, pad proof and workpiece interference. If an initially feasible automatic configuration has normalized centre offset above 0.20, bounded alternative anchors are compared and only an improved feasible result replaces it; a score at or below 0.12 may terminate that search.
+Pair separation and base containment use the larger of pad and post footprints.
+
+An independent review reconstructs/checks column dimensions, base connection, adapter shape and connectivity, non-overlap, pad proof and workpiece interference.
+
+If an initially feasible automatic configuration has normalized centre offset above 0.20, bounded alternative anchors are compared and only an improved feasible result replaces it; a score at or below 0.12 may terminate that search.
 
 Both values are ranking heuristics, not acceptance or mechanical safety thresholds. No feasible configuration is guaranteed for arbitrary meshes. Mixed workpieces retain independent geometry and final rigid rotations; arrangement includes all physical fixtures and locked hidden instances.
 

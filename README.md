@@ -32,6 +32,25 @@ Programming a paint path by hand takes time. SmartGrid helps turn a 3D workpiece
 
 Everything runs locally after setup. No cloud service is required.
 
+## Animation and video demonstration
+
+**Current development version:** V7.4B.0-preview.8.3.
+
+Watch the spray gun follow the generated path and progressively colour the original surface green. Open the bottom animation chevron or press Ctrl+Shift+A; Space toggles active playback.
+
+```mermaid
+flowchart LR
+ A[Import] --> B[Configure] --> C[Generate] --> D[Animate] --> E[Export]
+```
+
+Standard previews a single workpiece. Factory previews selected or all ready workpieces, local connectors and checked blue inter-workpiece transfers.
+
+Export MP4 from Current View with live painting, visible mounts and platforms. Choose resolution, FPS and playback speed. FFmpeg is required; higher output resolutions may be upscaled.
+
+[Animation and MP4 guide](docs/V74_ANIMATION_GUIDE.md) · [Release history](docs/RELEASE_HISTORY.md)
+
+Animation is a geometric illustration, independent of official coverage and robot export qualification.
+
 **Two workspaces, one planning engine.** Standard handles a single workpiece; Factory handles independent models, virtual mounting, multi-workpiece path previews and geometric transfers. Factory executable output remains unavailable.
 
 ## Table of Contents
@@ -40,7 +59,15 @@ Everything runs locally after setup. No cloud service is required.
 
 ## Architecture
 
-The Windows desktop application uses PySide6 for controls and PyVista/VTK for visualization. NumPy, SciPy, Trimesh and Gmsh provide numerical geometry and CAD import. Standard and Factory own independent workspace state; both reuse the existing planning service. Qt workers perform expensive operations and publish results to the GUI. Factory uses revision-based route and transfer identities; Standard export guards compare generation inputs and reject conflicting operations.
+The Windows desktop application uses PySide6 for controls and PyVista/VTK for visualization.
+
+NumPy, SciPy, Trimesh and Gmsh provide numerical geometry and CAD import.
+
+Standard and Factory own independent workspace state; both reuse the existing planning service.
+
+Qt workers perform expensive operations and publish results to the GUI.
+
+Factory uses revision-based route and transfer identities; Standard export guards compare generation inputs and reject conflicting operations.
 
 ```mermaid
 flowchart LR
@@ -124,7 +151,13 @@ The virtual environment stays local. Run setup again when requirements change. I
 
 ## Factory Mode — from multiple parts to a cell preview
 
-Factory is the independent multi-workpiece workspace. Press **Ctrl+M** to switch between Standard and Factory without discarding either workspace. Each instance has its own geometry identity, pose, virtual fixture, paint settings and coverage result. Repeated instances can share immutable source geometry without sharing placement or overrides.
+Factory is the independent multi-workpiece workspace.
+
+Press **Ctrl+M** to switch between Standard and Factory without discarding either workspace.
+
+Each instance has its own geometry identity, pose, virtual fixture, paint settings and coverage result.
+
+Repeated instances can share immutable source geometry without sharing placement or overrides.
 
 ```mermaid
 flowchart LR
@@ -152,19 +185,61 @@ flowchart LR
  style D fill:#ecfdf5,stroke:#059669,color:#064e3b
 ```
 
-Choose Adaptive, Conform or Mesh Flow. Pitch and standoff are in mm. Choose **Global** to edit inheriting workpieces and future imports, or select one or more workpieces and choose **Selected** to edit mode, pitch or standoff directly in the ribbon. Differing values display **Mixed**; changing one field preserves the other settings. **Reset to Global** restores inheritance for the selected workpieces. Use Paint Regions / Direction for region, direction and sweep settings. Select positive paint regions or Automatic for all eligible directions; Standard Mesh Flow retains its own exclusion convention. Generate Selected or Generate All runs the shared Standard generation service sequentially in the background. Each accepted result appears in its mounted coordinates before the next workpiece is generated. Identical local inputs may reuse a batch-local result; each pose remains independent.
+Choose Adaptive, Conform or Mesh Flow.
 
-Blue Connections include routed gun-OFF inter-workpiece travel when a bounded geometric check succeeds. Hidden physical workpieces, stands and floor remain obstacles. Missing or unverified transfers are reported as gaps, never invented straight links. Direction arrows and Coverage can be toggled; Coverage Report shows individual and area-weighted aggregate estimates, known travel lengths and unresolved pairs. Coverage excludes connectors and is not a coating-thickness prediction.
+Pitch and standoff are in mm.
+
+Choose **Global** to edit inheriting workpieces and future imports, or select one or more workpieces and choose **Selected** to edit mode, pitch or standoff directly in the ribbon.
+
+Differing values display **Mixed**; changing one field preserves the other settings. **Reset to Global** restores inheritance for the selected workpieces.
+
+Use Paint Regions / Direction for region, direction and sweep settings.
+
+Select positive paint regions or Automatic for all eligible directions; Standard Mesh Flow retains its own exclusion convention.
+
+Generate Selected or Generate All runs the shared Standard generation service sequentially in the background.
+
+Each accepted result appears in its mounted coordinates before the next workpiece is generated.
+
+Identical local inputs may reuse a batch-local result; each pose remains independent.
+
+Blue Connections include routed gun-OFF inter-workpiece travel when a bounded geometric check succeeds.
+
+Hidden physical workpieces, stands and floor remain obstacles.
+
+Missing or unverified transfers are reported as gaps, never invented straight links.
+
+Direction arrows and Coverage can be toggled; Coverage Report shows individual and area-weighted aggregate estimates, known travel lengths and unresolved pairs.
+
+Coverage excludes connectors and is not a coating-thickness prediction.
 
 ### Export the Factory preview
 
-Factory exports JSON, CSV, spray-only STL and CAD DXF in world coordinates. Choose Active, Selected or All workpieces and, for multiple models, Combined or Separate files. Full Pack includes the eligible geometric formats and a manifest recording blocked formats and discontinuities. Native robot and simulation formats remain blocked. STL contains painting path and waypoint geometry, not the workpiece or connectors.
+Factory exports JSON, CSV, spray-only STL and CAD DXF in world coordinates.
+
+Choose Active, Selected or All workpieces and, for multiple models, Combined or Separate files.
+
+Full Pack includes the eligible geometric formats and a manifest recording blocked formats and discontinuities.
+
+Native robot and simulation formats remain blocked.
+
+STL contains painting path and waypoint geometry, not the workpiece or connectors.
 
 Full workspace project import/export (`.sgproj`), Save/Open, AutoSave, and Ctrl+Z are not available in this preview. The storage and action modules are internal foundations only; the later Preview 2 implementation was rolled back.
 
 ### Manage the workspace
 
-The Workpieces and Factory Setup sidebars can be resized, collapsed and scrolled; F11 maximizes/restores the viewport. Ctrl+click toggles a selection and Shift+click selects a list range. The right-click menu groups Visibility, Geometry Type, Path Settings, Mounting and View commands. Fit Selected, Show/Hide and Isolate/Restore support inspection without deleting physical obstacles. Removing the last workpiece unlocks the workspace. Layout settings and independent workpiece overrides are retained where applicable.
+The Workpieces and Factory Setup sidebars can be resized, collapsed and scrolled; F11 maximizes/restores the viewport.
+
+Ctrl+click toggles a selection and Shift+click selects a list range.
+
+The right-click menu groups Visibility, Geometry Type, Path Settings, Mounting and View commands.
+
+Fit Selected, Show/Hide and Isolate/Restore support inspection without deleting physical obstacles.
+
+Removing the last workpiece unlocks the workspace.
+
+Layout settings and independent workpiece overrides are retained where applicable.
 
 **Safety boundary:** Factory output is a geometric preview only. Fixture review and bounded transfer checks do not certify the complete cell, full robot/tool swept volume, reachability, joint limits, mechanical load capacity, spray timing or coating quality. Executable Factory export remains unavailable. Standard retains its existing export gates.
 
@@ -181,7 +256,17 @@ flowchart LR
     style C fill:#e0f2fe,stroke:#0284c7,color:#172554
 ```
 
-Choose the up-axis, then check Parameters → Unit in the ribbon. Import is automatic and non-modal for units. Correct the automatically applied unit if needed; changing this unit rescales the loaded geometry. Spray width and standoff stay in millimetres. Hover over Unit for physical dimensions and evidence. Select the relevant sides for your chosen mode.
+Choose the up-axis, then check Parameters → Unit in the ribbon.
+
+Import is automatic and non-modal for units.
+
+Correct the automatically applied unit if needed; changing this unit rescales the loaded geometry.
+
+Spray width and standoff stay in millimetres.
+
+Hover over Unit for physical dimensions and evidence.
+
+Select the relevant sides for your chosen mode.
 
 ### 02 · Build the path
 
@@ -247,7 +332,11 @@ The reference uses eligible mesh-plane slices and local spray axes. The planner 
 
 <img align="right" src="docs/images/mesh-flow.svg" width="220" alt="Mesh Flow conceptual geometry">
 
-The directional exterior envelope and uniform raster family remain distinct from Conform. The planner may improve support fits or try a bounded uniform shifted family in eligible fragmented regions. Candidate quality, sampled coverage and existing geometry/export gates remain mandatory; otherwise retain the reference or report failure.
+The directional exterior envelope and uniform raster family remain distinct from Conform.
+
+The planner may improve support fits or try a bounded uniform shifted family in eligible fragmented regions.
+
+Candidate quality, sampled coverage and existing geometry/export gates remain mandatory; otherwise retain the reference or report failure.
 
 - **Choose it for:** plan across the exterior.
 - **Controls:** Excludes checked sides; none selected means all eligible sides. Positive directional standoff required.
@@ -307,7 +396,13 @@ Your settings are remembered. Coincident waypoint positions share a marker. STL 
 
 ### Spray speed
 
-Use the saved profile, a fixed custom speed or opt-in curvature-based Auto (400–500 mm/s). New profiles use a nominal 450 mm/s default; existing saved values are retained. Auto is a geometric estimate, not a validated motion limit. Neutral exports preserve generation-time metadata; OLP overrides are separate.
+Use the saved profile, a fixed custom speed or opt-in curvature-based Auto (400–500 mm/s).
+
+New profiles use a nominal 450 mm/s default; existing saved values are retained.
+
+Auto is a geometric estimate, not a validated motion limit.
+
+Neutral exports preserve generation-time metadata; OLP overrides are separate.
 
 ## Development Notes
 
@@ -340,7 +435,11 @@ See the [state audit register](docs/STATE_AUDIT_REGISTER.md) for candidate corre
 
 ### Know the limits
 
-SmartGrid is a geometric planning tool, not a certified robot controller. Coverage, nozzle clearance and orientation checks do not establish reachability, joint limits, fixture clearance, coating thickness or safe controller motion. Actual spray trigger timing, external OLP import and physical robot execution require independent validation.
+SmartGrid is a geometric planning tool, not a certified robot controller.
+
+Coverage, nozzle clearance and orientation checks do not establish reachability, joint limits, fixture clearance, coating thickness or safe controller motion.
+
+Actual spray trigger timing, external OLP import and physical robot execution require independent validation.
 
 Never execute unvalidated robot output.
 

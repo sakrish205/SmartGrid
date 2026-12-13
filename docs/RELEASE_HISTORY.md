@@ -1,5 +1,20 @@
 # SmartGrid V7.1 closeout — V7.1.3 R6
 
+## V7.4B.0-preview.8.3 — animation development
+
+**Baseline:** V7.2 Stabilization, commit `1a61eee7424ec0a59735fc162c770f77b0accd04`.
+
+- V7.4A: initial head-only trajectory preview and playback controls.
+- V7.4B previews 1–4: progressive source-surface painting, visibility and background preparation.
+- Previews 5–7.1: lightweight visibility, fixed green paint, continuity improvements, compact controls and Factory transfer refinement.
+- Preview 8: swept footprint and off-screen video experiment.
+- Preview 8.1–8.2: restored live video capture, keyboard correction and compatible FFmpeg scaling; checked Mesh Flow connector restored in user testing.
+- Preview 8.3: compare checked exterior candidate lengths; preserve validated fallback.
+
+The latest complete Windows regression count is not recorded here. Run the release regression before publishing. Earlier test counts below are historical.
+
+[Current animation guide](V74_ANIMATION_GUIDE.md).
+
 [Mathematical reference](MATHEMATICAL_REFERENCE.md) — equations, symbols, units, tolerances and source functions.
 
 [Algorithm reference](ALGORITHM_REFERENCE.md) · [User guide](USER_GUIDE.md)
@@ -29,7 +44,11 @@
 | Rejected chains | 2 | 2 | 2 |
 | Unrecovered slice length (mm) | 51.938 | 51.938 | 51.938 |
 
-R6 reported eligible area 445,575.6 mm², excluded/uncertain area 5.4 mm² and common reference area 445,581.0 mm². Full-reference credited coverage is 94.35%. The screenshots show connector lines toggled off while paint markers remain, with broad raster strokes and residual local fragmentation and missed lower-edge coverage.
+R6 reported eligible area 445,575.6 mm², excluded/uncertain area 5.4 mm² and common reference area 445,581.0 mm².
+
+Full-reference credited coverage is 94.35%.
+
+The screenshots show connector lines toggled off while paint markers remain, with broad raster strokes and residual local fragmentation and missed lower-edge coverage.
 
 No full-window ViewCube screenshot or measured GUI runtime is supplied with this report.
 
@@ -45,7 +64,13 @@ Run `python -B -m pytest tests -q -rs --strict-markers --strict-config -p no:cac
 
 ## Handover to V7.2
 
-Preserve independent generator interfaces and the four modes. Integrate accepted changes deliberately into the separate Factory Mode worktree. Multi-model arrangement, stands, mounting-face selection and batch paths are future V7.2 work. Keep unresolved full-car regression, component coverage/quality, runtime and native overlay verification on the acceptance list.
+Preserve independent generator interfaces and the four modes.
+
+Integrate accepted changes deliberately into the separate Factory Mode worktree.
+
+Multi-model arrangement, stands, mounting-face selection and batch paths are future V7.2 work.
+
+Keep unresolved full-car regression, component coverage/quality, runtime and native overlay verification on the acceptance list.
 
 No physical robot execution is authorized by this closeout. Commit/push only after explicit approval.
 
@@ -63,14 +88,18 @@ The technical and algorithm references were refined without changing application
 
 ## V7.2B candidate — Factory layout and mounting
 
-Automatic/manual variable-cell grid arrangement, independent virtual fixtures, named and picked contact patches, contact-pivot rotation, height, layout locking, floor reference and cancellable geometric review are introduced. The Phase A regression baseline is 431; candidate targeted Factory suite: 102 passed (33 retained, 69 new) in the development environment.
+Automatic/manual variable-cell grid arrangement, independent virtual fixtures, named and picked contact patches, contact-pivot rotation, height, layout locking, floor reference and cancellable geometric review are introduced.
+
+The Phase A regression baseline is 431; candidate targeted Factory suite: 102 passed (33 retained, 69 new) in the development environment.
 
 The expected full Windows suite is 500; actual Windows regression and native Qt/PyVista acceptance must be recorded before release. Open shells or unresolved fixture contacts remain UNCERTAIN. No factory path generation, exports, structural or physical robot qualification are introduced.
 
 
 ## V7.2B2 candidate — Factory workflow and geometric corrections
 
-Based on the owner-supplied installed V7.2B source archive. Implements inclined convex adapter geometry and contact-centred pad-footprint review; integrated Arrange/Mount/Review setup; automatic group replan; compact stand/floor checkboxes; explicit source-unit conversion during import; fixed square target with 300 mm editable gaps; dark-grey spin arrows; global path inheritance with manager overrides; concise mounting labels and contextual errors.
+Based on the owner-supplied installed V7.2B source archive.
+
+Implements inclined convex adapter geometry and contact-centred pad-footprint review; integrated Arrange/Mount/Review setup; automatic group replan; compact stand/floor checkboxes; explicit source-unit conversion during import; fixed square target with 300 mm editable gaps; dark-grey spin arrows; global path inheritance with manager overrides; concise mounting labels and contextual errors.
 
 Standard generation and export gates are unchanged. Development regression: 154 targeted tests passed (102 retained Factory tests, two retained mesh-loader tests, 50 new B2 tests), warnings treated as errors. Native Windows UI, real STEP import and full Windows regression remain acceptance requirements.
 
@@ -92,7 +121,9 @@ Development targeted regression: 191 passed, including 20 new synthetic geometry
 
 ## V7.2B5.1 candidate — Fast provisional mounting and inline review
 
-The experimental B5 install passed 191 targeted and 583 full strict Windows tests, but the owner reported slow candidate checking, mounting rejection on the ABC bumper and intrusive candidate-count dialogs. This update restores the B4 proposal algorithm, retains the non-blocking worker with cooperative cancellation and revision-checked atomic commit, reuses one preview for identical imported instances, and defers comprehensive interference checking to Lock & Validate.
+The experimental B5 install passed 191 targeted and 583 full strict Windows tests, but the owner reported slow candidate checking, mounting rejection on the ABC bumper and intrusive candidate-count dialogs.
+
+This update restores the B4 proposal algorithm, retains the non-blocking worker with cooperative cancellation and revision-checked atomic commit, reuses one preview for identical imported instances, and defers comprehensive interference checking to Lock & Validate.
 
 Review reuses translation-equivalent own-fixture checks within a single run while checking all group envelopes independently. Progress and results are inline; no automatic mount or review-result dialog. Detailed findings remain available on request.
 
@@ -100,13 +131,19 @@ No collision tolerance or export gate relaxation.
 
 Development: 208 strict targeted tests passed (191 retained, 17 new). Headless real-mesh measurements for two identical ABC bumpers: B4 preview 10.291 s, review 1.212 s; B5.1 preview 5.064 s, review 0.568 s, with identical INVALID finding counts (12).
 
-B5.1 Automatic/Pedestal previews also generated for two front bumpers (4.888 s; review INVALID, 0.323 s) and two car bodies (4.022 s; review UNCERTAIN, 1.318 s). These are local timings with BLAS threads limited to one, source units assumed mm and source up-axis Z, not Windows GUI timing guarantees.
+B5.1 Automatic/Pedestal previews also generated for two front bumpers (4.888 s; review INVALID, 0.323 s) and two car bodies (4.022 s; review UNCERTAIN, 1.318 s).
+
+These are local timings with BLAS threads limited to one, source units assumed mm and source up-axis Z, not Windows GUI timing guarantees.
 
 Native Windows regression and UI acceptance remain pending. Actual invalid supports need correction; open-mesh containment uncertainty is retained. No mechanical or robot safety certification.
 
 ## V7.2B5.2 candidate — Local conforming fixture contacts
 
-The owner reported 600 full strict Windows tests for B5.1, followed by repeated ABC bumper pad/post/head interference. This candidate retains the B5.1 UI, worker, caching and separate geometric Review. It adds a bounded, geometry-driven fallback for unproved planar footprints, using connected clipped source triangles to construct a watertight vertical contact pad and independent post below each local footprint.
+The owner reported 600 full strict Windows tests for B5.1, followed by repeated ABC bumper pad/post/head interference.
+
+This candidate retains the B5.1 UI, worker, caching and separate geometric Review.
+
+It adds a bounded, geometry-driven fallback for unproved planar footprints, using connected clipped source triangles to construct a watertight vertical contact pad and independent post below each local footprint.
 
 Planar supports, explicit pad/post dimensions and manual pick behavior are preserved. No dependency or Standard generator/export changes.
 
@@ -138,13 +175,19 @@ V7.2B5.4 candidate: expected full Windows regression 665; native acceptance pend
 ### B5.5 experimental changes
 Adaptive automatically sized contact-column supports use an 8 mm minimum post width and 10 mm minimum pad width, check the post volume, and prefer distributed central contact sets. These are geometric proposal constraints, not mechanical ratings; conventional and manual fixtures are unchanged.
 
-Diagnostic small convex planar boundary caps can use 3–32 corners and are never definitive solid containment evidence. Boundary-cycle and ambiguous connectivity details are recorded. Non-manifold repair, seam reconstruction, independent adapter sizing, explicit surface-model designation, and grouped expandable reports are not implemented in this candidate.
+Diagnostic small convex planar boundary caps can use 3–32 corners and are never definitive solid containment evidence.
+
+Boundary-cycle and ambiguous connectivity details are recorded.
+
+Non-manifold repair, seam reconstruction, independent adapter sizing, explicit surface-model designation, and grouped expandable reports are not implemented in this candidate.
 
 Real-world and native Windows acceptance remain pending.
 
 ### V7.2B5.5 — Final correction delivery (historical installation record)
 
-Supersedes the experimental local-test package. B-50 through B-60 implementation areas are addressed by exact seam and sheet/fan connectivity repair, source provenance and reconstructed display, independent full-width posts and adapters, bounded support-set ranking, mixed-model/rotation verification, grouped review, representation intent and a structured Phase C preview eligibility contract.
+Supersedes the experimental local-test package.
+
+B-50 through B-60 implementation areas are addressed by exact seam and sheet/fan connectivity repair, source provenance and reconstructed display, independent full-width posts and adapters, bounded support-set ranking, mixed-model/rotation verification, grouped review, representation intent and a structured Phase C preview eligibility contract.
 
 Ambiguous touching, approximate seams and unrepresented large/curved openings are deliberately not forced closed. Source files and existing Standard generation/export behavior are unchanged.
 
