@@ -8,6 +8,7 @@ from .c22_transfers import capture_cell, route_identity
 from PySide6.QtWidgets import QPushButton, QCheckBox, QDialog, QDialogButtonBox, QVBoxLayout, QLabel, QMessageBox, QComboBox, QGridLayout, QHBoxLayout, QPlainTextEdit, QProgressBar
 from .c2_routes import REGIONS, Repository, generate, local_cache_key, reinstance
 from .c1_state import RouteState
+from .region_edits import selection_token, apply_region_edits
 
 class Worker(QThread):
     result_ready=Signal(object)
@@ -140,35 +141,45 @@ class RouteUI(QObject):
         c=self.c; w=c.workspace
         if c.busy or not w.selected_ids: return
         selected=[m for m in w.ordered_models() if m.model_id in w.selected_ids]
+        token=selection_token(w)
         m=selected[0]; d=QDialog(c.window); d.setWindowTitle('Paint regions — selected workpieces'); l=QVBoxLayout(d)
-        l.addWidget(QLabel('Applies to selected workpieces; all directions are local.'))
+        l.addWidget(QLabel('Only edited fields apply to selected workpieces; directions are local.'))
+        edit_regions=QCheckBox('Change regions'); edit_regions.setChecked(len({frozenset(x.regions) for x in selected})==1); l.addWidget(edit_regions)
         auto=QCheckBox('Automatic — all six directions'); auto.setChecked(not m.regions); l.addWidget(auto)
         checks={}
         for name in REGIONS:
             b=QCheckBox(name); b.setChecked(not m.regions or name in m.regions); b.setEnabled(not auto.isChecked()); l.addWidget(b); checks[name]=b
-        auto.toggled.connect(lambda v: [b.setEnabled(not v) for b in checks.values()])
+        def update_regions(*_):
+            auto.setEnabled(edit_regions.isChecked())
+            for b in checks.values(): b.setEnabled(edit_regions.isChecked() and not auto.isChecked())
+        auto.toggled.connect(update_regions); edit_regions.toggled.connect(update_regions); update_regions()
         l.addWidget(QLabel('Adaptive / Conform direction (Mesh Flow automatic)'))
         direction=QComboBox(); direction.addItems(['horizontal','vertical']); direction.setCurrentText(m.settings.direction if m.settings.direction in ('horizontal','vertical') else 'horizontal'); l.addWidget(direction)
         sweep=QComboBox(); sweep.addItems(['CW','CCW']); sweep.setCurrentText(m.settings.sweep); l.addWidget(sweep)
+        for control, field in ((direction,'direction'),(sweep,'sweep')):
+            if len({getattr(x.settings,field) for x in selected})>1:
+                control.insertItem(0,'Mixed — unchanged'); control.setCurrentIndex(0)
+        initial=(auto.isChecked(),frozenset(n for n,b in checks.items() if b.isChecked()),direction.currentText(),sweep.currentText())
         buttons=QDialogButtonBox(QDialogButtonBox.StandardButton.Ok|QDialogButtonBox.StandardButton.Cancel); l.addWidget(buttons); buttons.rejected.connect(d.reject)
         def accept_regions():
-            if not auto.isChecked() and not any(b.isChecked() for b in checks.values()):
+            if edit_regions.isChecked() and not auto.isChecked() and not any(b.isChecked() for b in checks.values()):
                 QMessageBox.warning(d,'Regions','Select at least one region.'); return
             d.accept()
         buttons.accepted.connect(accept_regions)
         if not d.exec(): return
-        names=set() if auto.isChecked() else {n for n,b in checks.items() if b.isChecked()}
-        for model in selected:
-            model.regions=set(names)
-            # Preserve global inheritance for region-only edits; direction/sweep override
-            # requires explicit individual settings to avoid implicit global edits.
-            if (model.settings.direction,model.settings.sweep)!=(direction.currentText(),sweep.currentText()):
-                model.individual_path=True; model.settings.direction=direction.currentText(); model.settings.sweep=sweep.currentText()
-            model.revision+=1
-        w.c1.sync(); c.refresh()
+        if c.busy or getattr(c,'closing',False): return
+        now=(auto.isChecked(),frozenset(n for n,b in checks.items() if b.isChecked()),direction.currentText(),sweep.currentText())
+        names=(set() if now[0] else set(now[1])) if edit_regions.isChecked() and (now[:2]!=initial[:2] or len({frozenset(x.regions) for x in selected})>1) else None
+        try:
+            apply_region_edits(w,token,regions=names,
+                direction=now[2] if now[2]!=initial[2] and now[2] in ('horizontal','vertical') else None,
+                sweep=now[3] if now[3]!=initial[3] and now[3] in ('CW','CCW') else None)
+        except ValueError as exc:
+            QMessageBox.warning(c.window,'Path settings changed',str(exc)); return
+        c.refresh()
     def start(self,all_models):
         c=self.c; w=c.workspace
-        if c.busy: return
+        if c.closing or c.busy: return
         ok,reason=c.generation_eligibility()
         if not ok: QMessageBox.warning(c.window,'Generation blocked',reason); return
         from app.robot.robot_profile import get_active_profile
@@ -273,7 +284,7 @@ class RouteUI(QObject):
         try: c.workspace.c1.set_profile(get_active_profile())
         except (TypeError,ValueError): c.workspace.c1.cancel()
         current=self.repo.finish(self.ticket,w.jobs,w.results,w.errors,w.isInterruptionRequested(),c.closing)
-        if current and w.transfer_planned and not c.closing:
+        if current and w.transfer_planned and not c.closing and not w.isInterruptionRequested():
             key=self.current_transfer_key()
             if key[2]==w.transfer_routes:
                 self.transfers=w.transfers; self.transfer_error=w.transfer_error; self.transfer_key=key
@@ -281,7 +292,7 @@ class RouteUI(QObject):
         if not c.closing: c.refresh()
     def stop(self):
         if self.worker is not None:
-            self.repo.state.cancel(); self.worker.requestInterruption(); self.cancel.setEnabled(False)
+            self.repo.state.cancel(); self.worker.requestInterruption(); self.reset_transfers(); self.cancel.setEnabled(False)
             self.job_label.setText('Cancelling after current native operation…')
     def shutdown(self):
         w=self.worker

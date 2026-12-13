@@ -27,6 +27,7 @@ OLP mapping:
   connections → Trigger OFF (air travel)
 """
 from __future__ import annotations
+from app.export.transactions import transactional_export
 import json
 
 import numpy as np
@@ -64,6 +65,7 @@ class _NumpyEncoder(json.JSONEncoder):
         return super().default(obj)
 
 
+@transactional_export()
 def export_route_json(
     routes: list[PaintRoute],
     filepath: str,

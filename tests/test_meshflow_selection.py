@@ -28,14 +28,15 @@ def _method(name, namespace):
 def test_generation_selection_gate(mode, excluded, allowed):
     calls = []
     warn = SimpleNamespace(warning=lambda *args: calls.append("warning"))
-    ns = {"_ALL_REGIONS": REGIONS, "QMessageBox": warn}
+    from app import standard_state
+    ns = {"_ALL_REGIONS": REGIONS, "QMessageBox": warn, "standard_state": standard_state, "get_active_profile": lambda: None}
     dispatch = lambda *args: calls.append("generate")
     obj = SimpleNamespace(
-        _model=SimpleNamespace(is_loaded=True), _worker=None, _load_worker=None,
+        _model=SimpleNamespace(is_loaded=True, data=object()), _worker=None, _load_worker=None, _closing=False,
         _viewer=object(), _prog_timer=None, _selected_regions=excluded,
         _ribbon=SimpleNamespace(get_spray_width_mm=lambda: 100,
                                 get_path_target=lambda: mode,
-                                get_standoff_mm=lambda: 20),
+                                get_standoff_mm=lambda: 20, get_direction=lambda: "horizontal", is_direction_flipped=lambda: False, get_v_width_mm=lambda: None),
         _clear_paths=lambda: calls.append("clear"),
         _build_params=lambda *args: None,
         _generate_mesh_flow=dispatch, _generate_bbox=dispatch,

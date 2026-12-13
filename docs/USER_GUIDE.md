@@ -140,3 +140,8 @@ Any other uncertainty or invalid geometry blocks eligibility. No executable robo
 5. If the result is INVALID or uncertainty is not exclusively TOP-001, correct the arrangement before further planning. Topology-only uncertainty supports restricted geometric preview eligibility, not executable export.
 
 The Factory workflow is documented in the [Factory guide](FACTORY_GUIDE.md). Standard Mode still provides the four existing path modes and its established export gates. After eligible review, edit the Global or Selected ribbon scope, then select regions and Generate Selected / All. Mixed values are displayed for differing selected settings; edit only the intended field or Reset to Global. Inspect coverage, blue connections and reported gaps. Factory exports JSON, CSV, spray-only STL and CAD DXF in world coordinates. Choose Active, Selected or All workpieces and, for multiple models, Combined or Separate files. Full Pack includes the eligible geometric formats and a manifest recording blocked formats and discontinuities. Native robot and simulation formats remain blocked. STL contains painting path and waypoint geometry, not the workpiece or connectors. Full workspace project import/export (`.sgproj`), Save/Open, AutoSave, and Ctrl+Z are not available in this preview. The storage and action modules are internal foundations only; the later Preview 2 implementation was rolled back.
+
+
+## Stabilization candidate behavior
+
+Regenerate after changing route inputs. Export is unavailable during conflicting operations. Motion output is blocked when the applicable clearance check is failed, flagged, pending or stale. Closing waits for active native work to finish rather than destroying running workers.

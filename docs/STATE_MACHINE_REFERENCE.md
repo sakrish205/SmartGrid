@@ -138,3 +138,13 @@ Test stale results, duplicate and cancelled callbacks, failure retention, hidden
 ## 10. Audit limitations
 
 This inventory is a source-derived engineering map of major state domains, not an exhaustive formal reachability proof of every Qt signal or library-internal state. It does not certify robot reachability, coating, collision-free physical execution or fixture loads. Native visual acceptance remains separate from automated tests. No state-machine refactoring is included in this closeout.
+
+
+## Standard export guard candidate
+
+See [state audit register](STATE_AUDIT_REGISTER.md). The generation key captures model identity, mode, regions, pitch, standoff, relevant direction and robot profile. Export checks worker ownership and generation identity before and after modal dialogs. Failed clearance blocks motion export. Factory region edits check selection revisions and preserve unrelated fields. Native acceptance remains pending.
+
+
+## Stabilization candidate transitions
+
+Capture generation identity before starting work. Retain retired workers until their native thread has stopped. Reject queued results from a superseded worker. Route input changes invalidate authorization. Shutdown requests cancel work and defer teardown until all known workers stop. Factory edit and export dialogs check captured identity before applying changes. These guards are not an exhaustive formal state machine.

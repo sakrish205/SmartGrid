@@ -74,6 +74,18 @@ def export_separate(contexts, key, directory, *, stl_options=None):
     return target
 
 
+def request_identity(controller, scope, profile):
+    from app.factory.c1_state import fingerprint
+    w = controller.workspace
+    if controller.busy or controller.closing or not w.c1.sync():
+        raise ValueError('Factory state is unavailable.')
+    ids = selected_ids(w, scope)
+    ui = controller.c2_ui
+    return (w.c1.identity, w.c1.revision, ids, fingerprint(profile),
+            tuple(id(ui.repo.current(mid)) for mid in ids), ui.current_transfer_key(),
+            tuple(id(t) for t in ui.transfers))
+
+
 def run(controller, key):
     from PySide6.QtWidgets import QFileDialog, QInputDialog, QMessageBox
     from app.robot.robot_profile import get_active_profile
@@ -98,6 +110,7 @@ def run(controller, key):
             return
         scope = scopes[label]
         ids = selected_ids(controller.workspace, scope)
+        identity = request_identity(controller, scope, get_active_profile())
         separate = False
         if len(ids) > 1:
             label, accepted = QInputDialog.getItem(parent, 'Factory export', 'Output organization', ['Combined file', 'Separate files'], 0, False)
@@ -120,6 +133,8 @@ def run(controller, key):
         # Capture after modal dialogs; do not export stale snapshots.
         if not getattr(parent, '_factory_active', False):
             raise ValueError('Factory Mode is no longer active.')
+        if identity != request_identity(controller, scope, get_active_profile()):
+            raise ValueError('Factory state changed during export. Please retry.')
         contexts = prepare_contexts(controller, scope, separate, get_active_profile())
         if ids != selected_ids(controller.workspace, scope):
             raise ValueError('Workpiece selection changed. Please retry.')

@@ -213,3 +213,8 @@ This documentation patch changes Markdown only. It does not change runtime code,
 **Publication gate:** dependency check and full strict Windows regression must pass with 960 tests and no failures or skips. Actual test output is captured in the publication commit message; no unobserved automated result is claimed here.
 
 **Limitations:** no complete `.sgproj` workspace integration, Save/Open, AutoSave, GUI Undo, OBJ/STEP path export or Factory executable OLP. Factory geometric JSON/CSV/STL/DXF and Full Pack remain available under current review/route gates. No physical robot qualification or independent CAD/OLP certification is claimed.
+
+
+## Stabilization test candidate
+
+Based on published commit `f07bc693`; 333 local targeted tests passed, one skipped, four deselected. Full suite collection could not complete without native dependencies. Not published or accepted. See STATE_AUDIT_REGISTER.md.

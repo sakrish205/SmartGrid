@@ -333,6 +333,7 @@ class SmartRibbon(QWidget):
     export_mesh         = Signal()
     view_settings_req   = Signal()
     path_mode_changed   = Signal()
+    generation_inputs_changed = Signal()
 
     def __init__(self, parent: Optional[QWidget] = None) -> None:
         super().__init__(parent)
@@ -741,6 +742,12 @@ class SmartRibbon(QWidget):
         self._select_btn.toggled.connect(self.select_mode_changed)
 
         self._pitch_spin.valueChanged.connect(self._on_pitch_changed)
+        self._standoff_spin.valueChanged.connect(lambda _: self.generation_inputs_changed.emit())
+        self._standoff_custom_check.toggled.connect(lambda _: self.generation_inputs_changed.emit())
+        self._dir_h_radio.clicked.connect(lambda _: self.generation_inputs_changed.emit())
+        self._dir_v_radio.clicked.connect(lambda _: self.generation_inputs_changed.emit())
+        self.path_mode_changed.connect(self.generation_inputs_changed)
+        self.sweep_changed.connect(self.generation_inputs_changed)
 
         # idClicked fires once per user click (not twice like toggled on both radios)
         self._sweep_grp.idClicked.connect(lambda _: self.sweep_changed.emit())
@@ -757,6 +764,7 @@ class SmartRibbon(QWidget):
         """Spray pitch changed — update grid display and trigger regeneration."""
         self.grid_changed.emit()
         self.pitch_changed.emit()
+        self.generation_inputs_changed.emit()
 
     def _select_all_regions(self) -> None:
         for region, btn in self._region_btns.items():
@@ -801,6 +809,7 @@ class SmartRibbon(QWidget):
         # Display units must not change the physical interval or its editor range.
         self._current_unit = new_unit
         self.grid_changed.emit()
+        self.generation_inputs_changed.emit()
 
     # ------------------------------------------------------------------
     # Public accessors (mirror ParameterPanel API)
@@ -957,12 +966,13 @@ class SmartRibbon(QWidget):
             self._standoff_spin.setEnabled(self._standoff_custom_check.isChecked() or getattr(self, "_active_profile", None) is None)
             self.set_direction_enabled(self.get_path_target() != 'mesh_flow')
 
+    def set_export_available(self, available: bool) -> None:
+        for widget in (self._exp_json_btn, self._exp_csv_btn, self._exp_olp_btn, self._exp_mesh_btn):
+            widget.setEnabled(available)
+
     def set_path_exists(self, exists: bool) -> None:
         self._clear_btn.setEnabled(exists)
-        self._exp_json_btn.setEnabled(exists)
-        self._exp_csv_btn.setEnabled(exists)
-        self._exp_olp_btn.setEnabled(exists)
-        self._exp_mesh_btn.setEnabled(exists)
+        self.set_export_available(exists)
 
     def set_unit(self, unit: str) -> None:
         if unit in _UNITS and unit != self._current_unit:

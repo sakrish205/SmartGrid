@@ -12,13 +12,21 @@ from .mounting import MountSpec
 from .validation import validate_layout, Report, Status, Finding
 
 
+class _FocusedDoubleSpinBox(QDoubleSpinBox):
+    def wheelEvent(self, event):
+        if not self.hasFocus():
+            event.ignore()
+            return
+        super().wheelEvent(event)
+
+
 class SpinField(QWidget):
     """Reuse Phase A5.1 dark-grey arrow icons; native keyboard/wheel editing stays."""
-    def __init__(self,value,lo,hi,suffix=' mm',step=10.,integer=False,parent=None):
+    def __init__(self,value,lo,hi,suffix=' mm',step=10.,integer=False,parent=None,focused_wheel=False):
         super().__init__(parent)
         from .controller import _quantity_arrow_icon
         row=QHBoxLayout(self); row.setContentsMargins(0,0,0,0); row.setSpacing(1)
-        self.spin=QSpinBox() if integer else QDoubleSpinBox()
+        self.spin=QSpinBox() if integer else (_FocusedDoubleSpinBox() if focused_wheel else QDoubleSpinBox())
         if not integer: self.spin.setDecimals(1)
         self.spin.setRange(lo,hi); self.spin.setSingleStep(step)
         self.spin.setSuffix(suffix); self.spin.setValue(value)

@@ -13,6 +13,7 @@ import os
 import pathlib
 import traceback
 from dataclasses import replace as _dc_replace
+from copy import copy
 from typing import Optional
 
 import numpy as np
@@ -30,6 +31,7 @@ from PySide6.QtGui import QAction, QDragEnterEvent, QDropEvent, QDesktopServices
 
 # Keep optional exporters and mesh imports off the initial UI import path.
 from app.path.path_model import PaintRoute, GenerationParams
+from app import standard_state
 from app.spray_speed import (
     DEFAULT_SPRAY_SPEED_MMPS,
     AUTO_MIN_SPRAY_SPEED_MMPS, AUTO_MAX_SPRAY_SPEED_MMPS,
@@ -408,12 +410,12 @@ class _CollisionWorker(QThread):
         self._mesh     = mesh
         self._standoff = standoff_mm
         self._automatic = automatic
+        self._profile = get_active_profile()
 
     def run(self) -> None:
         try:
             from app.path.collision import detect_collisions
-            from app.robot.robot_profile import get_active_profile as _gap
-            _prof = _gap()
+            _prof = self._profile
             nozzle_r = _prof.nozzle_radius_mm if _prof else 0.0
             from time import perf_counter
             started = perf_counter()
@@ -493,19 +495,27 @@ class _ViewerImportWorker(QThread):
 
 
 class _NormalsWorker(QThread):
-    """Compute per-waypoint normals off the main thread."""
+    """Compute on private pass objects; publish complete frames only on the GUI thread."""
     done = Signal()
+    error = Signal(str)
 
     def __init__(self, routes, mesh):
         super().__init__()
-        self._routes = routes
-        self._mesh   = mesh
+        self.original = tuple(routes)
+        self._routes = [copy(route) for route in routes]
+        for route in self._routes:
+            route.passes = [copy(p) for p in route.passes]
+        self._mesh = mesh
 
     def run(self) -> None:
-        from app.path.face_grid_generator import compute_route_normals
-        for route in self._routes:
-            compute_route_normals(route, self._mesh)
-        self.done.emit()
+        try:
+            from app.path.face_grid_generator import compute_route_normals
+            for route in self._routes:
+                if self.isInterruptionRequested(): return
+                compute_route_normals(route, self._mesh)
+            self.done.emit()
+        except Exception as exc:
+            self.error.emit(f'{type(exc).__name__}: {exc}')
 
 
 class MainWindow(QMainWindow):
@@ -566,6 +576,9 @@ class MainWindow(QMainWindow):
         self._factory = None
         self._build_ui()
         self._build_menus()
+        self._state_timer = QTimer(self)
+        self._state_timer.timeout.connect(self._sync_standard_lifecycle)
+        self._state_timer.start(150)
         # Start maximized while preserving normal window restore geometry.
         self.setWindowState(self.windowState() | Qt.WindowState.WindowMaximized)
         _STARTUP_LOG.info('Window constructed: %.3fs since main_window import began',
@@ -630,6 +643,7 @@ class MainWindow(QMainWindow):
         self._ribbon.export_mesh.connect(self._export_mesh)
         self._ribbon.view_settings_req.connect(self._open_view_settings)
         self._ribbon.path_mode_changed.connect(self._auto_set_direction)
+        self._ribbon.generation_inputs_changed.connect(self._invalidate_standard_if_changed)
         self._ribbon.connectors_changed.connect(self._on_connectors_changed)
 
         # Schedule viewer imports after the window is constructed. Mesh readers
@@ -833,7 +847,34 @@ class MainWindow(QMainWindow):
     # Robot profile helpers
     # ------------------------------------------------------------------
 
+    def _invalidate_standard_if_changed(self):
+        if self._closing or self._factory_active or getattr(self, '_route_generation_key', None) is None: return
+        if not standard_state.current_generation(self, get_active_profile()):
+            self._route_generation_key = None
+            self._clearance_status = standard_state.CheckStatus.STALE
+            self._coverage_context = self._coverage_result = None
+            if self._viewer is not None: self._viewer.clear_coverage()
+            self.statusBar().showMessage('Path settings changed. Regenerate the path first.')
+
+    def _sync_standard_lifecycle(self):
+        if self._closing: return
+        standard_state.reap(self)
+        if self._factory_active: return
+        self._invalidate_standard_if_changed()
+        self._sync_standard_export_controls()
+        if getattr(self, "_norm_pending", False) and not standard_state.busy(self):
+            self._norm_pending=False
+            self._refresh_route_display()
+
+    def _sync_standard_export_controls(self):
+        if self._factory_active or self._closing: return
+        allowed = bool(self._current_routes) and not standard_state.export_problem(self, get_active_profile())
+        self._ribbon.set_export_available(allowed)
+        for action in self._standard_export_menu.actions():
+            if action.text().startswith('Export '): action.setEnabled(allowed)
+
     def _ensure_coverage(self):
+        if not standard_state.current_generation(self, get_active_profile()): return None
         if self._coverage_result is not None: return self._coverage_result
         if self._coverage_context is None or not self._current_routes: return None
         mesh, ids, standoff, pitch, label, region_names, up_axis = self._coverage_context
@@ -901,10 +942,13 @@ class MainWindow(QMainWindow):
             "Sampled estimate only; not full occlusion, coating or robot safety validation.")
 
     def _open_robot_manager(self) -> None:
+        if self._closing or standard_state.busy(self) or (self._factory is not None and self._factory.busy): return
         from app.robot.robot_manager_dialog import RobotSettingsDialog
         dlg = RobotSettingsDialog(self)
         if dlg.exec() == QDialog.DialogCode.Accepted:
             self._ribbon.set_standoff_from_profile(get_active_profile())
+            self._invalidate_standard_if_changed()
+            if self._factory is not None: self._factory.c2_ui.sync()
             self.statusBar().showMessage('Robot settings saved. Regenerate the path to apply changes.')
 
     # ------------------------------------------------------------------
@@ -964,27 +1008,36 @@ class MainWindow(QMainWindow):
             pass
 
     def closeEvent(self, event) -> None:
-        if self._closing:
+        if getattr(self, '_shutdown_complete', False):
             event.accept()
             return
-        self._closing = True
-        if self._prog_timer is not None:
-            self._prog_timer.stop()
-        self._save_view_settings()
-        # Wait for any in-flight background QThread so Qt doesn't destroy it while
-        # its run() is still executing (causes "QThread: Destroyed while thread is
-        # still running" and can crash if the thread touches a since-freed widget).
-        if self._load_worker is not None: self._load_worker.requestInterruption()
-        workers = [self._worker, self._load_worker, self._coll_worker,
-                   self._norm_worker, self._import_worker, self._preload_worker, *self._zombie_workers]
-        for worker in workers:
-            if worker is not None and worker.isRunning():
-                worker.wait()
-        if self._factory is not None:
-            self._factory.shutdown()
+        if not self._closing:
+            self._closing = True
+            self._state_timer.stop()
+            if self._prog_timer is not None: self._prog_timer.stop()
+            self._save_view_settings()
+            self.centralWidget().setEnabled(False)
+            self.menuBar().setEnabled(False)
+            self.setAcceptDrops(False)
+            if self._factory is not None:
+                self._factory.closing = True
+                if self._factory.c2_ui.worker is not None: self._factory.c2_ui.stop()
+            for worker in standard_state.all_workers(self):
+                if worker.isRunning(): worker.requestInterruption()
+        if any(worker.isRunning() for worker in standard_state.all_workers(self)):
+            event.ignore()
+            self.statusBar().showMessage('Closing after active native operations finish…')
+            if not hasattr(self, '_shutdown_timer'):
+                self._shutdown_timer = QTimer(self)
+                self._shutdown_timer.timeout.connect(self.close)
+                self._shutdown_timer.start(75)
+            return
+        if hasattr(self, '_shutdown_timer'): self._shutdown_timer.stop()
+        if self._factory is not None: self._factory.shutdown()
         if self._viewer is not None:
             self._viewer.removeEventFilter(self)
             self._viewer.shutdown()
+        self._shutdown_complete = True
         super().closeEvent(event)
 
     # ------------------------------------------------------------------
@@ -1109,6 +1162,7 @@ class MainWindow(QMainWindow):
             self._factory.configure_factory_settings()
 
     def _switch_factory(self, enabled):
+        if getattr(self, "_closing", False): return
         if enabled == self._factory_active:
             return
         def reset_actions():
@@ -1117,7 +1171,7 @@ class MainWindow(QMainWindow):
         workers = (self._worker, self._load_worker, self._coll_worker,
                    self._norm_worker, self._import_worker, self._preload_worker,
                    *self._zombie_workers)
-        if (self._viewer is None or any(w is not None and w.isRunning() for w in workers)
+        if (self._viewer is None or standard_state.busy(self) or any(w is not None and w.isRunning() for w in workers)
                 or (self._factory is not None and self._factory.busy)
                 or (self._prog_timer is not None and self._prog_timer.isActive())):
             reset_actions()
@@ -1208,14 +1262,16 @@ class MainWindow(QMainWindow):
                 break
 
     def _load(self, filepath: str) -> None:
+        if self._closing: return
         if self._factory_active:
             self._factory.request_files([filepath])
             return
-        if self._load_worker or self._worker:
+        if self._closing or standard_state.busy(self):
             return
         dlg = _UpAxisDialog(filepath, self)
         if dlg.exec() != QDialog.DialogCode.Accepted:
             return
+        if self._closing or self._factory_active or standard_state.busy(self): return
         up_axis = dlg.up_axis()
 
         self._ribbon.set_model_loaded(False)
@@ -1226,12 +1282,30 @@ class MainWindow(QMainWindow):
 
     def _start_load_worker(self,worker):
         self._ribbon.source_units.setEnabled(False)
-        worker.cancelled.connect(self._on_load_cancelled)
-        worker.progress.connect(self.statusBar().showMessage)
-        worker.finished.connect(self._on_load_ready)
-        worker.error.connect(self._on_load_error)
+        queued = Qt.ConnectionType.QueuedConnection
+        worker.cancelled.connect(self._load_cancelled_slot, queued)
+        worker.progress.connect(self._load_progress_slot, queued)
+        worker.finished.connect(self._load_ready_slot, queued)
+        worker.error.connect(self._load_error_slot, queued)
         self._load_worker = worker
-        worker.start()
+        try: worker.start()
+        except Exception as exc: self._on_load_error(str(exc))
+
+    def _load_cancelled_slot(self):
+        if self.sender() is self._load_worker and not self._closing:
+            self._on_load_cancelled()
+
+    def _load_progress_slot(self, message):
+        if self.sender() is self._load_worker and not self._closing:
+            self.statusBar().showMessage(message)
+
+    def _load_ready_slot(self, model):
+        if self.sender() is self._load_worker and not self._closing:
+            self._on_load_ready(model)
+
+    def _load_error_slot(self, message):
+        if self.sender() is self._load_worker and not self._closing:
+            self._on_load_error(message)
 
     def _present_standard_source_unit(self):
         model=self._model
@@ -1241,7 +1315,7 @@ class MainWindow(QMainWindow):
             not (self._load_worker or self._worker),getattr(data,'source_unit',None))
 
     def _change_standard_source_unit(self,requested):
-        if self._factory_active or self._closing or self._model is None or self._worker or self._load_worker:
+        if self._factory_active or self._closing or self._model is None or standard_state.busy(self):
             self._present_standard_source_unit();return
         data=self._model.data
         from app.factory.unit_detector import existing_unit_evidence,resolve_import_unit
@@ -1391,6 +1465,7 @@ class MainWindow(QMainWindow):
         self.statusBar().showMessage(self._region_selection_status())
         self._auto_set_direction()
         self._update_grid()
+        self._invalidate_standard_if_changed()
 
     def _on_region_shortcut(self, region_id: str, checked: bool) -> None:
         if self._model is None or self._model.data is None:
@@ -1405,6 +1480,7 @@ class MainWindow(QMainWindow):
         self.statusBar().showMessage(self._region_selection_status())
         self._auto_set_direction()
         self._update_grid()
+        self._invalidate_standard_if_changed()
 
     # ------------------------------------------------------------------
     # Path generation
@@ -1442,7 +1518,7 @@ class MainWindow(QMainWindow):
             return
         if self._model is None or not self._model.is_loaded:
             return
-        if self._worker or self._load_worker or self._viewer is None:  # no concurrent model replacement
+        if self._closing or standard_state.busy(self) or self._viewer is None:  # no concurrent model replacement
             return
         if self._prog_timer:
             self._prog_timer.stop()
@@ -1462,14 +1538,21 @@ class MainWindow(QMainWindow):
             return
         self._clear_paths()
         self._last_params = self._build_params(path_target, spray_mm)
-        if path_target == 'bbox':
-            self._generate_bbox(spray_mm)
-        elif path_target == 'adaptive':
-            self._generate_face_grid_flat(spray_mm)
-        elif path_target == 'conform':
-            self._generate_face_grid_mesh(spray_mm)
-        else:
-            self._generate_mesh_flow(spray_mm)
+        self._route_generation_key = standard_state.generation_key(self, get_active_profile())
+        self._clearance_failed = False
+        self._clearance_status = standard_state.CheckStatus.NOT_REQUIRED
+        try:
+            if path_target == 'bbox':
+                self._generate_bbox(spray_mm)
+            elif path_target == 'adaptive':
+                self._generate_face_grid_flat(spray_mm)
+            elif path_target == 'conform':
+                self._generate_face_grid_mesh(spray_mm)
+            else:
+                self._generate_mesh_flow(spray_mm)
+        except Exception as exc:
+            self._on_route_error(f"{type(exc).__name__}: {exc}")
+
 
     def _generate_bbox(self, spray_mm: float) -> None:
         if not self._selected_regions:
@@ -1553,31 +1636,9 @@ class MainWindow(QMainWindow):
                     import traceback as _tb
                     self.error.emit(f'{type(exc).__name__}: {exc}\n{_tb.format_exc()}')
 
-        def _on_adaptive_done(results):
-            if getattr(self, "_closing", False): return
-            self._viewer.show_bbox(False)
-            routes   = [r for r, _, _ in results]
-            # Keep raw samples for the grid only; waypoint dots must be actual passes.
-            adaptive = [(rc, gp, np.vstack([p.points for p in r.passes]))
-                        for r, gp, rc in results]
-            from app.path.generation_service import merge_adaptive
-            routes=merge_adaptive(routes)
-            self._on_route_ready(routes)
-            self._face_grid_planes_cache = None
-            self._adaptive_grid_cache    = (adaptive, spray_mm)
-            show_grid = self._ribbon.is_show_grid()
-            for i, (rc, gp, route_points) in enumerate(adaptive):
-                self._viewer.show_adaptive_grid(
-                    rc, gp, route_points=route_points,
-                    show_grid=show_grid,
-                    clear=(i == 0),
-                    suffix=f'_{i}' if i > 0 else '',
-                )
-            self._ribbon.set_generating(False)
-
         worker = _AdaptiveWorker(pairs, mesh, up, spray_mm, offset, wpt_mm, standoff, direction)
-        worker.finished.connect(_on_adaptive_done)
-        worker.error.connect(self._on_route_error)
+        worker.finished.connect(self._on_adaptive_done, Qt.ConnectionType.QueuedConnection)
+        worker.error.connect(self._generation_error_slot, Qt.ConnectionType.QueuedConnection)
         self._viewer.show_bbox(False)
         self._ribbon.set_generating(True)
         self.statusBar().showMessage('Generating adaptive paths…')
@@ -1666,27 +1727,64 @@ class MainWindow(QMainWindow):
 
         worker = _ConformWorker(pairs, mesh, up, spray_mm, standoff, offset, wpt_mm,
                                 self._ribbon.get_direction())
-        def _on_conform_done(routes):
-            if getattr(self, "_closing", False): return
-            from app.path.generation_service import merge_conform
-            try:
-                merged,summary=merge_conform(routes)
-            except ValueError as exc:
-                self._on_route_error(str(exc)); return
-            empty=summary['empty_regions']
-            self._on_route_ready([merged])
-            if summary['review_required']:
-                print(f'Conform candidate diagnostics: {summary}. Inspect coverage and clearance before use.', flush=True)
-                bar=self.statusBar()
-                bar.showMessage(bar.currentMessage()+' | Coverage limitations: see Help > Coverage Report.')
-            if empty:
-                QMessageBox.warning(self, 'Conform coverage limitations',
-                    f'No eligible spray passes for: {", ".join(empty)}. Inspect coverage and connector clearance before use.')
-
-        worker.finished.connect(_on_conform_done)
-        worker.error.connect(self._on_route_error)
+        worker.finished.connect(self._on_conform_done, Qt.ConnectionType.QueuedConnection)
+        worker.error.connect(self._generation_error_slot, Qt.ConnectionType.QueuedConnection)
         self._worker = worker
         worker.start()
+
+    def _on_adaptive_done(self, results):
+        if getattr(self, "_closing", False): return
+        if self.sender() is not self._worker: return
+        if not standard_state.current_generation(self, get_active_profile()):
+            self._on_route_error('Generation inputs changed; result discarded.')
+            return
+        spray_mm = self._last_params.spray_width_mm
+        self._viewer.show_bbox(False)
+        routes   = [r for r, _, _ in results]
+        # Keep raw samples for the grid only; waypoint dots must be actual passes.
+        adaptive = [(rc, gp, np.vstack([p.points for p in r.passes]) if r.passes else np.empty((0, 3)))
+                    for r, gp, rc in results]
+        from app.path.generation_service import merge_adaptive
+        try: routes=merge_adaptive(routes)
+        except (ValueError, TypeError) as exc:
+            self._on_route_error(str(exc)); return
+        self._on_route_ready(routes)
+        if not self._current_routes: return
+        self._face_grid_planes_cache = None
+        self._adaptive_grid_cache    = (adaptive, spray_mm)
+        show_grid = self._ribbon.is_show_grid()
+        for i, (rc, gp, route_points) in enumerate(adaptive):
+            self._viewer.show_adaptive_grid(
+                rc, gp, route_points=route_points,
+                show_grid=show_grid,
+                clear=(i == 0),
+                suffix=f'_{i}' if i > 0 else '',
+            )
+        self._ribbon.set_generating(False)
+
+
+    def _on_conform_done(self, routes):
+        if getattr(self, "_closing", False): return
+        if self.sender() is not self._worker: return
+        if not standard_state.current_generation(self, get_active_profile()):
+            self._on_route_error('Generation inputs changed; result discarded.')
+            return
+        from app.path.generation_service import merge_conform
+        try:
+            merged,summary=merge_conform(routes)
+        except ValueError as exc:
+            self._on_route_error(str(exc)); return
+        empty=summary['empty_regions']
+        self._on_route_ready([merged])
+        if not self._current_routes: return
+        if summary['review_required']:
+            print(f'Conform candidate diagnostics: {summary}. Inspect coverage and clearance before use.', flush=True)
+            bar=self.statusBar()
+            bar.showMessage(bar.currentMessage()+' | Coverage limitations: see Help > Coverage Report.')
+        if empty:
+            QMessageBox.warning(self, 'Conform coverage limitations',
+                f'No eligible spray passes for: {", ".join(empty)}. Inspect coverage and connector clearance before use.')
+
 
     def _generate_mesh_flow(self, spray_mm: float) -> None:
         """Mesh Flow (Phase 3, beta — see convertmdfiles' Mesh Flow implementation
@@ -1716,10 +1814,17 @@ class MainWindow(QMainWindow):
         self._adaptive_grid_cache    = None
         self._viewer.clear_face_grid_planes()
         self._viewer.show_bbox(True)
-        worker.finished.connect(self._on_mesh_flow_route_ready)
-        worker.error.connect(self._on_route_error)
+        worker.finished.connect(self._accept_mesh_flow_result, Qt.ConnectionType.QueuedConnection)
+        worker.error.connect(self._generation_error_slot, Qt.ConnectionType.QueuedConnection)
         self._worker = worker
         worker.start()
+
+    def _accept_mesh_flow_result(self, result):
+        if self._closing or self.sender() is not self._worker: return
+        if not standard_state.current_generation(self, get_active_profile()):
+            self._on_route_error('Generation inputs changed; result discarded.')
+            return
+        self._on_mesh_flow_route_ready(result)
 
     def _on_mesh_flow_route_ready(self, result: tuple[list[PaintRoute], list[str]]) -> None:
         """Mesh Flow's own completion slot: reports regions the worker dropped
@@ -1729,6 +1834,7 @@ class MainWindow(QMainWindow):
         completion path for everything else (merge/stats/collision)."""
         if getattr(self, "_closing", False): return
         routes, dropped = result
+        self._on_route_ready(routes)
         if dropped:
             QMessageBox.warning(
                 self, 'Some regions were skipped',
@@ -1736,7 +1842,6 @@ class MainWindow(QMainWindow):
                 + ', '.join(sorted(dropped))
                 + '\n\nLikely too little surface area was classified into them on this geometry.',
             )
-        self._on_route_ready(routes)
 
     @staticmethod
     def _truncate_routes(routes, n: int):
@@ -1751,6 +1856,7 @@ class MainWindow(QMainWindow):
         return out
 
     def _prog_tick(self, routes, total: int, is_face_grid: bool = False) -> None:
+        if self._closing or self._prog_timer is None or routes is not self._current_routes: return
         if self._prog_idx > total:
             if self._prog_timer:
                 self._prog_timer.stop()
@@ -1775,119 +1881,127 @@ class MainWindow(QMainWindow):
 
     def _on_route_ready(self, routes: list[PaintRoute]) -> None:
         if getattr(self, "_closing", False): return
-        self._ribbon.set_generating(False)
-        if self._worker:
-            try:
-                self._worker.finished.disconnect()
-                self._worker.error.disconnect()
-            except RuntimeError:
-                pass
-            self._worker.deleteLater()
-            self._worker = None
-        if len(routes) > 1:
-            from app.path import bbox_generator as _bbox_gen
-            routes = [_bbox_gen.merge_routes(routes)]
-        self._current_routes  = routes
-        if self._ribbon.get_path_target() in ('adaptive','conform') and routes:
-            arrays=[np.asarray(self._model.get_region_faces(r),dtype=int) for r in sorted(self._selected_regions)]
-            ids=np.unique(np.concatenate(arrays)) if arrays else np.empty(0,dtype=int)
-            label='Adaptive' if self._ribbon.get_path_target()=='adaptive' else 'Conform'
-            self._coverage_context=(self._model.data.trimesh_mesh,ids,self._ribbon.get_standoff_mm(),self._ribbon.get_spray_width_mm(),label,tuple(sorted(self._selected_regions)),self._model.data.up_axis)
-            if self._coverage_action.isChecked(): self._show_coverage(True)
-        if routes and getattr(routes[0], '_meshflow_selected_faces', None) is not None and self._last_params is not None:
-            params=self._last_params
-            self._coverage_context=(self._model.data.trimesh_mesh,routes[0]._meshflow_selected_faces,
-                float(routes[0]._meshflow_nominal_standoff),params.spray_width_mm,'Mesh Flow',
-                tuple(params.regions),self._model.data.up_axis)
-            if self._coverage_action.isChecked(): self._show_coverage(True)
-        from app.path.collision import detect_overlaps, check_orientation
-        is_mf = any(getattr(r, "_meshflow_pass_faces", None) is not None for r in routes)
-        self._collision_ids = {} if is_mf else detect_overlaps(routes)
-        profile = get_active_profile()
-        if profile:
-            self._collision_ids.update(check_orientation(routes, profile))
-        if is_mf:
-            self.statusBar().showMessage("Mesh Flow preview: full robot validation pending.")
-
-        # Render complete route once; no repeated empty scene frames.
-        if self._prog_timer:
-            self._prog_timer.stop()
-            self._prog_timer.deleteLater()
-            self._prog_timer = None
-        from time import perf_counter
-        render_start = perf_counter()
-        self._viewer.show_route(routes, show_arrows=self._ribbon.is_show_arrows(),
-                                show_waypoints=self._viewer._colors.get('show_waypoint_markers', 'true') == 'true',
-                                collision_ids=self._collision_ids)
-        render_seconds = perf_counter()-render_start
-        print(f"SmartGrid route display: {render_seconds:.3f}s", flush=True)
-        self.statusBar().showMessage(f'Path complete: {sum(len(r.passes) for r in routes)} passes; {len(self._collision_ids)} validation flags.')
-        self._ribbon.update_route_stats(routes, self._ribbon.current_unit)
-        self._ribbon.set_path_exists(bool(routes))
-        from app.path.path_model import UNIT_TO_MM
-        unit    = self._ribbon.current_unit
-        factor  = UNIT_TO_MM.get(unit, 1.0)
-        total_passes = sum(r.total_passes for r in routes)
-        total_conns  = sum(len(r.connections) for r in routes)
-        total_mm     = sum(r.total_length_mm for r in routes)
-        spacing_mm   = routes[0].spacing_mm if routes else 0.0
-        n_faces = len(self._model.data.trimesh_mesh.faces)
-        self._viewer.show_stats_text([
-            'MESH',
-            f'Triangles  {n_faces:,}',
-            '',
-            'PATH',
-            f'Passes       {total_passes}',
-            f'Connections  {total_conns}',
-            f'Length       {total_mm / factor:.2f} {unit}',
-            f'Spacing      {spacing_mm / factor:.2f} {unit}',
-        ])
-        empty_regions = [r.region_id for r in routes if r.total_passes == 0]
-        if empty_regions:
-            QMessageBox.warning(
-                self, 'No passes generated',
-                f"The following regions produced 0 passes:\n  {', '.join(empty_regions)}\n\n"
-                "Try reducing the spray width or check that the correct up-axis was selected.",
-            )
-        is_face_grid = (self._last_params is not None and
-                        self._last_params.path_mode in ('Adaptive', 'Conform'))
-        # final status message emitted by _prog_tick when animation finishes
-        self._update_grid()
-        if is_mf:
-            diag = getattr(routes[0], '_meshflow_diagnostics', {})
-            elapsed = diag.get('total_seconds', 0.0)
-            rejected = diag.get('rejected_intervals', 0)
-            self.statusBar().showMessage(f"Mesh Flow preview: {elapsed:.2f}s planning, {render_seconds:.2f}s display; {rejected} rejected intervals; geometry check pending.")
-
-        # Sparse surface-following trajectories need segment checks, not just knot checks.
-        automatic = (is_face_grid and self._last_params.standoff_mm>0)
-        if self._model and self._model.data and (not is_face_grid or automatic):
-            if automatic:
-                self.statusBar().showMessage('Path complete; automatic segment clearance check pending.')
-            if self._coll_worker:
+        if not standard_state.current_generation(self, get_active_profile()):
+            self._on_route_error('Generation inputs changed; result discarded.')
+            return
+        if not any(r.passes for r in routes):
+            self._on_route_error('No eligible spray passes generated.')
+            return
+        self._publishing_route = True
+        try:
+            self._ribbon.set_generating(False)
+            if self._worker:
                 try:
-                    self._coll_worker.finished.disconnect()
-                    self._coll_worker.error.disconnect()
+                    self._worker.finished.disconnect()
+                    self._worker.error.disconnect()
                 except RuntimeError:
                     pass
-                self._zombie_workers.append(self._coll_worker)  # keep alive until thread finishes
-                self._coll_worker = None
-            self._coll_worker = _CollisionWorker(
-                routes, self._model.data.trimesh_mesh,
-                float(getattr(routes[0], '_meshflow_nominal_standoff', self._ribbon.get_standoff_mm())), automatic=automatic)
-            self._coll_worker.finished.connect(self._on_collision_ready)
-            self._coll_worker.error.connect(self._on_collision_error)
-            self._coll_worker.start()
+                standard_state.retire(self, "_worker")
+            if len(routes) > 1:
+                from app.path import bbox_generator as _bbox_gen
+                routes = [_bbox_gen.merge_routes(routes)]
+            self._current_routes  = routes
+            if self._last_params is not None and self._last_params.path_mode in ('Adaptive','Conform') and routes:
+                params = self._last_params
+                arrays=[np.asarray(self._model.get_region_faces(r),dtype=int) for r in params.regions]
+                ids=np.unique(np.concatenate(arrays)) if arrays else np.empty(0,dtype=int)
+                label=params.path_mode
+                self._coverage_context=(self._model.data.trimesh_mesh,ids,params.standoff_mm,params.spray_width_mm,label,tuple(params.regions),self._model.data.up_axis)
+                if self._coverage_action.isChecked(): self._show_coverage(True)
+            if routes and getattr(routes[0], '_meshflow_selected_faces', None) is not None and self._last_params is not None:
+                params=self._last_params
+                self._coverage_context=(self._model.data.trimesh_mesh,routes[0]._meshflow_selected_faces,
+                    float(routes[0]._meshflow_nominal_standoff),params.spray_width_mm,'Mesh Flow',
+                    tuple(params.regions),self._model.data.up_axis)
+                if self._coverage_action.isChecked(): self._show_coverage(True)
+            from app.path.collision import detect_overlaps, check_orientation
+            is_mf = any(getattr(r, "_meshflow_pass_faces", None) is not None for r in routes)
+            self._collision_ids = {} if is_mf else detect_overlaps(routes)
+            profile = get_active_profile()
+            if profile:
+                self._collision_ids.update(check_orientation(routes, profile))
+            if is_mf:
+                self.statusBar().showMessage("Mesh Flow preview: full robot validation pending.")
+
+            # Render complete route once; no repeated empty scene frames.
+            if self._prog_timer:
+                self._prog_timer.stop()
+                self._prog_timer.deleteLater()
+                self._prog_timer = None
+            from time import perf_counter
+            render_start = perf_counter()
+            self._viewer.show_route(routes, show_arrows=self._ribbon.is_show_arrows(),
+                                    show_waypoints=self._viewer._colors.get('show_waypoint_markers', 'true') == 'true',
+                                    collision_ids=self._collision_ids)
+            render_seconds = perf_counter()-render_start
+            print(f"SmartGrid route display: {render_seconds:.3f}s", flush=True)
+            self.statusBar().showMessage(f'Path complete: {sum(len(r.passes) for r in routes)} passes; {len(self._collision_ids)} validation flags.')
+            self._ribbon.update_route_stats(routes, self._ribbon.current_unit)
+            self._ribbon.set_path_exists(bool(routes))
+            from app.path.path_model import UNIT_TO_MM
+            unit    = self._ribbon.current_unit
+            factor  = UNIT_TO_MM.get(unit, 1.0)
+            total_passes = sum(r.total_passes for r in routes)
+            total_conns  = sum(len(r.connections) for r in routes)
+            total_mm     = sum(r.total_length_mm for r in routes)
+            spacing_mm   = routes[0].spacing_mm if routes else 0.0
+            n_faces = len(self._model.data.trimesh_mesh.faces)
+            self._viewer.show_stats_text([
+                'MESH',
+                f'Triangles  {n_faces:,}',
+                '',
+                'PATH',
+                f'Passes       {total_passes}',
+                f'Connections  {total_conns}',
+                f'Length       {total_mm / factor:.2f} {unit}',
+                f'Spacing      {spacing_mm / factor:.2f} {unit}',
+            ])
+            is_face_grid = (self._last_params is not None and
+                            self._last_params.path_mode in ('Adaptive', 'Conform'))
+            # final status message emitted by _prog_tick when animation finishes
+            self._update_grid()
+            if is_mf:
+                diag = getattr(routes[0], '_meshflow_diagnostics', {})
+                elapsed = diag.get('total_seconds', 0.0)
+                rejected = diag.get('rejected_intervals', 0)
+                self.statusBar().showMessage(f"Mesh Flow preview: {elapsed:.2f}s planning, {render_seconds:.2f}s display; {rejected} rejected intervals; geometry check pending.")
+
+            # Sparse surface-following trajectories need segment checks, not just knot checks.
+            automatic = (is_face_grid and self._last_params.standoff_mm>0)
+            if routes and self._model and self._model.data and (not is_face_grid or automatic):
+                if automatic:
+                    self.statusBar().showMessage('Path complete; automatic segment clearance check pending.')
+                if self._coll_worker:
+                    try:
+                        self._coll_worker.finished.disconnect()
+                        self._coll_worker.error.disconnect()
+                    except RuntimeError:
+                        pass
+                    self._zombie_workers.append(self._coll_worker)  # keep alive until thread finishes
+                    self._coll_worker = None
+                self._clearance_status = standard_state.CheckStatus.PENDING
+                self._coll_worker = _CollisionWorker(
+                    routes, self._model.data.trimesh_mesh,
+                    float(getattr(routes[0], '_meshflow_nominal_standoff', self._last_params.standoff_mm if self._last_params else self._ribbon.get_standoff_mm())), automatic=automatic)
+                self._coll_worker.finished.connect(self._on_collision_ready)
+                self._coll_worker.error.connect(self._on_collision_error)
+                self._coll_worker.start()
+        except Exception as exc:
+            self._on_route_error(f'{type(exc).__name__}: {exc}')
+        finally:
+            self._publishing_route = False
+            self._sync_standard_export_controls()
+
 
     def _on_collision_ready(self, result) -> None:
         if getattr(self, "_closing", False): return
         if self.sender() is not getattr(self, "_coll_worker", None):
             return
-        self._zombie_workers = [w for w in self._zombie_workers if w.isRunning()]
+        standard_state.reap(self)
         collision_ids, suggested, collision_seconds = result
         if self._coll_worker:
-            self._coll_worker.deleteLater()
-            self._coll_worker = None
+            standard_state.retire(self, "_coll_worker")
+        if not standard_state.current_generation(self, get_active_profile()): return
         # Merge: collision/near_miss take priority; keep existing overlap flags
         self._collision_ids = {**self._collision_ids, **collision_ids}
         if self._current_routes and self._collision_ids:
@@ -1899,6 +2013,7 @@ class MainWindow(QMainWindow):
             )
         n_coll = sum(1 for v in collision_ids.values() if v == 'collision')
         n_near = sum(1 for v in collision_ids.values() if v == 'near_miss')
+        self._clearance_status = standard_state.CheckStatus.FLAGGED if n_coll or n_near else standard_state.CheckStatus.PASSED
         total_passes = sum(r.total_passes for r in self._current_routes)
         total_conns  = sum(len(r.connections) for r in self._current_routes)
         is_mf = any(getattr(r,'_meshflow_diagnostics',None) is not None for r in self._current_routes)
@@ -1921,15 +2036,17 @@ class MainWindow(QMainWindow):
         if getattr(self, "_closing", False): return
         if self.sender() is not getattr(self, "_coll_worker", None):
             return
-        self._zombie_workers = [w for w in self._zombie_workers if w.isRunning()]
+        standard_state.reap(self)
         if self._coll_worker:
-            self._coll_worker.deleteLater()
-            self._coll_worker = None
+            standard_state.retire(self, "_coll_worker")
+        if not standard_state.current_generation(self, get_active_profile()): return
         total_passes = sum(r.total_passes for r in self._current_routes) if self._current_routes else 0
         total_conns  = sum(len(r.connections) for r in self._current_routes) if self._current_routes else 0
         self.statusBar().showMessage(
             f'Path generation complete  —  {total_passes} passes, {total_conns} connections.'
             '  ⚠ Collision check failed (see details).')
+        self._clearance_failed = True
+        self._clearance_status = standard_state.CheckStatus.FAILED
         print(f'SmartGrid collision check failed: {msg}', flush=True)
         QMessageBox.warning(self, 'Collision check failed',
             'The collision check could not complete — the path has been generated '
@@ -1937,7 +2054,7 @@ class MainWindow(QMainWindow):
             f'Reason: {msg.splitlines()[0]}')
 
     def _refresh_route_display(self) -> None:
-        if self._viewer is None or not self._current_routes:
+        if self._closing or self._viewer is None or not self._current_routes:
             return
         needs_normals = (
             self._ribbon.is_show_arrows()
@@ -1948,11 +2065,14 @@ class MainWindow(QMainWindow):
                 for p in route.passes
             )
         )
-        if needs_normals and self._norm_worker is None:
+        if needs_normals and self._norm_worker is None and standard_state.current_generation(self, get_active_profile()) and standard_state.busy(self):
+            self._norm_pending=True
+        if needs_normals and self._norm_worker is None and standard_state.current_generation(self, get_active_profile()) and not standard_state.busy(self):
             self.statusBar().showMessage('Computing orientations…')
             self._norm_worker = _NormalsWorker(
                 self._current_routes, self._model.data.trimesh_mesh)
-            self._norm_worker.done.connect(self._on_normals_ready)
+            self._norm_worker.done.connect(self._on_normals_ready, Qt.ConnectionType.QueuedConnection)
+            self._norm_worker.error.connect(self._on_normals_error, Qt.ConnectionType.QueuedConnection)
             self._norm_worker.start()
             return   # redraw triggered by _on_normals_ready
         self._viewer.show_route(
@@ -1963,17 +2083,34 @@ class MainWindow(QMainWindow):
         )
 
     def _on_normals_ready(self) -> None:
-        if getattr(self, "_closing", False): return
-        if self.sender() is not getattr(self, "_norm_worker", None):
-            return
-        if self._norm_worker:
-            self._norm_worker.deleteLater()
-            self._norm_worker = None
+        if self._closing or self.sender() is not self._norm_worker: return
+        worker = self._norm_worker
+        standard_state.retire(self, '_norm_worker')
+        if not standard_state.current_generation(self, get_active_profile()): return
+        if len(worker.original) != len(self._current_routes) or any(a is not b for a,b in zip(worker.original,self._current_routes)): return
+        for route, result in zip(self._current_routes, worker._routes):
+            for p, q in zip(route.passes, result.passes):
+                p.normals, p.tangent = q.normals, q.tangent
         self.statusBar().showMessage('Orientations ready.')
         self._refresh_route_display()
 
+    def _on_normals_error(self, message):
+        if self._closing or self.sender() is not self._norm_worker: return
+        standard_state.retire(self, '_norm_worker')
+        self.statusBar().showMessage('Orientation calculation failed: '+message)
+
+    def _generation_error_slot(self, message):
+        if self.sender() is self._worker and not self._closing:
+            self._on_route_error(message)
+
     def _on_route_error(self, message: str) -> None:
         if getattr(self, "_closing", False): return
+        self._route_generation_key = None
+        self._current_routes = []
+        self._coverage_result = self._coverage_context = None
+        if self._viewer is not None:
+            self._viewer.clear_route()
+            self._viewer.clear_coverage()
         self._ribbon.set_generating(False)
         if self._worker:
             try:
@@ -1981,8 +2118,7 @@ class MainWindow(QMainWindow):
                 self._worker.error.disconnect()
             except RuntimeError:
                 pass
-            self._worker.deleteLater()
-            self._worker = None
+            standard_state.retire(self, "_worker")
         if self._coll_worker:
             try:
                 self._coll_worker.finished.disconnect()
@@ -2004,7 +2140,7 @@ class MainWindow(QMainWindow):
         self.statusBar().showMessage('Generation failed.')
 
     def _clear_paths(self) -> None:
-        if getattr(self, "_factory_active", False):
+        if getattr(self, "_closing", False) or getattr(self, "_factory_active", False):
             return
         if self._worker or self._load_worker:
             return
@@ -2029,12 +2165,16 @@ class MainWindow(QMainWindow):
                 pass
             self._zombie_workers.append(self._norm_worker)
             self._norm_worker = None
-        self._zombie_workers = [w for w in self._zombie_workers if w.isRunning()]
+        standard_state.reap(self)
         self._coverage_result = None
         self._coverage_context = None
+        self._norm_pending = False
         self._current_routes = []
         self._collision_ids = {}
         self._last_params = None
+        self._route_generation_key = None
+        self._clearance_failed = False
+        self._clearance_status = standard_state.CheckStatus.NOT_REQUIRED
         if self._viewer is None:
             return
         self._viewer.clear_coverage()
@@ -2215,6 +2355,11 @@ class MainWindow(QMainWindow):
     # ------------------------------------------------------------------
 
     def _export_full_pack(self) -> None:
+        problem = standard_state.export_problem(self, get_active_profile(), motion=True)
+        if problem:
+            QMessageBox.warning(self, "Export unavailable", problem)
+            return
+        token = standard_state.export_token(self, get_active_profile())
         if getattr(self, "_factory_active", False):
             return
         if self._worker or self._load_worker or self._coll_worker:
@@ -2238,6 +2383,10 @@ class MainWindow(QMainWindow):
             dlg.setWindowTitle('Full Pack — OLP Spray Speed')
             if dlg.exec() != QDialog.DialogCode.Accepted:
                 return
+            problem = standard_state.export_problem(self, get_active_profile(), token, motion=True)
+            if problem:
+                QMessageBox.warning(self, "Export unavailable", problem)
+                return
             _, speed_mode, custom_speed = dlg.values()
             if speed_mode == 'auto':
                 speeds_map = {(id(route), p.id): _compute_dynamic_speeds(p.points)
@@ -2248,6 +2397,10 @@ class MainWindow(QMainWindow):
                 olp_params = _dc_replace(params, paint_speed_mmpm=fixed)
         path, _ = QFileDialog.getSaveFileName(self, 'Export Full Pack', 'SmartGrid_FullPack.zip', 'ZIP (*.zip)')
         if not path:
+            return
+        problem = standard_state.export_problem(self, get_active_profile(), token, motion=True)
+        if problem:
+            QMessageBox.warning(self, "Export unavailable", problem)
             return
         if not path.lower().endswith('.zip'):
             path += '.zip'
@@ -2271,6 +2424,11 @@ class MainWindow(QMainWindow):
             self.statusBar().showMessage('Export failed.')
 
     def _export_json(self) -> None:
+        problem = standard_state.export_problem(self, get_active_profile(), motion=False)
+        if problem:
+            QMessageBox.warning(self, "Export unavailable", problem)
+            return
+        token = standard_state.export_token(self, get_active_profile())
         if getattr(self, "_factory_active", False):
             return
         if not self._current_routes:
@@ -2278,6 +2436,10 @@ class MainWindow(QMainWindow):
             return
         path, _ = QFileDialog.getSaveFileName(self, 'Export JSON', '', 'JSON (*.json)')
         if not path:
+            return
+        problem = standard_state.export_problem(self, get_active_profile(), token, motion=False)
+        if problem:
+            QMessageBox.warning(self, "Export unavailable", problem)
             return
         if not path.lower().endswith('.json'):
             path += '.json'
@@ -2294,6 +2456,11 @@ class MainWindow(QMainWindow):
                 self.statusBar().showMessage('Export failed.')
 
     def _export_csv(self) -> None:
+        problem = standard_state.export_problem(self, get_active_profile(), motion=False)
+        if problem:
+            QMessageBox.warning(self, "Export unavailable", problem)
+            return
+        token = standard_state.export_token(self, get_active_profile())
         if getattr(self, "_factory_active", False):
             return
         if not self._current_routes:
@@ -2301,6 +2468,10 @@ class MainWindow(QMainWindow):
             return
         path, _ = QFileDialog.getSaveFileName(self, 'Export CSV', '', 'CSV (*.csv)')
         if not path:
+            return
+        problem = standard_state.export_problem(self, get_active_profile(), token, motion=False)
+        if problem:
+            QMessageBox.warning(self, "Export unavailable", problem)
             return
         if not path.lower().endswith('.csv'):
             path += '.csv'
@@ -2323,6 +2494,11 @@ class MainWindow(QMainWindow):
             dlg.save_settings()
 
     def _export_mesh(self) -> None:
+        problem = standard_state.export_problem(self, get_active_profile(), motion=False)
+        if problem:
+            QMessageBox.warning(self, "Export unavailable", problem)
+            return
+        token = standard_state.export_token(self, get_active_profile())
         if getattr(self, "_factory_active", False):
             return
         if not self._current_routes:
@@ -2330,6 +2506,10 @@ class MainWindow(QMainWindow):
             return
         path, _ = QFileDialog.getSaveFileName(self, 'Export Mesh', '', 'STL (*.stl)')
         if not path:
+            return
+        problem = standard_state.export_problem(self, get_active_profile(), token, motion=False)
+        if problem:
+            QMessageBox.warning(self, "Export unavailable", problem)
             return
         if not path.lower().endswith('.stl'):
             path += '.stl'
@@ -2355,6 +2535,11 @@ class MainWindow(QMainWindow):
     }
 
     def _export_olp(self) -> None:
+        problem = standard_state.export_problem(self, get_active_profile(), motion=False)
+        if problem:
+            QMessageBox.warning(self, "Export unavailable", problem)
+            return
+        token = standard_state.export_token(self, get_active_profile())
         if getattr(self, "_factory_active", False):
             return
         if self._worker or self._load_worker or self._coll_worker:
@@ -2373,17 +2558,26 @@ class MainWindow(QMainWindow):
                 rdlg = OrientationReportDialog(report, self)
                 if rdlg.exec() != QDialog.DialogCode.Accepted:
                     return
+                if standard_state.export_problem(self, get_active_profile(), token): return
 
         profile_speed = spray_speed_mmpm(profile) if profile is not None else None
         dlg = _OlpExportDialog(self._OLP_FORMATS, profile_speed_mmpm=profile_speed, parent=self)
         if dlg.exec() != QDialog.DialogCode.Accepted:
             return
 
+        problem = standard_state.export_problem(self, get_active_profile(), token, motion=False)
+        if problem:
+            QMessageBox.warning(self, "Export unavailable", problem)
+            return
         fmt_label, speed_mode, custom_speed = dlg.values()
         fmt_key, file_filter, ext = self._OLP_FORMATS[fmt_label]
 
         path, _ = QFileDialog.getSaveFileName(self, f'Export {fmt_label}', '', file_filter)
         if not path:
+            return
+        problem = standard_state.export_problem(self, get_active_profile(), token, motion=fmt_key != 'cad_dxf')
+        if problem:
+            QMessageBox.warning(self, "Export unavailable", problem)
             return
         if not path.lower().endswith(ext):
             path += ext
@@ -2425,6 +2619,11 @@ class MainWindow(QMainWindow):
         app.meshflow.export_gate.enforce_export_gate before any exporter
         function is called — there is no code path from a mesh_flow route to
         a written robot-executable file that skips this gate."""
+        problem = standard_state.export_problem(self, get_active_profile(), motion=False)
+        if problem:
+            QMessageBox.warning(self, "Export unavailable", problem)
+            return
+        token = standard_state.export_token(self, get_active_profile())
         if not self._current_routes:
             QMessageBox.warning(self, 'Nothing to export', 'Generate a Mesh Flow path first.')
             return
@@ -2436,6 +2635,10 @@ class MainWindow(QMainWindow):
 
         dlg = _OlpExportDialog(self._OLP_FORMATS, profile_speed_mmpm=None, parent=self)
         if dlg.exec() != QDialog.DialogCode.Accepted:
+            return
+        problem = standard_state.export_problem(self, get_active_profile(), token, motion=False)
+        if problem:
+            QMessageBox.warning(self, "Export unavailable", problem)
             return
         fmt_label, speed_mode, custom_speed = dlg.values()
         fmt_key, file_filter, ext = self._OLP_FORMATS[fmt_label]
@@ -2473,6 +2676,10 @@ class MainWindow(QMainWindow):
 
         path, _ = QFileDialog.getSaveFileName(self, f'Export {fmt_label}', '', file_filter)
         if not path:
+            return
+        problem = standard_state.export_problem(self, get_active_profile(), token, motion=fmt_key != 'cad_dxf')
+        if problem:
+            QMessageBox.warning(self, "Export unavailable", problem)
             return
         if not path.lower().endswith(ext):
             path += ext

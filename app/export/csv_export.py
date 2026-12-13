@@ -28,6 +28,7 @@ Waypoints exported:
   existing first/last points of every pass already in the data.
 """
 from __future__ import annotations
+from app.export.transactions import transactional_export
 import csv
 
 import numpy as np
@@ -83,6 +84,7 @@ def _write_metadata(f, params: GenerationParams) -> None:
     ]) + '\n')
 
 
+@transactional_export()
 def export_route_csv(
     routes: list[PaintRoute],
     filepath: str,

@@ -5,6 +5,7 @@ markers. These are visualization meshes, not a Boolean-unioned solid or a robot
 program. The original workpiece and all connector geometry are excluded.
 """
 from __future__ import annotations
+from app.export.transactions import transactional_export
 
 import numpy as np
 import trimesh
@@ -17,6 +18,7 @@ _DEFAULT_TUBE_RADIUS_MM = DEFAULT_PATH_DIAMETER_MM / 2.0
 _WAYPOINT_RADIUS_MM = DEFAULT_WAYPOINT_DIAMETER_MM / 2.0
 
 
+@transactional_export()
 def export_route_mesh(
     routes: list[PaintRoute],
     filepath: str,

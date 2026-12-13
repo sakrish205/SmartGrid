@@ -73,6 +73,8 @@ def _make_fake_window(selected_regions: set[str]) -> QWidget:
     win._on_route_ready = lambda *_a: None
     win._on_route_error = lambda *_a: None
     win._on_mesh_flow_route_ready = lambda *_a: None
+    win._accept_mesh_flow_result = lambda *_a: None
+    win._generation_error_slot = lambda *_a: None
     win.statusBar = lambda: types.SimpleNamespace(showMessage=lambda *_a: None)
     return win
 

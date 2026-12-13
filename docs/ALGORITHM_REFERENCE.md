@@ -489,3 +489,8 @@ These results do not prove global self-intersection freedom, optimum support dis
 ## 11. Current Factory C2 generation and scaling
 
 See [C2 generation algorithm](C2_ALGORITHM.md), [C2 mathematics](C2_MATHEMATICAL.md) and [transfer planning](C22_TRANSFERS.md). Automatic source detection uses metadata or a size heuristic; manual correction applies `F_new / F_old` to normalized source vertices before rebuilding geometry. The GUI publishes complete selected batches, retains a fixed-floor conflict only as an unlocked preview, and invalidates stale paths/review. See [C2 closeout](C2_CLOSEOUT.md) for implemented limits and acceptance.
+
+
+## Stabilization integration
+
+Generation mathematics is unchanged. Coverage uses captured generation inputs; stale or superseded routes cannot authorize Standard export. Factory transfer publication rejects cancelled batches.

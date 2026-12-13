@@ -77,18 +77,27 @@ def test_controller_event_filter_ignores_teardown(closing, valid):
 
 
 def test_main_waits_before_closing_both_viewports():
-    events = []
-    worker = NS(isRunning=lambda: True, wait=lambda: events.append('wait'))
-    w = NS(_closing=False, _prog_timer=NS(stop=lambda: events.append('timer')),
-           _save_view_settings=lambda: events.append('settings'), _worker=worker,
+    """Strengthened: no blocking wait, no teardown before native worker exits."""
+    from app import standard_state
+    events = []; running = [True]
+    worker = NS(isRunning=lambda: running[0], requestInterruption=lambda: events.append('interrupt'), wait=Mock())
+    timer = NS(timeout=NS(connect=lambda _:None),start=lambda _:events.append('poll-start'),stop=lambda:events.append('poll-stop'))
+    w = NS(_closing=False, _state_timer=NS(stop=lambda:events.append('state-timer')),
+           _prog_timer=NS(stop=lambda: events.append('timer')), _save_view_settings=lambda: events.append('settings'), _worker=worker,
            _load_worker=None, _coll_worker=None, _norm_worker=None, _import_worker=None,
-           _preload_worker=None, _zombie_workers=[], _factory=NS(shutdown=lambda: events.append('factory')),
-           _viewer=NS(removeEventFilter=lambda _: events.append('detach'), shutdown=lambda: events.append('standard')))
-    event = NS(accept=lambda: events.append('accept'))
-    shutdown = method('app/main_window.py', 'MainWindow', 'closeEvent',
-                      super=lambda: NS(closeEvent=lambda _: events.append('qt-close')))
-    shutdown(w, event); shutdown(w, event)
-    assert events == ['timer', 'settings', 'wait', 'factory', 'detach', 'standard', 'qt-close', 'accept']
+           _preload_worker=None, _zombie_workers=[], _factory=NS(c2_ui=NS(worker=None),shutdown=lambda: events.append('factory')),
+           _viewer=NS(removeEventFilter=lambda _: events.append('detach'), shutdown=lambda: events.append('standard')),
+           centralWidget=lambda:NS(setEnabled=lambda _:None), menuBar=lambda:NS(setEnabled=lambda _:None),
+           setAcceptDrops=lambda _:None, statusBar=lambda:NS(showMessage=lambda _:None),close=lambda:None)
+    event = NS(accept=lambda: events.append('accept'),ignore=lambda:events.append('ignore'))
+    shutdown = method('app/main_window.py', 'MainWindow', 'closeEvent', standard_state=standard_state,
+                      QTimer=lambda _:timer, super=lambda: NS(closeEvent=lambda _: events.append('qt-close')))
+    shutdown(w,event); shutdown(w,event)
+    assert events == ['state-timer','timer','settings','interrupt','ignore','poll-start','ignore']
+    worker.wait.assert_not_called()
+    running[0]=False; shutdown(w,event); shutdown(w,event)
+    assert events[-6:] == ['poll-stop','factory','detach','standard','qt-close','accept']
+    worker.wait.assert_not_called()
 
 
 def test_native_widgets_are_parented_before_creation():

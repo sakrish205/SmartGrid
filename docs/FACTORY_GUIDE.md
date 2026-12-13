@@ -171,3 +171,8 @@ No orange patch is guaranteed for an open model.
 - Any other uncertainty, INVALID, NOT_CHECKED or stale review: blocked. Unlock, correct geometry and validate again.
 
 C2 implements geometric path generation and bounded inter-workpiece transfers, not executable export. The front bumper is an open-surface candidate; do not declare a solid solely to suppress a warning. Review the complete assembly visually and obtain independent mechanical and robot-cell verification before physical use.
+
+
+## Stabilization candidate behavior
+
+Bulk region edits preserve fields not explicitly changed. If the selection or its settings change during a dialog, reopen the dialog. Export requests are revalidated after destination selection. Existing geometric-only restrictions remain.

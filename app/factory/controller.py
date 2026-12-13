@@ -131,8 +131,8 @@ class FactoryController(QObject):
         from .layout_ui import SpinField
         form=QFormLayout(); form.setContentsMargins(0,0,0,0); form.setVerticalSpacing(2); g.add_layout(form)
         self.mode=QComboBox(); self.mode.setStyleSheet(_COMBO_CSS); self.mode.addItems(['Adaptive','Conform','Mesh Flow']); form.addRow(_row_label('Mode'),self.mode)
-        self.pitch=SpinField(self.defaults.pitch_mm,0.1,1e7); form.addRow(_row_label('Pitch'),self.pitch)
-        self.standoff=SpinField(self.defaults.standoff_mm,0.,1e7); form.addRow(_row_label('Standoff'),self.standoff)
+        self.pitch=SpinField(self.defaults.pitch_mm,0.1,1e7,focused_wheel=True); form.addRow(_row_label('Pitch'),self.pitch)
+        self.standoff=SpinField(self.defaults.standoff_mm,0.,1e7,focused_wheel=True); form.addRow(_row_label('Standoff'),self.standoff)
         self.mode.currentTextChanged.connect(lambda value: self._edit_settings('mode',value))
         self.pitch.spin.valueChanged.connect(lambda value: self._edit_settings('pitch_mm',value))
         self.standoff.spin.valueChanged.connect(lambda value: self._edit_settings('standoff_mm',value))
@@ -210,14 +210,25 @@ class FactoryController(QObject):
     def create_scene(self):
         if self.scene is None:
             from .scene import FactoryScene
-            self.scene=FactoryScene(self.activate, self.context_menu, mount_pick=self.mount_triangle, parent=self.container)
-            from .manual_scene import ManualInteraction
-            self.scene.manual_interaction=ManualInteraction(self.scene,self)
-            self.scene.apply_colors(self.window._current_colors)
-            from .layout_ui import FactorySetupPanel
-            self.setup_panel=FactorySetupPanel(self,FACTORY_STYLE)
-            from .c21_sidebars import SidebarLayout
-            self.sidebars=SidebarLayout(self)
+            try:
+                self.scene=FactoryScene(self.activate, self.context_menu, mount_pick=self.mount_triangle, parent=self.container)
+                from .manual_scene import ManualInteraction
+                self.scene.manual_interaction=ManualInteraction(self.scene,self)
+                self.scene.apply_colors(self.window._current_colors)
+                from .layout_ui import FactorySetupPanel
+                self.setup_panel=FactorySetupPanel(self,FACTORY_STYLE)
+                from .c21_sidebars import SidebarLayout
+                self.sidebars=SidebarLayout(self)
+            except Exception:
+                # Never leave a partially initialized scene as the next mode's owner.
+                if self.scene is not None:
+                    self.scene.shutdown()
+                    self.scene.deleteLater()
+                if self.setup_panel is not None: self.setup_panel.deleteLater()
+                self.scene=self.setup_panel=self.sidebars=None
+                self.panel.setParent(self.container)
+                if self.container_layout.indexOf(self.panel)<0: self.container_layout.addWidget(self.panel)
+                raise
         return self.scene
 
     def configure_factory_settings(self, checked=False):
@@ -262,7 +273,7 @@ class FactoryController(QObject):
         self.request_files(paths)
 
     def request_files(self, paths):
-        if self.busy or not paths: return
+        if self.closing or self.busy or not paths: return
         if self.workspace.layout_locked:
             QMessageBox.information(self.window,'Factory arrangement','Unlock positions in Factory Setup before loading more models.'); return
         paths=list(dict.fromkeys(paths))
@@ -297,17 +308,18 @@ class FactoryController(QObject):
                         raise ValueError(f'Unavailable or unsupported source file: {path}')
                     if axis.currentIndex() not in (0,1,2) or not 1<=quantity.value()<=99:
                         raise ValueError('Choose valid quantity and up-axis')
-            except ValueError as exc:
+            except (ValueError, OSError) as exc:
                 QMessageBox.warning(dialog,'Import settings',str(exc)); return
             dialog.accept()
         buttons.accepted.connect(accept_import); buttons.rejected.connect(dialog.reject); layout.addWidget(buttons)
         dialog.resize(650,min(580,130+50*len(rows)))
         if dialog.exec()!=QDialog.DialogCode.Accepted: return
         requests=[ImportRequest(p,q.value(),a.currentIndex(),"AUTO") for p,q,a in rows]
-        self.start_import(requests)
+        try: self.start_import(requests)
+        except Exception as exc: QMessageBox.warning(self.window, 'Import failed', str(exc))
 
     def start_import(self, requests):
-        if self.busy or self.workspace.layout_locked: return
+        if self.closing or self.busy or self.workspace.layout_locked: return
         self.errors=[]
         self._unit_cancelled=False
         worker=ImportWorker(requests,self.dependencies,self,repair=self.automatic_mesh_repair,cache=self._import_cache)
@@ -329,7 +341,15 @@ class FactoryController(QObject):
             progress.show()
         worker.progress.connect(self._progress,queued)
         worker.finished.connect(self._finished,queued)
-        self.refresh(); worker.start()
+        try:
+            self.refresh(); worker.start()
+        except Exception:
+            self.worker=None; worker.deleteLater()
+            if self.progress_dialog is not None:
+                self.progress_dialog.hide(); self.progress_dialog.deleteLater(); self.progress_dialog=None
+            self._pending_unit_request=None; self._unit_replacement=False
+            self.refresh()
+            raise
 
     def change_source_unit(self,requested):
         w=self.workspace
@@ -506,7 +526,7 @@ class FactoryController(QObject):
             self.window.statusBar().showMessage('Cancelling after current native loading operation…')
 
     def shutdown(self):
-        if self.closing: return
+        if getattr(self, "_shutdown_complete", False): return
         self.closing=True
         viewport, self._list_viewport = self._list_viewport, None
         if viewport is not None and isValid(viewport):
@@ -521,6 +541,7 @@ class FactoryController(QObject):
         if self.progress_dialog is not None: self.progress_dialog.hide()
         if getattr(self,"c2_ui",None) is not None: self.c2_ui.shutdown()
         if self.scene: self.scene.shutdown()
+        self._shutdown_complete=True
 
     def eventFilter(self,obj,event):
         if self.closing or not isValid(self.list):
@@ -580,7 +601,7 @@ class FactoryController(QObject):
         menu.exec(self.list.viewport().mapToGlobal(pos))
 
     def _edit_settings(self,key,value):
-        if self.busy: return
+        if self.busy or self.closing: return
         # Mixed is a presentation sentinel, never a model parameter.
         if value == 'Mixed' or (key in ('pitch_mm','standoff_mm') and (value<0 or (key=='pitch_mm' and value<=0))):
             self.refresh(); return
@@ -1024,7 +1045,9 @@ class FactoryController(QObject):
         dialog.exec()
 
     def perform_action(self,action):
-        if self.busy: return
+        if self.busy or self.closing: return
+        from .region_edits import selection_token
+        token=selection_token(self.workspace)
         ids=tuple(m.model_id for m in self.workspace.ordered_models() if m.model_id in self.workspace.selected_ids)
         m=self.workspace.active
         if action=='Rename' and m and len(ids)==1:
@@ -1032,6 +1055,8 @@ class FactoryController(QObject):
             layout=QVBoxLayout(dialog); layout.addWidget(QLabel('Name:')); field=QLineEdit(m.name); layout.addWidget(field)
             buttons=QDialogButtonBox(QDialogButtonBox.StandardButton.Ok|QDialogButtonBox.StandardButton.Cancel); layout.addWidget(buttons)
             def apply_name():
+                if self.busy or self.closing or selection_token(self.workspace)!=token:
+                    QMessageBox.warning(dialog,'Workpiece changed','Reopen the dialog to retry.'); return
                 try: self.workspace.rename(m.model_id,field.text())
                 except ValueError as exc: QMessageBox.warning(dialog,'Invalid name',str(exc)); return
                 dialog.accept()
@@ -1045,6 +1070,7 @@ class FactoryController(QObject):
             elif ids: self.workspace.isolate_many(ids)
         elif action=='Remove' and ids:
             if QMessageBox.question(self.window,'Remove Workpieces',f'Remove {len(ids)} selected workpiece(s)?')!=QMessageBox.StandardButton.Yes: return
+            if self.busy or self.closing or selection_token(self.workspace)!=token: return
             for mid in ids: self.scene.remove_workpiece(mid); self.workspace.remove(mid)
         else: return
         self.rearrange()

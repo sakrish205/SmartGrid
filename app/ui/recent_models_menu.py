@@ -3,7 +3,7 @@ import os
 from collections import Counter
 from PySide6.QtCore import QSettings
 from PySide6.QtWidgets import QMenu
-from app.recent_models import clean_paths, ordered_paths, remember, toggle_pin, PIN_LIMIT
+from app.recent_models import clean_paths, ordered_paths, remember, toggle_pin, PIN_LIMIT, path_status
 
 _PREFIX = 'recent_models/v1/'
 
@@ -56,15 +56,15 @@ class RecentModelsMenu(QMenu):
 
     def remove_missing(self):
         paths, pins = self._read()
-        self._write([p for p in paths if os.path.isfile(p)],
-                    [p for p in pins if os.path.isfile(p)])
+        self._write([p for p in paths if path_status(p) != 'missing'],
+                    [p for p in pins if path_status(p) != 'missing'])
 
     def _toggle_pin(self, path):
         paths, pins = self._read()
         self._write(paths, toggle_pin(pins, path))
 
     def _open_if_present(self, path):
-        if os.path.isfile(path):
+        if path_status(path) == 'available':
             self._open_model(path)
         else:
             self.refresh()
@@ -85,10 +85,11 @@ class RecentModelsMenu(QMenu):
         missing = False
         for path in paths:
             pinned = os.path.normcase(path) in pin_keys
-            exists = os.path.isfile(path)
-            missing |= not exists
+            status = path_status(path)
+            exists = status == 'available'
+            missing |= status == 'missing'
             label = ('★ ' if pinned else '') + self._label(path, counts)
-            action = self.addAction(label + ('' if exists else ' (missing)'))
+            action = self.addAction(label + ('' if exists else f' ({status})'))
             action.setToolTip(path)
             action.setStatusTip(path)
             action.setEnabled(exists)

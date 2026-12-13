@@ -5,6 +5,7 @@ robot programs. Cell frames, process recipes, configuration and physical motion
 limits require independent verification. Generated waypoints are not replanned.
 """
 from __future__ import annotations
+from app.export.transactions import transactional_export
 import csv
 import math
 import os
@@ -235,6 +236,7 @@ def _get_tcp_orientation(
     return q_wxyz, wpr, abc
 
 
+@transactional_export()
 def export_robodk(
     routes: list[PaintRoute],
     filepath: str,
@@ -267,6 +269,7 @@ def export_robodk(
                     writer.writerow(row)
 
 
+@transactional_export()
 def export_vc(
     routes: list[PaintRoute],
     filepath: str,
@@ -321,6 +324,7 @@ def export_vc(
                         seq += 1
 
 
+@transactional_export()
 def export_delmia_apt(
     routes: list[PaintRoute],
     filepath: str,
@@ -380,6 +384,7 @@ def export_delmia_apt(
         f.write('FINI\n')
 
 
+@transactional_export()
 def export_gcode(
     routes: list[PaintRoute],
     filepath: str,
@@ -437,6 +442,7 @@ def export_gcode(
         f.write('%\n')
 
 
+@transactional_export()
 def export_abb_rapid(
     routes: list[PaintRoute],
     filepath: str,
@@ -530,6 +536,7 @@ def export_abb_rapid(
         f.write('ENDMODULE\n')
 
 
+@transactional_export()
 def export_fanuc_ls(
     routes: list[PaintRoute],
     filepath: str,
@@ -702,6 +709,7 @@ def export_fanuc_ls(
         f.write('/END\n')
 
 
+@transactional_export(companions=(".tid", ".tip"))
 def export_durr(
     routes: list[PaintRoute],
     filepath: str,
@@ -812,6 +820,7 @@ def export_durr(
         f.write('\n'.join(tip_lines) + '\n')
 
 
+@transactional_export()
 def export_cad_dxf(
     routes: list[PaintRoute],
     filepath: str,

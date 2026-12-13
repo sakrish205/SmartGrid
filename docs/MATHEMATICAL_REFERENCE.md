@@ -207,3 +207,8 @@ VALID without findings permits normal eligibility; UNCERTAIN with only explicit 
 The frozen baseline passed 319 targeted and 711 full strict Windows tests. Read [release evidence](RELEASE_HISTORY.md#phase-b-scope-freeze--10-december-2026) for the exact test conditions and real-model limitations.
 
 C2 implements bounded geometric transfer planning and known polyline lengths, not globally optimal cell-wide routing. See [C2 mathematics](C2_MATHEMATICAL.md) and [transfer planning](C22_TRANSFERS.md). Trigger timing, robot kinematics, full tool swept volume and coating deposition are **not implemented Factory mathematics**. Keep proposed equations labelled as proposals until their implementation and regression evidence exist. See [Phase C handover](PHASE_C_HANDOVER.md).
+
+
+## Identity invariant
+
+A route and its coverage context must refer to the same captured geometry and generation parameters. Changing these inputs invalidates export eligibility; no change to existing numerical formulas is intended.

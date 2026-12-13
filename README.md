@@ -34,6 +34,68 @@ Everything runs locally after setup. No cloud service is required.
 
 **Two workspaces, one planning engine.** Standard handles a single workpiece; Factory handles independent models, virtual mounting, multi-workpiece path previews and geometric transfers. Factory executable output remains unavailable.
 
+## Table of Contents
+
+[Architecture](#architecture) · [Repository Structure](#repository-structure) · [Get started](#get-started) · [Factory](#factory-mode--from-multiple-parts-to-a-cell-preview) · [Path modes](#four-ways-to-follow-a-surface) · [Exports](#take-your-path-further) · [Development Notes](#development-notes) · [Known Issues and Limitations](#known-issues-and-limitations)
+
+## Architecture
+
+The Windows desktop application uses PySide6 for controls and PyVista/VTK for visualization. NumPy, SciPy, Trimesh and Gmsh provide numerical geometry and CAD import. Standard and Factory own independent workspace state; both reuse the existing planning service. Qt workers perform expensive operations and publish results to the GUI. Factory uses revision-based route and transfer identities; Standard export guards compare generation inputs and reject conflicting operations.
+
+```mermaid
+flowchart LR
+    UI[Qt main window] -->|owns| S[Standard workspace]
+    UI -->|owns| F[Factory workspace]
+    S -->|requests| G[Shared generation service]
+    F -->|requests| G
+    G -->|returns| R[Routes and coverage]
+    R -->|renders| V[VTK viewer]
+    R -->|checks| E[Export guards and writers]
+```
+
+```mermaid
+flowchart LR
+    I[Geometry and settings] -->|capture| J[Generation job]
+    J -->|publish| R[Route results]
+    R -->|validate| E[Eligible export]
+    I -->|changes invalidate| E
+```
+
+## Repository Structure
+
+```text
+app/
+  mesh/        Import, units and preprocessing
+  path/        Shared generators, route models and coverage
+  meshflow/    Global planning and export gates
+  factory/     Workpieces, fixtures, scheduling and transfers
+  export/      Neutral, geometry and OLP writers
+  project/     Experimental storage and action core
+  robot/       Local robot settings
+  reference/   Reference-program parsing
+  ui/          Ribbon, dialogs and viewers
+  main_window.py
+  standard_state.py
+ tests/        Automated regression suite
+ docs/         User and engineering references
+```
+
+## Dependencies and Integration
+
+No external service, API server, message broker or cloud account is required at runtime. Input files and export destinations are local. CAD and OLP applications are independent consumers of exported files; SmartGrid does not control a physical robot.
+
+## API Documentation
+
+There are no HTTP endpoints. The primary internal interfaces are Python functions and Qt signals, not a supported public SDK.
+
+| Interface | Role |
+|---|---|
+| `app/path/generation_service.py` | Shared Adaptive, Conform and Mesh Flow orchestration |
+| `app/factory/workspace.py` | Workpiece identity, settings and placement |
+| `app/meshflow/export_gate.py` | Motion export authorization |
+| `app/export/full_pack.py` | Transactional Standard archive publication |
+| `app/export/factory_adapter.py` | Factory geometric export adapter |
+
 ## Get started
 
 1. Install 64-bit [Python 3.12](https://www.python.org/downloads/).
@@ -247,9 +309,11 @@ Your settings are remembered. Coincident waypoint positions share a marker. STL 
 
 Use the saved profile, a fixed custom speed or opt-in curvature-based Auto (400–500 mm/s). New profiles use a nominal 450 mm/s default; existing saved values are retained. Auto is a geometric estimate, not a validated motion limit. Neutral exports preserve generation-time metadata; OLP overrides are separate.
 
-## Built with care, tested in stages
+## Development Notes
 
-The retained Plan D preview passed **959/959 strict Windows tests** after rollback (47.39 s). The owner accepted all ten subsequent UI checks. The corrected UI build requires a fresh full strict Windows run before publication; the expected suite contains 960 tests. See [release history](docs/RELEASE_HISTORY.md#plan-d-retained-preview) for the evidence and publication gate. The 500 MB import benchmark remains outstanding.
+### Built with care, tested in stages
+
+The retained Plan D preview passed **959/959 strict Windows tests** after rollback (47.39 s). The owner accepted all ten subsequent UI checks. The published UI baseline passed 960 strict Windows tests in 65.28 seconds. The state-audit candidate requires a new native regression run. See [release history](docs/RELEASE_HISTORY.md#plan-d-retained-preview) for the evidence and publication gate. The 500 MB import benchmark remains outstanding.
 
 These are geometric development results, not a safety certification. See the [release history](docs/RELEASE_HISTORY.md) for evidence and limitations. The counts below are historical.
 
@@ -270,13 +334,21 @@ V6 final          ████████████████████�
 
 Use `tests/` explicitly to avoid collecting archived backup tests. Optional private reference data is not needed to run SmartGrid and must not be committed.
 
-## Know the limits
+## Known Issues and Limitations
+
+See the [state audit register](docs/STATE_AUDIT_REGISTER.md) for candidate corrections and outstanding verification. Complete project restoration is deferred.
+
+### Know the limits
 
 SmartGrid is a geometric planning tool, not a certified robot controller. Coverage, nozzle clearance and orientation checks do not establish reachability, joint limits, fixture clearance, coating thickness or safe controller motion. Actual spray trigger timing, external OLP import and physical robot execution require independent validation.
 
 Never execute unvalidated robot output.
 
-## Under the hood
+## Additional Documentation
+
+[User guide](docs/USER_GUIDE.md) · [Factory guide](docs/FACTORY_GUIDE.md) · [State machine reference](docs/STATE_MACHINE_REFERENCE.md) · [Algorithm reference](docs/ALGORITHM_REFERENCE.md) · [Release history](docs/RELEASE_HISTORY.md)
+
+### Under the hood
 
 Python · PySide6 · PyVista/VTK · NumPy/SciPy · Trimesh · Gmsh
 
@@ -285,3 +357,6 @@ Explore the [technical reference](docs/TECHNICAL_REFERENCE.md) for algorithms, s
 ---
 
 Apache-2.0 — © 2026 Saketha Krishna B S. Verify the intended license file before redistribution.
+
+
+Stabilization candidate: shared route identity and export checks, deferred worker retirement, explicit Factory field edits and staged file writes. The local targeted suite recorded 333 passes, one skip and four deselections; full Windows acceptance and independent CAD/OLP qualification remain required. See [audit register](docs/STATE_AUDIT_REGISTER.md).

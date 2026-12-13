@@ -30,3 +30,8 @@ Independent aggregate review and executable trajectory qualification need explic
 - Separate performance benchmark for a 500 MB import, including load time, peak memory, cancellation and rescaling responsiveness; no performance target or result is asserted yet.
 
 C2 is a functional geometric preview baseline, not a mechanically engineered cell or certified robot program. Publication is a separate owner-authorized action.
+
+
+## Stabilization handover
+
+The candidate adds route/worker/export guards without restoring discontinued full project integration. Native GUI, external format qualification and remaining architecture work are recorded in STATE_AUDIT_REGISTER.md.

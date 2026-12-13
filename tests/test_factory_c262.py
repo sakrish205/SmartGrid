@@ -236,7 +236,8 @@ def test_standard_same_scale_confirms_without_geometry_reload():
     s = NS(_factory_active=False, _closing=False, _model=NS(data=data),
            _worker=None, _load_worker=None, _present_standard_source_unit=Mock(),
            statusBar=lambda:status, _clear_paths=Mock(), _start_load_worker=Mock())
-    cb = method('app/main_window.py', 'MainWindow', '_change_standard_source_unit')
+    from app import standard_state
+    cb = method('app/main_window.py', 'MainWindow', '_change_standard_source_unit', standard_state=standard_state)
     mesh = data.trimesh_mesh
     cb(s, 'mm')
     assert data.unit_resolution.verified and data.trimesh_mesh is mesh

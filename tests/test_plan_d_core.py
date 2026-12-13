@@ -1,3 +1,4 @@
+from contextlib import closing
 import json
 import sqlite3
 from dataclasses import replace
@@ -39,13 +40,13 @@ def test_failed_transaction_and_conflict(tmp_path):
 def test_corrupt_asset(tmp_path):
     p=tmp_path/'p.sgproj';a=tmp_path/'asset';a.write_bytes(b'1234');h=store.digest_file(a)
     s=store.Snapshot.capture(str(uuid4()),'standard',0,{},[h]);store.create(p,s,{h:a})
-    with sqlite3.connect(p) as c:c.execute('UPDATE chunks SET payload=?',(b'0000',))
+    with closing(sqlite3.connect(p)) as c, c:c.execute('UPDATE chunks SET payload=?',(b'0000',))
     with pytest.raises(store.ProjectError,match='integrity'):store.read(p)
 
 
 def test_reject_trigger(tmp_path):
     p=tmp_path/'p.sgproj';s=store.Snapshot.capture(str(uuid4()),'standard',0,{});store.create(p,s,{})
-    with sqlite3.connect(p) as c:c.execute('CREATE TRIGGER bad AFTER UPDATE ON project BEGIN SELECT 1; END')
+    with closing(sqlite3.connect(p)) as c, c:c.execute('CREATE TRIGGER bad AFTER UPDATE ON project BEGIN SELECT 1; END')
     with pytest.raises(store.ProjectError,match='schema'):store.read(p)
 
 
@@ -53,7 +54,7 @@ def test_asset_cleanup(tmp_path):
     p=tmp_path/'p.sgproj';a=tmp_path/'asset';a.write_bytes(b'1234');h=store.digest_file(a)
     s=store.Snapshot.capture(str(uuid4()),'standard',0,{},[h]);store.create(p,s,{h:a})
     s2=replace(s,revision=1,assets=());store.save(p,s2,{},0);assert store.read(p)==s2
-    with sqlite3.connect(p) as c:assert c.execute('SELECT count(*) FROM chunks').fetchone()==(0,)
+    with closing(sqlite3.connect(p)) as c, c:assert c.execute('SELECT count(*) FROM chunks').fetchone()==(0,)
 
 
 def test_action_isolation_and_save_order(tmp_path):

@@ -469,3 +469,8 @@ See the [Phase C handover](PHASE_C_HANDOVER.md) for planned integration interfac
 ## Current Factory C2 integration
 
 `generation_service.py` is shared by Standard and Factory; `c1_state.py`, `c2_snapshots.py`, `c2_routes.py`, `c2_gui.py` and `c22_transfers.py` own revision-bound jobs, results and transfers. Source-unit changes use `units.py`, `unit_detector.py`, `importer.py`, `controller.py`, `workspace.py` and `scene.py`. The complete selected batch is staged, then committed with rollback; old actors are hidden and made nonpickable before publication, with cleanup retry on failure. GUI signals are queued, and stale/cancelled results are rejected. Fixed-floor conflicts stay editable and cannot be approved; no unit-confidence confirmation gate remains. The 500 MB import benchmark is outstanding. See [C2 technical notes](C2_TECHNICAL.md) and [C2 closeout](C2_CLOSEOUT.md).
+
+
+## Stabilization candidate
+
+`app.standard_state` owns shared Standard route-key, worker-retirement and export predicates. `app.factory.region_edits` checks selection identity and applies explicit fields. `app.export.transactions` stages standalone files beside their destination and rolls back companion replacements on failure. Existing Factory C1/C2 authority is retained. See the state audit register for remaining architectural work.

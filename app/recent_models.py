@@ -40,3 +40,14 @@ def toggle_pin(pinned, path):
     if any(os.path.normcase(p) == key for p in pins):
         return [p for p in pins if os.path.normcase(p) != key]
     return clean_paths(pins + [path])[:PIN_LIMIT]
+
+
+def path_status(path):
+    """Check metadata only. Unknown access must not be treated as deletion."""
+    import stat
+    try:
+        return 'available' if stat.S_ISREG(os.stat(path).st_mode) else 'missing'
+    except (FileNotFoundError, NotADirectoryError):
+        return 'missing'
+    except (OSError, ValueError):
+        return 'unavailable'
