@@ -50,8 +50,14 @@ def estimate_sampled_reach(mesh,ids,passes,n,d,s,pitch,geom):
     segments=np.concatenate([np.stack([p.points[:-1],p.points[1:]],axis=1) for p in passes])
     a=np.stack([segments[:,0]@d,segments[:,0]@s],axis=1);b=np.stack([segments[:,1]@d,segments[:,1]@s],axis=1)
     v=b-a;vv=np.sum(v*v,axis=1);visible=reach=0;top=geom.upper_bound(n)+1.
+    # Area-weighted sampling may select the same triangle repeatedly.
+    # Preserve its multiplicity in the denominator, but reuse identical rays.
+    hits={}
     for face,p in zip(faces,centers):
-        h=top-p@n;hit=geom.first_hit(p+n*h,-n)
+        h=top-p@n
+        key=int(face)
+        if key not in hits:hits[key]=geom.first_hit(p+n*h,-n)
+        hit=hits[key]
         if hit is None or not selected[hit[1]] or abs(hit[0]-h)>geom.eps*20:continue
         visible+=1
         q=np.array([p@d,p@s]);f=np.clip(np.divide(np.sum((q-a)*v,axis=1),vv,out=np.zeros_like(vv),where=vv>0),0,1)

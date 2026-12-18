@@ -109,19 +109,35 @@ def generate_global_route(mesh_data,regions,lane_pitch_strategy,explicit_pitch_m
     if all(a is b for a,b in zip(references,routes)):
         return _assemble(routes.copy(),geom,seen,standoff_mm,start)
     baseline=_assemble(references.copy(),geom,seen,standoff_mm,start)
-    try:
-        candidate=_assemble(routes.copy(),geom,seen,standoff_mm,start)
-        from app.path.r5_pattern import better_route
-        from app.path.r5_conform_planner import NewMotionGuard
-        from app.robot.robot_profile import get_active_profile
-        profile=mesh_data._factory_profile if hasattr(mesh_data,"_factory_profile") else get_active_profile();clearance=profile.nozzle_radius_mm if profile else 0.
-        if better_route(baseline,candidate) and NewMotionGuard(baseline,geom.mesh,clearance,geometry=geom).accepts(candidate):
-            candidate._meshflow_diagnostics['r5_global_verified']=True
-            return candidate
-    except ValueError:
-        pass
-    baseline._meshflow_diagnostics['r5_global_fallback']=True
-    return baseline
+    from app.path.r5_pattern import better_route
+    from app.path.r5_conform_planner import NewMotionGuard
+    from app.robot.robot_profile import get_active_profile
+    from app.path.face_grid_coverage import estimate_meshflow_coverage
+    from app.path.surface_hybrid import compare_reports
+    from .lane_planner import resolve_lane_pitch
+    profile=mesh_data._factory_profile if hasattr(mesh_data,"_factory_profile") else get_active_profile()
+    clearance=profile.nozzle_radius_mm if profile else 0.
+    width=resolve_lane_pitch(explicit_pitch_mm,lane_pitch_strategy)
+    accepted=references.copy();best=baseline;rejections=[];count=0
+    before=estimate_meshflow_coverage(geom.mesh,[baseline],width,standoff_mm,return_sample_hits=True)
+    guard=NewMotionGuard(baseline,geom.mesh,clearance,geometry=geom)
+    for i,route in enumerate(routes):
+        if route is references[i]:continue
+        geom.checkpoint()
+        trial=accepted.copy();trial[i]=route
+        try:
+            candidate=_assemble(trial.copy(),geom,seen,standoff_mm,start)
+            after=estimate_meshflow_coverage(geom.mesh,[candidate],width,standoff_mm,return_sample_hits=True)
+            preserve=np.array_equal(before['face_ids'],after['face_ids']) and compare_reports(before,after)
+            improved=after['percent']>before['percent'] if getattr(route,'_v753_coverage_candidate',False) else better_route(best,candidate)
+            if not preserve or not improved:raise ValueError('coverage preservation or improvement gate')
+            if not guard.accepts(candidate):raise ValueError('global motion guard')
+            accepted=trial;best=candidate;before=after;count+=1
+        except ValueError as exc:
+            rejections.append(f'{route.region_id}: {exc}')
+    best._meshflow_diagnostics.update(r5_global_verified=bool(count),r5_global_fallback=not count,v7532_accepted_regions=count,v7532_global_rejections=rejections,v7532_trial_diagnostics=[r._meshflow_diagnostics for r in routes])
+    print('Mesh Flow recovery:',count,'accepted regions;',rejections,flush=True)
+    return best
 
 
 def _assemble(routes,geom,seen,standoff_mm,start):

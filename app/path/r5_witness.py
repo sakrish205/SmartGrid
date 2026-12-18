@@ -18,14 +18,15 @@ def _unit(v):
     return v/np.maximum(np.linalg.norm(v,axis=-1,keepdims=True),1e-12)
 
 
+from app.path.conform_queries import directional_evidence
+
+
 def _first_target(locator,p,n,h,tol):
-    c=locator.core
-    t,sub,cid=c.mutable(0.),c.mutable(0),c.mutable(-1)
-    x=[0.,0.,0.]; pc=[0.,0.,0.]
-    ok=locator.loc.IntersectWithLine(p,p-n*(h+tol+1e-6),1e-8,t,x,pc,sub,cid,locator.cell)
-    if not ok or abs(np.linalg.norm(np.asarray(x)-p)-h)>tol+1e-6:
+    hit = directional_evidence(locator,p,n,h,tol)
+    if hit is None or hit[2]>tol+1e-6:
         return None
-    return np.asarray(x),int(cid)
+    # Do not expose mutable cached coordinates to callers.
+    return hit[0].copy(), hit[1]
 
 
 def _witnesses(p,n,locator,h,tol,probe):

@@ -21,12 +21,14 @@ def _unit(a):
     return a / np.maximum(np.linalg.norm(a, axis=-1, keepdims=True), 1e-12)
 
 
+from app.path.generation_cache import cached_query, generation_cache, scoped_first_surface, cached_validated_runs
+
+from app.path.conform_queries import closest_evidence, directional_evidence
+
+
 def _distance(locator, p):
-    x = [0., 0., 0.]
-    c = locator.core
-    cid, sub, d2 = c.mutable(-1), c.mutable(0), c.mutable(0.)
-    locator.loc.FindClosestPoint(p, x, locator.cell, cid, sub, d2)
-    return np.sqrt(max(0., float(d2))) if int(cid) >= 0 else np.inf
+    _, fid, distance = closest_evidence(locator, p)
+    return distance if fid >= 0 else np.inf
 
 
 def _visible(locator, p, n, tol):
@@ -34,6 +36,7 @@ def _visible(locator, p, n, tol):
     return fid >= 0 and np.linalg.norm(q-p) <= tol
 
 
+@cached_query
 def _local_target_visible(locator, tcp, target, normal):
     # Check the actual spray direction from the TCP, not from a distant plane.
     c=locator.core
@@ -231,6 +234,7 @@ def _run_validator(h, locator, probe):
     return check,dist
 
 
+@cached_validated_runs
 def _validated_runs(surface, normals, spacing, h, locator, probe, diagnostics, max_angle, *, ranges_out=None):
     """Recursively refine/recover from original slice samples, never bridge gaps.
 
@@ -338,11 +342,8 @@ def _validated_runs(surface, normals, spacing, h, locator, probe, diagnostics, m
 
 
 def _directional_clearance(locator, tcp, normal, h, tolerance):
-    c=locator.core
-    t,sub,cid=c.mutable(0.),c.mutable(0),c.mutable(-1)
-    x=[0.,0.,0.]; pc=[0.,0.,0.]
-    hit=locator.loc.IntersectWithLine(tcp,tcp-normal*(h+tolerance+1e-6),1e-8,t,x,pc,sub,cid,locator.cell)
-    return bool(hit) and abs(np.linalg.norm(np.asarray(x)-tcp)-h)<=tolerance+1e-6
+    hit = directional_evidence(locator, tcp, normal, h, tolerance)
+    return hit is not None and hit[2] <= tolerance+1e-6
 
 
 def _generate_raster(region, face_indices, mesh, up_axis,
@@ -374,6 +375,16 @@ def _generate_raster(region, face_indices, mesh, up_axis,
         visible_count=0
         from app.factory.c24_support import report
         positions=(lo+(np.arange(lane_count)+.5)*(hi-lo)/lane_count if _positions is None else _positions)
+        # Keep original projected stations and insert bounded supplementary
+        # lanes where cross-pass surface metric predicts a pitch gap.
+        # Explicit R5 trial stations must remain exactly as requested.
+        if _positions is None:
+            from app.path.surface_hybrid import choose_lanes
+            nominal_count=len(positions)
+            positions=choose_lanes(positions,low,high,exterior_normals(mesh)[ids],
+                n,s,spray_width_mm,cap=4.,min_alignment=1e-8,region=region)
+            diagnostics['surface_metric_added_lanes']=len(positions)-nominal_count
+            lane_count=len(positions)
         for lane_index,pos in enumerate(positions):
             report("Conform slicing",lane_index,len(positions))
             before=diagnostics.copy(); start_pass=len(passes); start_rejected=rejected
@@ -465,6 +476,10 @@ def _generate_raster(region, face_indices, mesh, up_axis,
     return route
 
 
+from app.path.surface_hybrid import hybrid_guard
+
+@generation_cache
+@hybrid_guard('Conform')
 def generate_improved_conform_route(region, face_indices, mesh, up_axis,
         spray_width_mm, direction_offset=0, waypoint_spacing_mm=0., standoff_mm=0.,
         direction='horizontal', *, locator=None, max_orientation_change_deg=15.):
@@ -472,7 +487,7 @@ def generate_improved_conform_route(region, face_indices, mesh, up_axis,
     args=(region,face_indices,mesh,up_axis,spray_width_mm,direction_offset,
           waypoint_spacing_mm,standoff_mm,direction)
     if locator is None and len(face_indices) and standoff_mm>0:
-        locator=FirstSurface(mesh)
+        locator=scoped_first_surface(mesh, FirstSurface)
     base=_generate_raster(*args,locator=locator,max_orientation_change_deg=max_orientation_change_deg)
     if waypoint_spacing_mm!=0 or standoff_mm<=0 or not base.passes:
         del base._r5_lane_records

@@ -648,7 +648,7 @@ class MainWindow(QMainWindow):
         self._ribbon.export_olp.connect(self._export_olp)
         self._ribbon.export_mesh.connect(self._export_mesh)
         self._ribbon.view_settings_req.connect(self._open_view_settings)
-        self._ribbon.path_mode_changed.connect(self._auto_set_direction)
+        self._ribbon.path_mode_changed.connect(self._on_path_mode_changed)
         self._ribbon.generation_inputs_changed.connect(self._invalidate_standard_if_changed)
         self._ribbon.connectors_changed.connect(self._on_connectors_changed)
 
@@ -898,7 +898,12 @@ class MainWindow(QMainWindow):
         self._viewer.clear_coverage()
         if visible:
             r=self._ensure_coverage()
-            if r is not None: self._viewer.show_coverage(self._coverage_context[0],r['states'])
+            if r is not None:
+                self._viewer.show_coverage(self._coverage_context[0],r['states'])
+            else:
+                self._coverage_action.blockSignals(True)
+                try: self._coverage_action.setChecked(False)
+                finally: self._coverage_action.blockSignals(False)
 
     def _coverage_report(self):
         if getattr(self, "_factory_active", False):
@@ -940,6 +945,8 @@ class MainWindow(QMainWindow):
                         f"Regionally excluded sampled intervals: {diag['regional_visibility_rejected_length_mm']:,.3f} mm\n"
                         f"Rejected frame TCP length: {diag['rejected_frame_tcp_length_mm']:,.3f} mm\n"
                         "Slice lengths ≠ uncovered area. Check clearance.\n")
+        elapsed = getattr(self, '_generation_elapsed', None)
+        details += (f'Generation time: {elapsed:.2f} seconds\n' if elapsed is not None else 'Generation time: unavailable\n')
         QMessageBox.information(self,'Estimated coverage',
             f"{r['algorithm']} | effective footprint {r['width']:.2f} mm\n"
             + details +
@@ -975,6 +982,10 @@ class MainWindow(QMainWindow):
         if self._viewer is None:
             return
         self._viewer.set_select_mode(active)
+        if self._coverage_action.isChecked() and self._coverage_result is not None:
+            self._show_coverage(True)
+        else:
+            self._viewer.restore_base_mesh()
         if active:
             self.statusBar().showMessage(
                 'Select Faces — click a bounding box face. Camera rotation suspended.')
@@ -1450,6 +1461,23 @@ class MainWindow(QMainWindow):
     # Bbox region selection
     # ------------------------------------------------------------------
 
+    def _on_path_mode_changed(self) -> None:
+        if self._closing or self._factory_active:
+            return
+        target = self._ribbon.get_path_target()
+        previous = getattr(self, '_last_params', None)
+        names = {'bbox': 'Boundary Box', 'adaptive': 'Adaptive',
+                 'conform': 'Conform', 'mesh_flow': 'Mesh Flow'}
+        if previous is not None and previous.path_mode != names.get(target):
+            if not self._worker and not self._load_worker:
+                self._clear_paths()
+            else:
+                self._invalidate_standard_if_changed()
+        if self._viewer is not None:
+            self._viewer.restore_base_mesh()
+        self._auto_set_direction()
+        self._sync_standard_export_controls()
+
     def _auto_set_direction(self) -> None:
         """Set H/V radio without locking (direction locking was Mesh Surface-only)."""
         self._ribbon.set_direction_enabled(not self._is_mesh_flow_mode())
@@ -1537,6 +1565,8 @@ class MainWindow(QMainWindow):
         )
 
     def _on_generate(self) -> None:
+        from time import perf_counter
+        clicked_at = perf_counter()
         from app.animation.controller import close_preview
         close_preview(self)
         if getattr(self, "_factory_active", False):
@@ -1562,6 +1592,7 @@ class MainWindow(QMainWindow):
             QMessageBox.warning(self, 'Nothing to generate', 'Select at least one paintable region.')
             return
         self._clear_paths()
+        self._generation_started_at = clicked_at
         self._last_params = self._build_params(path_target, spray_mm)
         self._route_generation_key = standard_state.generation_key(self, get_active_profile())
         self._clearance_failed = False
@@ -1745,7 +1776,13 @@ class MainWindow(QMainWindow):
                     print(f"Conform parameters: up_axis={self._up}; pitch={self._spray:g} mm; standoff={self._standoff:g} mm; direction={self._direction}; sweep_offset={self._offset}; max_orientation_change={max_angle:g} deg", flush=True)
                     for r in routes:
                         print(f"Conform {r.region_id}: {len(r.passes)} passes, {getattr(r, '_conform_rejected_chains', 0)} rejected chains; diagnostics={getattr(r, '_conform_diagnostics', {})}", flush=True)
-                    self.finished.emit(routes)
+                    from app.path.generation_service import merge_conform
+                    from app.path.collision import detect_overlaps, check_orientation
+                    merged,summary=merge_conform(routes)
+                    flags=detect_overlaps([merged])
+                    if profile: flags.update(check_orientation([merged],profile))
+                    print(f"Conform generation and merge: {perf_counter()-started:.3f}s",flush=True)
+                    self.finished.emit((merged,summary,flags))
                 except Exception as exc:
                     import traceback as _tb
                     self.error.emit(f'{type(exc).__name__}: {exc}\n{_tb.format_exc()}')
@@ -1796,11 +1833,15 @@ class MainWindow(QMainWindow):
             return
         from app.path.generation_service import merge_conform
         try:
-            merged,summary=merge_conform(routes)
+            if isinstance(routes,tuple) and len(routes)==3:
+                merged,summary,flags=routes
+            else:
+                merged,summary=merge_conform(routes)
+                flags=None
         except ValueError as exc:
             self._on_route_error(str(exc)); return
         empty=summary['empty_regions']
-        self._on_route_ready([merged])
+        self._on_route_ready([merged], precomputed_flags=flags)
         if not self._current_routes: return
         if summary['review_required']:
             print(f'Conform candidate diagnostics: {summary}. Inspect coverage and clearance before use.', flush=True)
@@ -1904,7 +1945,7 @@ class MainWindow(QMainWindow):
             f'Generating… pass {self._prog_idx} / {total}')
         self._prog_idx += 1
 
-    def _on_route_ready(self, routes: list[PaintRoute]) -> None:
+    def _on_route_ready(self, routes: list[PaintRoute], *, precomputed_flags=None) -> None:
         if getattr(self, "_closing", False): return
         if not standard_state.current_generation(self, get_active_profile()):
             self._on_route_error('Generation inputs changed; result discarded.')
@@ -1941,9 +1982,9 @@ class MainWindow(QMainWindow):
                 if self._coverage_action.isChecked(): self._show_coverage(True)
             from app.path.collision import detect_overlaps, check_orientation
             is_mf = any(getattr(r, "_meshflow_pass_faces", None) is not None for r in routes)
-            self._collision_ids = {} if is_mf else detect_overlaps(routes)
+            self._collision_ids = (dict(precomputed_flags) if precomputed_flags is not None else ({} if is_mf else detect_overlaps(routes)))
             profile = get_active_profile()
-            if profile:
+            if profile and precomputed_flags is None:
                 self._collision_ids.update(check_orientation(routes, profile))
             if is_mf:
                 self.statusBar().showMessage("Mesh Flow preview: full robot validation pending.")
@@ -1959,6 +2000,9 @@ class MainWindow(QMainWindow):
                                     show_waypoints=self._viewer._colors.get('show_waypoint_markers', 'true') == 'true',
                                     collision_ids=self._collision_ids)
             render_seconds = perf_counter()-render_start
+            started = getattr(self, "_generation_started_at", None)
+            self._generation_elapsed = None if started is None else perf_counter()-started
+            self._generation_started_at = None
             print(f"SmartGrid route display: {render_seconds:.3f}s", flush=True)
             self.statusBar().showMessage(f'Path complete: {sum(len(r.passes) for r in routes)} passes; {len(self._collision_ids)} validation flags.')
             self._ribbon.update_route_stats(routes, self._ribbon.current_unit)
@@ -2129,6 +2173,8 @@ class MainWindow(QMainWindow):
             self._on_route_error(message)
 
     def _on_route_error(self, message: str) -> None:
+        self._generation_started_at = None
+        self._generation_elapsed = None
         if getattr(self, "_closing", False): return
         self._route_generation_key = None
         self._current_routes = []
@@ -2196,6 +2242,8 @@ class MainWindow(QMainWindow):
         self._coverage_result = None
         self._coverage_context = None
         self._norm_pending = False
+        self._generation_elapsed = None
+        self._generation_started_at = None
         self._current_routes = []
         self._collision_ids = {}
         self._last_params = None

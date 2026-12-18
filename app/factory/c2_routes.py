@@ -258,7 +258,7 @@ def generate(job,cancel=lambda:False):
         elif job.mode=='Conform':
             pairs,dropped=engine.region_pairs(mesh,job.up,names,job.excluded,allow_empty=allow_empty)
             regional=engine.generate_conform(mesh,job.up,pairs,job.pitch,int(job.sweep=='CCW'),0.,
-                job.standoff,job.direction,job.angle,profile=profile,cancel=cancel)
+                job.standoff,job.direction,job.angle,profile=profile,cancel=cancel,excluded=job.excluded)
             route,summary=engine.merge_conform(regional); routes=[route]
             dropped.extend(summary['empty_regions'])
             if summary['review_required']: notes.append('Conform coverage limitations: '+str(summary))
@@ -271,7 +271,9 @@ def generate(job,cancel=lambda:False):
     # The same unmodified paint routes feed the Standard estimator. Filtering a
     # connector cannot change paint coverage. Source mesh remains whole.
     states=None; coverage=None; covered_area=None
-    requested=engine.union_ids([requested]); requested=requested[mesh.area_faces[requested]>1e-12]
+    from app.path.surface_domains import accepted_pairs
+    requested=engine.union_ids([requested]+[ids for _,ids in accepted_pairs(routes)])
+    requested=requested[mesh.area_faces[requested]>1e-12]
     progress_report("Coverage estimation")
     try:
         report=engine.estimate_route_coverage(mesh,original,job.standoff,job.pitch,job.mode,names,job.up,routes,excluded=job.excluded)

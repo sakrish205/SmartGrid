@@ -63,11 +63,13 @@ def region_pairs(mesh, up, names, excluded=(), *, allow_empty=False):
 
 
 def generate_adaptive(mesh, up, names, pitch, offset, spacing, standoff, direction,
-                      *, excluded=(), allow_empty=False, cancel=lambda: False):
+                      *, excluded=(), allow_empty=False, cancel=lambda: False,
+                      _pairs_override=None, _optimize=True):
     from app.path.adaptive_refinement import FirstSurface, generate_improved_adaptive_route
     from app.path.face_grid_generator import get_face_grid_plane_corners
     from app.ui.mesh_display_helpers import grid_sample_counts
     pairs, dropped = region_pairs(mesh, up, names, excluded, allow_empty=allow_empty)
+    if _pairs_override is not None:pairs=_pairs_override
     locator = FirstSurface(mesh)
     results = []
     for name, ids in pairs:
@@ -94,7 +96,14 @@ def generate_adaptive(mesh, up, names, pitch, offset, spacing, standoff, directi
     check_cancel(cancel)
     if not results:
         raise ValueError('No eligible Adaptive passes.')
-    return results, dropped
+    reference=(results,dropped)
+    if _optimize:
+        from app.path.surface_domains import guarded_named_candidate
+        return guarded_named_candidate(mesh,pairs,up,'Adaptive',pitch,standoff,excluded,reference,
+            lambda plan: generate_adaptive(mesh,up,names,pitch,offset,spacing,standoff,direction,
+                excluded=excluded,allow_empty=allow_empty,cancel=cancel,_pairs_override=plan,_optimize=False),
+            lambda result:[r for r,_,_ in result[0]],cancel=cancel)
+    return reference
 
 
 def merge_adaptive(routes):
@@ -108,14 +117,18 @@ def merge_adaptive(routes):
         n, t = frames[p.region_id]
         p.normals = np.tile(n, (len(p.points), 1))
         p.tangent = np.tile(t, (len(p.points), 1))
-    return [merged]
+    from app.path.surface_domains import propagate_domains
+    return [propagate_domains(routes,merged)]
 
 
+from app.path.generation_cache import generation_cache, scoped_first_surface
+
+@generation_cache
 def generate_conform(mesh, up, pairs, pitch, offset, spacing, standoff, direction,
-                     max_angle, *, profile=_UNSET, cancel=lambda: False):
+                     max_angle, *, profile=_UNSET, cancel=lambda: False, excluded=(), _optimize=True):
     from app.path.adaptive_refinement import FirstSurface
     from app.path.conform_refinement import generate_improved_conform_route
-    locator = FirstSurface(mesh)
+    locator = scoped_first_surface(mesh, FirstSurface)
     routes = []
     with profile_scope(profile):
         for name, ids in pairs:
@@ -126,6 +139,16 @@ def generate_conform(mesh, up, pairs, pitch, offset, spacing, standoff, directio
                 max_orientation_change_deg=max_angle)
             routes.append(r)
     check_cancel(cancel)
+    if _optimize:
+        from app.path.adaptive_refinement import classify_adaptive_regions
+        from app.path.surface_domains import guarded_named_candidate
+        canonical=classify_adaptive_regions(mesh,up)
+        allow_returns=all(name in canonical and np.array_equal(np.unique(ids),np.setdiff1d(canonical[name],excluded)) for name,ids in pairs)
+        with profile_scope(profile):
+            return guarded_named_candidate(mesh,pairs,up,'Conform',pitch,standoff,excluded,routes,
+                lambda plan: generate_conform(mesh,up,plan,pitch,offset,spacing,standoff,direction,max_angle,
+                    profile=profile,cancel=cancel,excluded=excluded,_optimize=False),
+                lambda result:result,allow_returns=allow_returns,cancel=cancel)
     return routes
 
 
@@ -136,11 +159,12 @@ def merge_conform(routes):
         raise ValueError('No eligible Conform passes survived sampled clearance checks. Inspect the selected regions and standoff.')
     merged = merge_improved_conform_routes(routes)
     merged._conform_generation_summary = summary
-    return merged, summary
+    from app.path.surface_domains import propagate_domains
+    return propagate_domains(routes,merged), summary
 
 
 def generate_meshflow(data, names, pitch, spacing, standoff, *, excluded=(),
-                      profile=_UNSET, cancel=lambda: False):
+                      profile=_UNSET, cancel=lambda: False, _optimize=True):
     from app.meshflow.region_manager import build_regions
     from app.meshflow.global_route_planner import generate_global_route
     from app.meshflow.open_decisions import LanePitchStrategy
@@ -166,6 +190,11 @@ def generate_meshflow(data, names, pitch, spacing, standoff, *, excluded=(),
     with profile_scope(scoped._factory_profile):
         route = generate_global_route(scoped, regions, LanePitchStrategy.EXPLICIT_SETTING,
                                       pitch, spacing, None, standoff)
+        if _optimize:
+            from app.path.surface_domains import guarded_meshflow_candidate
+            route=guarded_meshflow_candidate(scoped,regions,route,pitch,standoff,
+                lambda groups:generate_global_route(scoped,groups,LanePitchStrategy.EXPLICIT_SETTING,
+                    pitch,spacing,None,standoff),cancel=cancel)
     check_cancel(cancel)
     return route, dropped, requested
 

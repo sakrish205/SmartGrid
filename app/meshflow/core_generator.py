@@ -83,7 +83,7 @@ def _generate_raster(mesh_data,region,lane_pitch_strategy,explicit_pitch_mm,wayp
             raise ValueError(f'Mesh Flow: both raster attempts failed: {first}; alternate: {second}') from second
 
 
-def _generate(mesh_data,region,lane_pitch_strategy,explicit_pitch_mm,waypoint_spacing_mm=0.,user_direction=None,standoff_mm=0.,geometry=None):
+def _generate_reference(mesh_data,region,lane_pitch_strategy,explicit_pitch_mm,waypoint_spacing_mm=0.,user_direction=None,standoff_mm=0.,geometry=None):
     """V6 first; one bounded alternative on the same frame if geometry needs it."""
     from copy import copy
     from app.path.r5_pattern import better_route
@@ -142,7 +142,14 @@ def _generate(mesh_data,region,lane_pitch_strategy,explicit_pitch_mm,waypoint_sp
         return finish(base)
 
 
-def _generate_once(mesh_data,region,lane_pitch_strategy,explicit_pitch_mm,waypoint_spacing_mm=0.,user_direction=None,standoff_mm=0.,geometry=None, *, _frame=None, _adapt=False):
+def _generate(mesh_data,region,lane_pitch_strategy,explicit_pitch_mm,waypoint_spacing_mm=0.,user_direction=None,standoff_mm=0.,geometry=None):
+    from .coverage_recovery import improve_coverage
+    geom=geometry if geometry is not None else Geometry(mesh_data.trimesh_mesh)
+    base=_generate_reference(mesh_data,region,lane_pitch_strategy,explicit_pitch_mm,waypoint_spacing_mm,user_direction,standoff_mm,geom)
+    return improve_coverage(base,mesh_data,region,lane_pitch_strategy,explicit_pitch_mm,waypoint_spacing_mm,user_direction,standoff_mm,geom,_generate_once)
+
+
+def _generate_once(mesh_data,region,lane_pitch_strategy,explicit_pitch_mm,waypoint_spacing_mm=0.,user_direction=None,standoff_mm=0.,geometry=None, *, _frame=None, _adapt=False, _extra_positions=None):
     start=perf_counter();mesh=mesh_data.trimesh_mesh
     if not np.isfinite(standoff_mm) or standoff_mm<=0:
         raise ValueError('Mesh Flow requires positive configured spray standoff (mm)')
@@ -175,9 +182,22 @@ def _generate_once(mesh_data,region,lane_pitch_strategy,explicit_pitch_mm,waypoi
         if np.any(np.abs(changed-original)>1e-8):
             planes=[(v,o+(b-a)*s,pos+(b-a)) for (v,o,pos),a,b in zip(planes,original,changed)]
             shifted=True
+    # Optional R5 candidate only: maintain a uniform projected plane family.
+    # Existing regional/global motion and coverage acceptance gates remain.
+    if _adapt and user_direction is None and len(planes)>1:
+        from app.path.surface_hybrid import meshflow_transverse_pitch
+        candidate_pitch=meshflow_transverse_pitch(mesh.face_normals[ids],n,s,pitch)
+        if candidate_pitch < pitch-1e-8:
+            trial_planes=lane_planner.generate_lane_planes(region,mesh,candidate_pitch)
+            if len(planes)<len(trial_planes)<=min(2*len(planes),128):
+                planes=trial_planes
+                shifted=True
+    if _extra_positions is not None:
+        p0=mesh.triangles_center[ids].mean(axis=0)
+        planes=[(s.copy(),p0+float(v)*s,float(v)) for v in _extra_positions]
     selected_fits=0; source_profiles={}
     region.primary_direction=d;region.spacing_direction=s
-    actual_pitch=float(planes[1][2]-planes[0][2]) if len(planes)>1 else pitch
+    actual_pitch=float(np.median(np.diff([v for _,_,v in planes]))) if len(planes)>1 else pitch
     region.lane_pitch_mm=actual_pitch
     diag.selection_policy='named_directional' if getattr(region,'_meshflow_named_region',False) else 'explicit_face_mask'
     diag.actual_pitch=actual_pitch;diag.normal=n.tolist();diag.direction=d.tolist();diag.candidate_lanes=len(planes)
@@ -313,6 +333,9 @@ def _generate_once(mesh_data,region,lane_pitch_strategy,explicit_pitch_mm,waypoi
     diag.timings['total']=perf_counter()-start
     route=PaintRoute(region_id=region.region_id,passes=passes,connections=connections,unit='mm',
         spacing_mm=actual_pitch,total_passes=len(passes),total_length_mm=paint_len+air_len,spray_normal=n)
+    route._meshflow_frame=tuple(np.array(v, dtype=float, copy=True) for v in (d,s,n))
+    for v in route._meshflow_frame: v.setflags(write=False)
+    route._meshflow_lane_positions=np.asarray([v for _,_,v in planes],float)
     route._meshflow_source_profiles=source_profiles
     route._meshflow_selected_faces=ids.copy()
     route._meshflow_nominal_standoff=float(standoff_mm)

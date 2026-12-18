@@ -178,6 +178,8 @@ class RouteUI(QObject):
             QMessageBox.warning(c.window,'Path settings changed',str(exc)); return
         c.refresh()
     def start(self,all_models):
+        from time import perf_counter
+        clicked_at=perf_counter()
         c=self.c; w=c.workspace
         if c.closing or c.busy: return
         ok,reason=c.generation_eligibility()
@@ -199,6 +201,8 @@ class RouteUI(QObject):
             self.reset_transfers()
             worker=Worker(jobs,self,cell,prior,tuple(m.model_id for m in all_workpieces),cell_error)
             self.ticket=ticket; self.worker=worker
+            self._generation_started_at=clicked_at
+            self._generation_batch_timing=None
             queued=Qt.ConnectionType.QueuedConnection
             worker.finished.connect(self.finished,queued); worker.result_ready.connect(self.result_ready,queued)
             worker.model_started.connect(self.model_started,queued); worker.progress.connect(self.batch_progress,queued)
@@ -290,6 +294,9 @@ class RouteUI(QObject):
                 self.transfers=w.transfers; self.transfer_error=w.transfer_error; self.transfer_key=key
         self.worker=None; self.ticket=None; w.deleteLater()
         if not c.closing: c.refresh()
+        if current and not c.closing and not w.isInterruptionRequested() and not w.errors and getattr(self,'_generation_started_at',None) is not None:
+            from time import perf_counter
+            self._generation_batch_timing=(perf_counter()-self._generation_started_at, tuple(w.results.values()))
     def stop(self):
         if self.worker is not None:
             self.repo.state.cancel(); self.worker.requestInterruption(); self.reset_transfers(); self.cancel.setEnabled(False)
@@ -334,6 +341,9 @@ class RouteUI(QObject):
     def show_report(self,*_):
         w=self.c.workspace; models=w.ordered_models()
         lines=['Geometric coverage estimate only; no deposition or robot safety certification.']
+        timing=getattr(self,'_generation_batch_timing',None)
+        if timing and timing[1] and all(self.repo.current(r.model_id) is r for r in timing[1]):
+            lines.append(f'Last generation batch time: {timing[0]:.2f} seconds ({len(timing[1])} workpieces)')
         def summary(label,group):
             current=[self.repo.current(m.model_id) for m in group]
             known=[r for r in current if r is not None and r.coverage is not None]

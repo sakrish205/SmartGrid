@@ -140,19 +140,26 @@ class MeshViewer(QWidget):
 
     def clear_coverage(self):
         actor = self._actors.pop('coverage_preview', None)
-        if actor is None:
-            return
-        self.plotter.remove_actor(actor, render=False)
+        if actor is not None:
+            self.plotter.remove_actor(actor, render=False)
+        self.restore_base_mesh()
+
+    def restore_base_mesh(self):
+        """Restore the existing source actor without resetting camera or selection."""
         base = self._actors.get('base_mesh')
-        if base is not None:
-            base.SetVisibility(getattr(self, '_coverage_base_visibility', True))
+        if base is not None and 'coverage_preview' not in self._actors:
+            # A removed overlay must not leave the source hidden. Reattach the
+            # existing actor if a renderer operation detached it.
+            if not any(a is base for a in self.plotter.renderer.actors.values()):
+                self.plotter.add_actor(base, name='smartgrid_base_mesh', reset_camera=False, render=False, pickable=bool(base.GetPickable()))
+            base.SetVisibility(True)
         self.plotter.render()
 
     def show_coverage(self, mesh, states):
         self.clear_coverage()
         from app.ui.coverage_display import coverage_surface
         surface=coverage_surface(mesh,states)
-        actor = self.plotter.add_mesh(surface, scalars='coverage_rgb', rgb=True,
+        actor = self.plotter.add_mesh(surface, name='smartgrid_coverage_preview', scalars='coverage_rgb', rgb=True,
                                      preference='cell', reset_camera=False, render=False)
         actor.SetPickable(False)
         apply_mesh_style(actor, self._colors.get('mesh_display', 'solid'))
@@ -178,6 +185,7 @@ class MeshViewer(QWidget):
         # Solid mesh — fully opaque so hardware depth-buffer picks work
         actor_mesh = self.plotter.add_mesh(
             mesh_data.pyvista_mesh,
+            name='smartgrid_base_mesh',
             color=self._colors['mesh'],
             opacity=1.0,
             show_edges=False,
@@ -297,7 +305,8 @@ class MeshViewer(QWidget):
             return
         if active:
             # Save current style and replace with a passive one (no camera moves)
-            self._saved_interactor_style = raw.GetInteractorStyle()
+            if self._saved_interactor_style is None:
+                self._saved_interactor_style = raw.GetInteractorStyle()
             from vtkmodules.vtkInteractionStyle import vtkInteractorStyleUser
             raw.SetInteractorStyle(vtkInteractorStyleUser())
         else:

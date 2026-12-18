@@ -7,6 +7,7 @@ A rejected link/chain never becomes paint. No fixed TCP spacing.
 from __future__ import annotations
 import numpy as np
 from app.path.r5_math import average_source_aim, angle_stats
+from app.path.conform_queries import closest_evidence
 
 
 def build_source_links(chain,normals,h,width,regional,axis,sign,direction,max_angle):
@@ -103,10 +104,19 @@ def fit_target_chords(paint,locator,geometry,allowed,field,d,s,regional,width,h,
     sign=np.sign(regional[axis]) if side_sign is None else side_sign
     def on_side(q):return half is None or sign*(q[axis]-half)>=-1e-7
     def unit(v):return v/np.maximum(np.linalg.norm(v,axis=-1,keepdims=True),1e-12)
+    # Exact point keys, scoped to one stroke and one immutable locator.
+    # The second witness pass repeats many first-pass closest-point queries.
+    # All orientation, visibility and clearance predicates remain unchanged.
+    nearest_cache={}
     def nearest(x):
-        c=locator.core;closest=[0.,0.,0.];cid,sub,d2=c.mutable(-1),c.mutable(0),c.mutable(0.)
-        locator.loc.FindClosestPoint(x,closest,locator.cell,cid,sub,d2)
-        return np.asarray(closest),int(cid),np.sqrt(max(0.,float(d2)))
+        key=np.asarray(x,dtype=float).tobytes()
+        if key in nearest_cache:return nearest_cache[key]
+        result=closest_evidence(locator,x)
+        if np.isfinite(result[0]).all() and np.isfinite(result[2]) and result[1]>=0:
+            if len(nearest_cache)>=16384:nearest_cache.clear()
+            nearest_cache[key]=result
+        return result
+    max_angle_cap=np.cos(np.deg2rad(max_angle))
     def link(i,j):
         a,b=p[i],p[j];v=b-a;ll=float(v@v)
         if ll<=1e-12 or v@d<=1e-9:return None
@@ -139,12 +149,12 @@ def fit_target_chords(paint,locator,geometry,allowed,field,d,s,regional,width,h,
         while pending:
             l,r=pending.pop()
             if r-l<2:
-                if aims[l]@aims[r]<np.cos(np.deg2rad(max_angle))-1e-10:return None
+                if aims[l]@aims[r]<max_angle_cap-1e-10:return None
                 continue
             f=(ts[l+1:r]-ts[l])/(ts[r]-ts[l]);interp=unit(aims[l]+f[:,None]*(aims[r]-aims[l]))
             error=np.linalg.norm(interp-aims[l+1:r],axis=1)
             k=int(np.argmax(error))
-            if error[k]>.0523 or aims[l]@aims[r]<np.cos(np.deg2rad(max_angle)):
+            if error[k]>.0523 or aims[l]@aims[r]<max_angle_cap:
                 mid=l+1+k if error[k]>.0523 else (l+r)//2
                 kept.add(mid);pending.extend(((l,mid),(mid,r)))
         ix=sorted(kept);pp=xyz[ix];nn=aims[ix]

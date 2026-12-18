@@ -26,6 +26,8 @@ class FootprintWitness:
         self.original=self.counts>0
 
     def hits(self,p):
+        state=getattr(p,'process_state',None)
+        if state is not None and not state.gun_on:return np.empty(0,dtype=np.intp)
         k=id(p)
         if k in self.cache and self.cache[k][0] is p:return self.cache[k][1]
         n=np.asarray(p.normals,float);n=n/np.maximum(np.linalg.norm(n,axis=1,keepdims=True),1e-12)
@@ -47,13 +49,20 @@ class FootprintWitness:
         a,b=ranges[axis];ids=self.orders[axis][a:b]
         xyz=self.xyz[ids]
         ids=np.sort(ids[np.all((xyz>=lo)&(xyz<=hi),axis=1)]);found=[]
-        tree=cKDTree(track);k_near=min(12,len(track))
+        from app.path.coverage_candidates import compatible_hits
+        from app.path.surface_hybrid import use_complete_witness
+        tree=cKDTree(track);k_near=min(12,len(track));complete=use_complete_witness()
         for start in range(0,len(ids),8192):
-            ix=ids[start:start+8192];dist,j=tree.query(self.xyz[ix],k=k_near,distance_upper_bound=r)
-            dist=dist.reshape(len(ix),-1);j=j.reshape(len(ix),-1)
-            dot=np.einsum('ijk,ik->ij',aim[np.minimum(j,len(track)-1)],self.normals[ix])
-            if self.unsigned:dot=np.abs(dot)
-            found.append(ix[np.any(np.isfinite(dist)&(dot>.5),axis=1)])
+            ix=ids[start:start+8192]
+            if complete:
+                hit=compatible_hits(tree,aim,self.xyz[ix],self.normals[ix],r,self.unsigned)
+            else:
+                dist,j=tree.query(self.xyz[ix],k=k_near,distance_upper_bound=r)
+                dist=dist.reshape(len(ix),-1);j=j.reshape(len(ix),-1)
+                dot=np.einsum('ijk,ik->ij',aim[np.minimum(j,len(track)-1)],self.normals[ix])
+                if self.unsigned:dot=np.abs(dot)
+                hit=np.any(np.isfinite(dist)&(dot>.5),axis=1)
+            found.append(ix[hit])
         hit=np.concatenate(found) if found else np.empty(0,int)
         self.cache[k]=(p,hit)
         return hit

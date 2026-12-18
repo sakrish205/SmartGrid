@@ -87,6 +87,9 @@ def exterior_normals(mesh):
 
 
 def adaptive_surface_basis(region, ids, mesh, up_axis):
+    from app.path.surface_domains import planning_frame
+    frame=planning_frame(mesh,region,ids)
+    if frame is not None:return frame
     normals = exterior_normals(mesh)
     basis = _get_basis_faces(region, ids, mesh, up_axis, normal_field=normals)
     return _compute_surface_basis(basis, mesh, up_axis, normal_field=normals)
@@ -114,9 +117,12 @@ def _side_hit_allowed(axis, sign, point, open_shell, midpoint):
     return not open_shell or (point[axis] - midpoint) * sign >= -1e-7
 
 
+from app.path.generation_cache import cached_visible_faces, scoped_first_surface
+
+@cached_visible_faces
 def visible_coverage_faces(mesh, regions, up_axis):
     """Common comparison mask based on centroid visibility, not exact area visibility."""
-    locator = FirstSurface(mesh)
+    locator = scoped_first_surface(mesh, FirstSurface)
     open_shell = not mesh.is_watertight
     eligible = []
     for region, ids in regions:
@@ -257,6 +263,9 @@ def compensated_lane_positions(lo, hi, pitch, along_lo, along_hi, sample_normal,
     return lanes, float(metric.max())
 
 
+from app.path.surface_hybrid import hybrid_guard
+
+@hybrid_guard('Adaptive')
 def generate_improved_adaptive_route(
     region: str,
     face_indices: np.ndarray,
@@ -316,6 +325,14 @@ def generate_improved_adaptive_route(
     compensated, max_metric = compensated_lane_positions(
         cross_proj.min(), cross_proj.max(), spray_width_mm,
         along_proj.min(), along_proj.max(), sample_normal, cross, mean_n)
+    # Supplement missed cross-pass slope bins using the selected triangles.
+    # Fixed-axis Adaptive cannot credit normals outside the existing facing
+    # predicate; do not spend extra lanes on those surfaces.
+    from app.path.surface_hybrid import choose_lanes
+    projected = cross_proj.reshape(-1,3)
+    compensated = choose_lanes(compensated, projected.min(axis=1),
+        projected.max(axis=1), normals[face_indices], mean_n, cross,
+        spray_width_mm, cap=2., min_alignment=.5, region=region)
     if direction == 'horizontal':
         h_steps = compensated
         v_steps = _positions(pass_proj.min(), pass_proj.max(), True)

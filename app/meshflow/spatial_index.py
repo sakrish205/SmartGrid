@@ -29,6 +29,30 @@ class SpatialIndex:
                 out.append(ids[keep])
         return np.concatenate(out) if out else np.empty(0,dtype=np.int64)
     def ray(self,o,d,limit,eps):
+        out=[]; stack=[0]
+        # Same slab predicates and traversal order; avoid per-node NumPy masks.
+        # Fall back to the original vector path for unusual nonfinite inputs.
+        if not np.isfinite(o).all() or not np.isfinite(d).all() or np.isnan(limit) or not np.isfinite(eps) or not np.any(np.abs(d)>1e-14):
+            return self._ray_reference(o,d,limit,eps)
+        axes=tuple((i,float(o[i]),float(d[i])) for i in range(3))
+        parallel=tuple((i,x) for i,x,v in axes if abs(v)<=1e-14)
+        moving=tuple((i,x,v) for i,x,v in axes if abs(v)>1e-14)
+        far=float(limit+eps)
+        while stack:
+            k=stack.pop(); lo,hi,l,r,ids=self.nodes[k]
+            if any(x<float(lo[i])-eps or x>float(hi[i])+eps for i,x in parallel): continue
+            enter=0.; leave=far
+            for i,x,v in moving:
+                a=(float(lo[i])-eps-x)/v; b=(float(hi[i])+eps-x)/v
+                if a>b: a,b=b,a
+                enter=max(enter,a); leave=min(leave,b)
+                if enter>leave: break
+            if enter>leave: continue
+            if ids is None: stack.extend((l,r))
+            else: out.append(ids)
+        return np.concatenate(out) if out else np.empty(0,dtype=np.int64)
+
+    def _ray_reference(self,o,d,limit,eps):
         out=[]; stack=[0]; nz=np.abs(d)>1e-14
         while stack:
             k=stack.pop(); lo,hi,l,r,ids=self.nodes[k]
