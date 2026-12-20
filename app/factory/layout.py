@@ -40,7 +40,7 @@ def validate_floor(config):
     return fixed
 
 
-def grid_plan(sizes, config=LayoutConfig()):
+def _grid_plan_uncached(sizes, config=LayoutConfig()):
     """Try stable import/area/longest-side orders and column counts.
 
     Bounds are conservative XY footprints of complete workpiece/fixture groups.
@@ -81,13 +81,25 @@ def grid_plan(sizes, config=LayoutConfig()):
     area_ref = max(float(np.prod(sizes/span, axis=1).sum()), 1e-15)
     best = None
     ix = np.arange(n)
+    # Column/row positions depend on n and c, not on the trial order.
+    # Reusing these index arrays removes repeated allocation across orders.
+    index_grid = {int(c): (ix % int(c), ix // int(c)) for c in counts}
     for priority, order in enumerate(orders):
         data = sizes[order]
         for c in counts:
             c = int(c); r = (n+c-1)//c
-            col, row = ix % c, ix // c
-            widths = np.zeros(c); depths = np.zeros(r)
-            np.maximum.at(widths, col, data[:,0]); np.maximum.at(depths, row, data[:,1])
+            col, row = index_grid[c]
+            if n >= 64:
+                # Same exact maxima, evaluated in contiguous numeric blocks.
+                # Zero padding is neutral because validated sizes are >= 0.
+                padded = np.zeros((r*c, 2), dtype=float)
+                padded[:n] = data
+                block = padded.reshape(r, c, 2)
+                widths = block[:,:,0].max(axis=0)
+                depths = block[:,:,1].max(axis=1)
+            else:
+                widths = np.zeros(c); depths = np.zeros(r)
+                np.maximum.at(widths, col, data[:,0]); np.maximum.at(depths, row, data[:,1])
             extent = np.array([widths.sum()+(c-1)*gx, depths.sum()+(r-1)*gy])
             if not np.isfinite(extent).all() or np.any(extent<=0):
                 raise ValueError("Layout exceeds numeric range")
@@ -103,6 +115,52 @@ def grid_plan(sizes, config=LayoutConfig()):
                 best = (key, GridPlan(centres,c,r,tuple(extent),(gx,gy),tuple(int(i) for i in order),score))
     if best is None: raise ValueError("No arrangement fits the fixed floor with the configured spacing")
     return best[1]
+
+
+# Small, exact-input cache for repeated automatic-arrangement requests.
+# The baseline algorithm remains authoritative for misses and invalid inputs.
+# Full unrounded float64 footprint bytes and every relevant layout parameter
+# are part of the key; cached mutable arrays are NEVER returned by reference.
+from functools import lru_cache
+
+@lru_cache(maxsize=12)
+def _grid_plan_cached(raw_sizes, n, layout_key):
+    sizes = np.frombuffer(raw_sizes, dtype=np.float64).reshape((n, 2))
+    columns, gap_x, gap_y, aspect, balance, floor_x, floor_y, edge = layout_key
+    config = LayoutConfig(columns=columns, gap_x=gap_x, gap_y=gap_y,
+                          aspect=aspect, balance=balance, floor_x=floor_x,
+                          floor_y=floor_y, edge=edge)
+    plan = _grid_plan_uncached(sizes, config)
+    # Isolate the stored result from any caller's future mutations.
+    return GridPlan(plan.centres.copy(), plan.columns, plan.rows,
+                    plan.extent, plan.gaps, plan.order, plan.score)
+
+
+def grid_plan(sizes, config=LayoutConfig()):
+    """Exact-result-preserving layout with bounded reuse for identical inputs.
+
+    Cached calls retain all original grid candidates, selection criteria, and
+    error behavior. Different model sizes or layout parameters cannot collide.
+    """
+    data = np.asarray(sizes, dtype=float)
+    # Invalid inputs take the authoritative original validation path.
+    if (data.ndim != 2 or data.shape[1] != 2 or not len(data) or
+            not np.isfinite(data).all() or np.any(data < 0) or
+            type(config.columns) is not int or
+            not 0 <= config.columns <= len(data)):
+        return _grid_plan_uncached(sizes, config)
+    try:
+        # Include only parameters consumed by grid_plan; no manual-grid or
+        # source-confirmation state affects its pure numeric calculation.
+        key = (config.columns, config.gap_x, config.gap_y, config.aspect,
+               config.balance, config.floor_x, config.floor_y, config.edge)
+        hash(key)
+    except (AttributeError, TypeError):
+        return _grid_plan_uncached(sizes, config)
+    # A copy is required even for the first call because callers may edit it.
+    result = _grid_plan_cached(np.ascontiguousarray(data, dtype=np.float64).tobytes(),len(data),key)
+    return GridPlan(result.centres.copy(), result.columns, result.rows,
+                    result.extent, result.gaps, result.order, result.score)
 
 
 def group_bounds(model):

@@ -27,8 +27,16 @@ def prepare_preview_mounts(models, ids, spec, config, cancelled=lambda:False):
     if not config.confirmed_mm: raise ValueError('Normalized millimetre geometry is required before mounting')
     if not ids or not ids.issubset({m.model_id for m in models}):
         raise ValueError('Select valid workpieces')
-    if spec.seed is not None and len(ids)!=1:
-        raise ValueError('A manual triangle applies to one workpiece only')
+    from .mounting import MountSpec
+    if isinstance(spec,dict):
+        if set(spec)!=ids or any(not isinstance(v,MountSpec) for v in spec.values()):
+            raise ValueError('Expected one valid mounting specification per selected workpiece')
+        specs=spec
+    else:
+        if not isinstance(spec,MountSpec): raise ValueError('Invalid mounting specification')
+        if spec.seed is not None and len(ids)!=1:
+            raise ValueError('A manual triangle applies to one workpiece only')
+        specs={mid:spec for mid in ids}
     proposals=[]; cache={}
     def check():
         if cancelled(): raise InterruptedError('Mounting cancelled')
@@ -36,27 +44,29 @@ def prepare_preview_mounts(models, ids, spec, config, cancelled=lambda:False):
         check()
         if model.model_id not in ids:
             proposals.append(model); continue
-        key=id(model.geometry)
+        current_spec=specs[model.model_id]
+        # Geometry identity alone is insufficient for mixed mounting settings.
+        key=(id(model.geometry),current_spec)
         if key not in cache:
-            T,fixture=propose_mount(model,spec,cancelled=cancelled,allow_adaptive_preview=True)
+            T,fixture=propose_mount(model,current_spec,cancelled=cancelled,allow_adaptive_preview=True)
             from .contact_geometry import ContactAnalysis,adaptive_fixture,planar_fixture_clear
             from .mounting import alternative_mounts
             mesh=model.geometry.trimesh_mesh
             def fit(T,fixture):
                 check()
-                analysis=ContactAnalysis(mesh,T[:3,:3],fixture.contact,spec.height)
+                analysis=ContactAnalysis(mesh,T[:3,:3],fixture.contact,current_spec.height)
                 if planar_fixture_clear(model,T,fixture,cancelled,analysis): return fixture
                 fitted=adaptive_fixture(model,T,fixture,cancelled,analysis)
                 return fitted if fitted is not fixture else None
             fitted=fit(T,fixture)
-            automatic_dimensions=spec.seed is None and not spec.pad_width and not spec.post_width
+            automatic_dimensions=current_spec.seed is None and not current_spec.pad_width and not current_spec.post_width
             best=support_centre_offset(mesh,T,fitted) if fitted is not None and automatic_dimensions else float('inf')
             # If the first feasible support set is markedly one-sided, compare
             # a bounded set of alternate source anchors. Named sides remain
             # fixed; Automatic may examine other eligible sides. Never trade a
             # proven support for an unproved or less central alternative.
             if automatic_dimensions and (fitted is None or best>.20):
-                for altT,alt in alternative_mounts(model,spec,fixture,cancelled,diverse=fitted is not None):
+                for altT,alt in alternative_mounts(model,current_spec,fixture,cancelled,diverse=fitted is not None):
                     candidate=fit(altT,alt)
                     if candidate is None: continue
                     score=support_centre_offset(mesh,altT,candidate)
@@ -64,8 +74,8 @@ def prepare_preview_mounts(models, ids, spec, config, cancelled=lambda:False):
                         fitted,T,best=candidate,altT,score
                     if best<=.12: break
             if fitted is None:
-                raise ValueError(f'[MNT-003] {model.name}: no clear support configuration for {spec.side} / {spec.stand}, '
-                                 f'angles {spec.angles}, height {spec.height:g} mm. '
+                raise ValueError(f'[MNT-003] {model.name}: no clear support configuration for {current_spec.side} / {current_spec.stand}, '
+                                 f'angles {current_spec.angles}, height {current_spec.height:g} mm. '
                                  'The bounded search did not establish a complete contact footprint and clear support volume. '
                                  'Previous mounting retained; try another side, angle, height or manual contact.')
             fixture=fitted
@@ -76,7 +86,7 @@ def prepare_preview_mounts(models, ids, spec, config, cancelled=lambda:False):
         # each duplicate (including hidden workpieces) before arranging.
         T=T.copy()
         anchor=model.transform[:3,:3]@fixture.contact+model.transform[:3,3]
-        anchor[2]=spec.height
+        anchor[2]=current_spec.height
         T[:3,3]=anchor-T[:3,:3]@fixture.contact
         candidate=replace(model,transform=rigid_matrix(T),fixture=fixture)
         if config.manual and model.fixture is not None and getattr(model.fixture,'yaw_steps',0):

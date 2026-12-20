@@ -8,6 +8,7 @@ Every source triangle crossing the column is screened against the cap.
 This is virtual geometry, not a structural design or a load rating.
 """
 from dataclasses import dataclass
+from collections import OrderedDict
 import numpy as np
 
 
@@ -70,6 +71,9 @@ class ContactAnalysis:
         self.centres=self.tri.mean(axis=1)
         self.tol=max(1e-6,min(1e-4,float(np.ptp(np.asarray(mesh.vertices),axis=0).max())*1e-9))
         self.source_faces=np.asarray(mesh.faces,int)
+        # Successful first-hit results are immutable for this analysis pose.
+        # Keep only a small per-instance cache: never share across poses or meshes.
+        self._first_hit_cache=OrderedDict()
         # Bucket triangles by projected extent before building spatial trees.
         # Each tree uses its own conservative radius: a single very large face
         # must not make every small-face lookup a full mesh scan.
@@ -96,7 +100,14 @@ class ContactAnalysis:
 
     def contact_at(self,xy):
         """First surface from floor; ties cannot hide a lower surface."""
-        xy=np.asarray(xy,float); ids=self.nearby(xy,0.)
+        xy=np.asarray(xy,float)
+        # Exact coordinates only; do not round, quantize or cache failures.
+        # Non-finite coordinates retain the original query/error semantics.
+        cache_key=tuple(xy) if xy.shape==(2,) and np.isfinite(xy).all() else None
+        if cache_key is not None and cache_key in self._first_hit_cache:
+            self._first_hit_cache.move_to_end(cache_key)
+            return self._first_hit_cache[cache_key]
+        ids=self.nearby(xy,0.)
         if not len(ids): raise ValueError('No downward first-hit contact')
         t=self.tri[ids]; a=t[:,0]; u=t[:,1]-a; v=t[:,2]-a
         den=_cross(u[:,:2],v[:,:2]); nonvertical=np.abs(den)>=1e-14
@@ -109,7 +120,12 @@ class ContactAnalysis:
         hits=ids[valid]; first=int(np.lexsort((hits,z))[0]); face=int(hits[first])
         if self.normals[face,2]>-np.cos(np.deg2rad(75.)):
             raise ValueError('No downward first-hit contact')
-        return float(z[first]),face
+        result=(float(z[first]),face)
+        if cache_key is not None:
+            self._first_hit_cache[cache_key]=result
+            if len(self._first_hit_cache)>256:
+                self._first_hit_cache.popitem(last=False)
+        return result
 
     def cap(self,xy,width,seed=None,cancelled=lambda:False):
         """Construct and independently prove the exact contact-column geometry."""

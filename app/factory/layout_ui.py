@@ -109,10 +109,106 @@ class MountEditor(QWidget):
         for control in (self.height,*self.axes,*self.dims):
             control.spin.valueChanged.connect(self._changed)
             control.spin.lineEdit().textEdited.connect(self._changed)
-        self.include.toggled.connect(self._changed)
+        self.include.stateChanged.connect(lambda _=None:self._changed('include_face'))
+        # User edits are tracked per field. A mixed selection never silently
+        # adopts the active workpiece's settings.
+        self._edited=set()
+        self.side.currentIndexChanged.disconnect(self._changed)
+        self.stand.currentIndexChanged.disconnect(self._changed)
+        self.side.currentIndexChanged.connect(lambda _=None:self._changed('side'))
+        self.stand.currentIndexChanged.connect(lambda _=None:self._changed('stand'))
+        for field,key in [(self.height,'height'),
+                          *[(f,f'angle_{i}') for i,f in enumerate(self.axes)],
+                          *[(f,name) for f,name in zip(self.dims,('base_width','base_depth','post_width','pad_width'))]]:
+            field.spin.valueChanged.disconnect(self._changed)
+            field.spin.lineEdit().textEdited.disconnect(self._changed)
+            field.spin.valueChanged.connect(lambda _=None,k=key:self._changed(k))
+            field.spin.lineEdit().textEdited.connect(lambda _=None,k=key:self._changed(k))
 
-    def _changed(self,*args):
-        if not self._loading: self.changed.emit()
+    def _changed(self,key=None):
+        if not self._loading:
+            if key is not None: self._edited.add(key)
+            self.changed.emit()
+
+    @staticmethod
+    def _source_spec(model):
+        return model.fixture.spec if model.fixture is not None else MountSpec()
+
+    def load_selection(self, models):
+        """Display mixed values, preserving all untouched per-model values."""
+        models=tuple(models)
+        base=self._source_spec(models[0]) if models else MountSpec()
+        self.load(base,len(models))
+        if len(models)<2: return
+        specs=[self._source_spec(m) for m in models]
+        self._loading=True
+        try:
+            for combo,key in ((self.side,'side'),(self.stand,'stand')):
+                if len({getattr(spec,key) for spec in specs})>1:
+                    combo.addItem('Mixed')
+                    combo.setCurrentIndex(combo.count()-1)
+                    combo.model().item(combo.currentIndex()).setEnabled(False)
+            fields=[(self.height,'height'),
+                    *[(f,f'angle_{i}') for i,f in enumerate(self.axes)],
+                    *[(f,k) for f,k in zip(self.dims,('base_width','base_depth','post_width','pad_width'))]]
+            for field,key in fields:
+                def value(spec):
+                    return spec.angles[int(key[-1])] if key.startswith('angle_') else getattr(spec,key)
+                if len({value(spec) for spec in specs})>1:
+                    spin=field.spin
+                    # A sentinel below the valid range is presentation only.
+                    sentinel=-10000001.
+                    spin.setMinimum(sentinel)
+                    spin.setSpecialValueText('Mixed')
+                    spin.setValue(sentinel)
+            if len({spec.include_face for spec in specs})>1:
+                self.include.setTristate(True)
+                self.include.setCheckState(Qt.CheckState.PartiallyChecked)
+        finally:
+            self._loading=False
+            self._edited.clear()
+
+    def specs_for(self,models):
+        """Return individual specifications with only explicitly edited fields."""
+        models=tuple(models)
+        if not models: raise ValueError('No selected workpieces')
+        edited=set(self._edited)
+        if len(models)==1:
+            return {models[0].model_id:self.spec()}
+        updates={}
+        for key in edited:
+            if key=='side':
+                side=self.side.currentText()
+                if side not in self.SIDES: raise ValueError('Select a mounting face')
+                updates.update(side=side,seed=None)
+            elif key=='stand':
+                stand=self.stand.currentText()
+                if stand not in ('Pedestal','Dual post','Frame'): raise ValueError('Select a stand')
+                updates['stand']=stand
+            elif key=='include_face':
+                if self.include.checkState()==Qt.CheckState.PartiallyChecked:
+                    raise ValueError('Choose a mounting-surface setting')
+                updates[key]=self.include.isChecked()
+            elif key.startswith('angle_'):
+                continue
+            else:
+                field={'height':self.height,**dict(zip(('base_width','base_depth','post_width','pad_width'),self.dims))}[key]
+                if field.value()<=-10000000.:
+                    raise ValueError(f'Choose a value for {key}')
+                updates[key]=field.value()
+        results={}
+        for model in models:
+            source=self._source_spec(model)
+            spec=replace(source,**updates)
+            if any(key.startswith('angle_') for key in edited):
+                a=list(source.angles)
+                for i,field in enumerate(self.axes):
+                    if f'angle_{i}' in edited:
+                        if field.value()<=-10000000.: raise ValueError('Choose an angle')
+                        a[i]=field.value()
+                spec=replace(spec,angles=tuple(a))
+            results[model.model_id]=spec
+        return results
 
     def _show_dimensions(self,shown):
         self.dim_panel.setVisible(shown)
@@ -120,6 +216,14 @@ class MountEditor(QWidget):
 
     def load(self,spec,count):
         self._loading=True
+        self._edited.clear()
+        for field,minimum in [(self.height,1.),*[(f,-180.) for f in self.axes],*[(f,0.) for f in self.dims]]:
+            field.spin.setSpecialValueText('Automatic' if field in self.dims else '')
+            field.spin.setMinimum(minimum)
+        self.include.setTristate(False)
+        for combo in (self.side,self.stand):
+            idx=combo.findText('Mixed')
+            if idx>=0: combo.removeItem(idx)
         self.side.clear(); self.side.addItems(self.SIDES); self.seed=None
         if spec.seed is not None and count==1: self.set_pick(spec.seed)
         else: self.side.setCurrentText(spec.side if spec.side in self.SIDES else 'Automatic')
@@ -306,8 +410,8 @@ class FactorySetupPanel(QWidget):
 
     def _reset_mount(self):
         w=self.workspace; m=w.active
-        current=m.fixture.spec if m is not None and m.fixture is not None else MountSpec()
-        self.mount_editor.load(current,len(w.selected_ids)); self._show_message('')
+        models=[x for x in w.ordered_models() if x.model_id in w.selected_ids]
+        self.mount_editor.load_selection(models); self._show_message('')
         self._mount_dirty=False; self.mount_draft.clear()
 
     def _select_all(self):
@@ -316,9 +420,20 @@ class FactorySetupPanel(QWidget):
     def _apply_mount(self,next_stage=False):
         w=self.workspace
         if w.layout_locked or not w.selected_ids or not w.layout_config.confirmed_mm: return
-        spec=self.mount_editor.spec()
-        # Keep the draft until the provisional worker result has committed.
-        self._perform(lambda:self.controller.apply_mount(spec,next_stage))
+        selected=[m for m in w.ordered_models() if m.model_id in w.selected_ids]
+        specs=self.mount_editor.specs_for(selected)
+        # An unchanged selection of already-mounted models must not remount
+        # those workpieces simply because the user opened the settings panel.
+        targets=selected
+        if len(selected)>1 and not self.mount_editor._edited:
+            targets=[m for m in selected if m.fixture is None]
+            if not targets:
+                self._show_message('No mounting settings changed; existing mountings retained.')
+                if next_stage:self.tabs.setCurrentIndex(2)
+                return
+        targets_specs={m.model_id:specs[m.model_id] for m in targets}
+        spec=next(iter(targets_specs.values())) if len(targets_specs)==1 else targets_specs
+        self._perform(lambda:self.controller.apply_mount(spec,next_stage,target_ids=[m.model_id for m in targets]))
 
     def mount_completed(self,success,next_stage,error=None):
         if success:
@@ -378,7 +493,7 @@ class FactorySetupPanel(QWidget):
         self.grid_summary.setText(grid_text)
         selected=[x for x in models if x.model_id in ids]; mounted=sum(x.fixture is not None for x in selected)
         label=f'{len(selected)} selected · {mounted} mounted'
-        if len(selected)>1 and len({x.fixture.spec if x.fixture else None for x in selected})>1: label+='\nMixed settings — Mount Selected replaces selected mounts.'
+        if len(selected)>1 and len({x.fixture.spec if x.fixture else None for x in selected})>1: label+='\nMixed settings — unchanged values are preserved per workpiece.'
         if not selected: label='Select workpieces in the manager or viewport.'
         self.selected.setText(label)
         can_mount=editable and bool(ids) and m is not None

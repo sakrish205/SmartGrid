@@ -3,7 +3,7 @@ from pathlib import Path
 from dataclasses import replace
 from .c24_support import display_name
 from shiboken6 import isValid
-from PySide6.QtCore import QObject, QSignalBlocker, Qt, QPoint, QSize, QSettings
+from PySide6.QtCore import QObject, QSignalBlocker, Qt, QPoint, QSize, QSettings, QEvent
 from weakref import WeakValueDictionary
 from PySide6.QtGui import QAction, QColor, QIcon, QPainter, QPixmap, QPolygon
 from PySide6.QtWidgets import (QWidget, QHBoxLayout, QVBoxLayout, QPushButton,
@@ -197,6 +197,9 @@ class FactoryController(QObject):
         # Qt's standard item view selects on right press; intercept it before selection changes.
         self._list_viewport = self.list.viewport()
         self._list_viewport.installEventFilter(self)
+        # One application-level focus-aware handler covers sidebar and VTK
+        # viewport. Existing Qt shortcuts, including text selection, survive.
+        QApplication.instance().installEventFilter(self)
         self.refresh()
 
     def _export_preview(self, key):
@@ -533,6 +536,12 @@ class FactoryController(QObject):
         viewport, self._list_viewport = self._list_viewport, None
         if viewport is not None and isValid(viewport):
             viewport.removeEventFilter(self)
+        # The shutdown method is also exercised as an isolated function by
+        # legacy lifecycle regression tests. In that context QApplication is
+        # intentionally absent from the test namespace.
+        qt_app_class=globals().get('QApplication')
+        app=qt_app_class.instance() if qt_app_class is not None else None
+        if app is not None: app.removeEventFilter(self)
         if self.worker:
             self.worker.requestInterruption(); self.worker.wait()
         if self.validation_worker:
@@ -545,10 +554,37 @@ class FactoryController(QObject):
         if self.scene: self.scene.shutdown()
         self._shutdown_complete=True
 
+    def select_all_factory(self):
+        if self.busy or not getattr(self.window,'_factory_active',False): return
+        ids=[m.model_id for m in self.workspace.ordered_models()]
+        if not ids: return
+        self.workspace.select(ids,self.workspace.active_id)
+        self.refresh()
+
     def eventFilter(self,obj,event):
         if self.closing or not isValid(self.list):
             return False
-        from PySide6.QtCore import QEvent
+        if (event.type()==QEvent.Type.KeyPress and
+                getattr(self.window,'_factory_active',False) and not self.busy and
+                QApplication.activeModalWidget() is None and
+                QApplication.activePopupWidget() is None and
+                QApplication.activeWindow() is self.window):
+            from PySide6.QtWidgets import QAbstractSpinBox, QTextEdit, QPlainTextEdit
+            focus=QApplication.focusWidget()
+            editor=(QLineEdit,QTextEdit,QPlainTextEdit,QAbstractSpinBox)
+            # Do not intercept keys in text, editable combos, dialog menus or
+            # other applications. Ctrl+A continues to select text normally.
+            editing=focus is not None and (isinstance(focus,editor) or
+                isinstance(focus.parentWidget(),QAbstractSpinBox))
+            if (not editing and event.key()==Qt.Key.Key_A and
+                    event.modifiers()==Qt.KeyboardModifier.ControlModifier):
+                self.select_all_factory()
+                return True
+            if (not editing and event.key()==Qt.Key.Key_Escape and
+                    event.modifiers()==Qt.KeyboardModifier.NoModifier and
+                    self.manual_mount_id is not None):
+                self.cancel_mount_pick()
+                return True
         if obj is self._list_viewport and event.type() in (QEvent.Type.MouseButtonPress,QEvent.Type.MouseButtonRelease) and event.button()==Qt.MouseButton.RightButton:
             if event.type()==QEvent.Type.MouseButtonRelease: self._list_menu(event.position().toPoint())
             return True
@@ -797,9 +833,17 @@ class FactoryController(QObject):
         if not ids: return
         self.create_scene()
         try:
-            spec=self.setup_panel.mount_editor.spec()
-            if spec.seed is not None and (all_models or len(ids)!=1 or ids[0]!=self.workspace.active_id): spec=replace(spec,seed=None,side="Automatic")
-            self.apply_mount(spec, target_ids=ids)
+            editor=self.setup_panel.mount_editor
+            if len(ids)==1 or not hasattr(editor,'specs_for'):
+                # Preserve legacy single-mount behavior and shortcut consumers.
+                spec=editor.spec()
+                if spec.seed is not None and (all_models or len(ids)!=1 or ids[0]!=self.workspace.active_id):
+                    spec=replace(spec,seed=None,side='Automatic')
+            else:
+                models=[m for m in self.workspace.ordered_models() if m.model_id in ids]
+                by_model=editor.specs_for(models)
+                spec=next(iter(by_model.values())) if len(by_model)==1 else by_model
+            self.apply_mount(spec,target_ids=ids)
         except ValueError as exc: QMessageBox.warning(self.window,"Mount",str(exc))
 
     def toggle_position_lock(self,checked=False):

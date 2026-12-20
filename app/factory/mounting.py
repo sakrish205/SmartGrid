@@ -77,7 +77,48 @@ def _central_region(mesh, direction, points, fraction=.30):
     return np.all(np.abs(rel[...,tangent_axes])<=fraction*spans[tangent_axes]+1e-6,axis=-1)
 
 
-def _candidate_seeds(mesh, direction, central_only=True):
+class _MountSearchGeometry:
+    """One-operation immutable source arrays for mounting candidate evaluation.
+
+    Never shared across modified geometries or workspaces. The caller owns this
+    object; no global cache or change to geometric acceptance criteria.
+    """
+    def __init__(self, mesh):
+        self.mesh = mesh
+        self.vertices = np.asarray(mesh.vertices, float)
+        self.centres = np.asarray(mesh.triangles_center, float)
+        self.normals = np.asarray(mesh.face_normals, float)
+        self.areas = np.asarray(mesh.area_faces, float)
+        self.spans = np.ptp(self.vertices, axis=0)
+        self.mid = (self.vertices.min(axis=0) + self.vertices.max(axis=0))/2
+        self.axes = np.maximum(self.spans, 1e-6)
+        self.valid = ((self.areas > 1e-12) & np.isfinite(self.normals).all(axis=1)
+                      & (np.linalg.norm(self.normals, axis=1) > .99))
+        # Obtain these expensive mesh properties only when patch growth needs them.
+        self._triangles = None
+        self._adjacency = None
+
+    @property
+    def triangles(self):
+        if self._triangles is None:
+            self._triangles = np.asarray(self.mesh.triangles)
+        return self._triangles
+
+    @property
+    def adjacency(self):
+        if self._adjacency is None:
+            self._adjacency = np.asarray(self.mesh.face_adjacency, int)
+        return self._adjacency
+
+
+def _search_geometry(mesh, data):
+    if data is None:
+        return _MountSearchGeometry(mesh)
+    if data.mesh is not mesh:
+        raise ValueError('Mount search data belongs to another source mesh')
+    return data
+
+def _candidate_seeds(mesh, direction, central_only=True, _data=None):
     """Rank central direction-facing candidates, including recessed surfaces.
 
     The second pass admits more oblique normals. propose_mount additionally
@@ -85,18 +126,21 @@ def _candidate_seeds(mesh, direction, central_only=True):
     unchanged; opposite-facing candidates are never admitted.
     """
     direction=_unit(direction)
-    vertices=np.asarray(mesh.vertices,float); centres=np.asarray(mesh.triangles_center,float)
-    normals=np.asarray(mesh.face_normals,float); areas=np.asarray(mesh.area_faces,float)
+    data=_search_geometry(mesh,_data)
+    vertices=data.vertices; centres=data.centres; normals=data.normals; areas=data.areas
     if not len(areas) or not np.isfinite(vertices).all(): raise ValueError('No usable triangles')
-    mid=(vertices.min(axis=0)+vertices.max(axis=0))/2
+    mid=data.mid
     rel=centres-mid; depth=rel@direction; projection=(vertices-mid)@direction
     span=max(float(np.ptp(projection)),1e-6); extreme=float(projection.max())
     facing=normals@direction
     lateral=rel-depth[:,None]*direction
-    axes=np.maximum(np.ptp(vertices,axis=0),1e-6)
+    axes=data.axes
     central=np.linalg.norm(lateral/axes,axis=1)
-    valid=(areas>1e-12)&np.isfinite(normals).all(axis=1)&(np.linalg.norm(normals,axis=1)>.99)
-    valid &= _central_region(mesh,direction,centres,.30 if central_only else .45)
+    valid=data.valid.copy()
+    # Algebraically identical to _central_region with the same mesh bounds.
+    tangent_axes=(np.abs(direction)<1e-8)&(data.spans>=1000.)
+    valid &= np.all(np.abs(rel[:,tangent_axes])<=
+                    (.30 if central_only else .45)*data.spans[tangent_axes]+1e-6,axis=-1)
     yielded=np.zeros(len(areas),dtype=bool)
     for angle in (35,55):
         ids=np.flatnonzero(valid & ~yielded & (facing>=np.cos(np.deg2rad(angle))))
@@ -131,23 +175,24 @@ def _direction_accessible(locator, mesh, contact, direction):
     return not bool(hit)
 
 
-def select_patch(mesh, direction, seed=None):
+def select_patch(mesh, direction, seed=None, _data=None):
     """Grow a real connected patch with unchanged plane/normal tolerances."""
-    normals=np.asarray(mesh.face_normals,float); centres=np.asarray(mesh.triangles_center,float)
-    areas=np.asarray(mesh.area_faces,float); vertices=np.asarray(mesh.vertices,float)
+    data=_search_geometry(mesh,_data)
+    normals=data.normals; centres=data.centres
+    areas=data.areas; vertices=data.vertices
     if not len(areas) or not np.isfinite(vertices).all(): raise ValueError('No usable triangles')
-    valid=(areas>1e-12)&np.isfinite(normals).all(axis=1)&(np.linalg.norm(normals,axis=1)>.99)
+    valid=data.valid
     if seed is None:
-        seed=next(_candidate_seeds(mesh,direction),None)
+        seed=next(_candidate_seeds(mesh,direction,_data=data),None)
         if seed is None: raise ValueError('No suitable exterior support patch near selected side; pick a triangle manually')
     if not isinstance(seed,(int,np.integer)) or not 0<=seed<len(areas) or not valid[seed]:
         raise ValueError('Invalid mounting triangle')
     normal=_unit(normals[seed]); contact=centres[seed].copy()
     tolerance=max(1e-6,min(0.5,float(np.max(np.ptp(vertices,axis=0)))*.002))
     eligible=valid & (normals@normal>=np.cos(np.deg2rad(8)))
-    eligible &= np.max(np.abs((np.asarray(mesh.triangles)-contact)@normal),axis=1)<=tolerance
+    eligible &= np.max(np.abs((data.triangles-contact)@normal),axis=1)<=tolerance
     neighbours={}
-    adjacency=np.asarray(mesh.face_adjacency,int)
+    adjacency=data.adjacency
     for a,b in adjacency[eligible[adjacency].all(axis=1)]:
         neighbours.setdefault(int(a),[]).append(int(b)); neighbours.setdefault(int(b),[]).append(int(a))
     visited={int(seed)}; queue=[int(seed)]
@@ -157,7 +202,7 @@ def select_patch(mesh, direction, seed=None):
     ids=np.array(sorted(visited),int)
     import trimesh
     target=np.average(centres[ids],axis=0,weights=areas[ids])
-    pts=trimesh.triangles.closest_point(np.asarray(mesh.triangles)[ids],np.broadcast_to(target,(len(ids),3)).copy())
+    pts=trimesh.triangles.closest_point(data.triangles[ids],np.broadcast_to(target,(len(ids),3)).copy())
     chosen=int(np.argmin(np.linalg.norm(pts-target,axis=1)))
     return pts[chosen].copy(),_unit(normals[ids[chosen]]),tuple(int(i) for i in ids)
 
@@ -216,8 +261,9 @@ def propose_mount(model,spec,cancelled=lambda:False,allow_adaptive_preview=False
     if spec.stand not in ('Pedestal','Dual post','Frame'):
         raise ValueError('Unknown stand type')
     mesh=model.geometry.trimesh_mesh
+    data=_MountSearchGeometry(mesh)
     if spec.seed is not None:
-        return _build_mount(model,spec,*select_patch(mesh,[0,0,-1.],spec.seed))
+        return _build_mount(model,spec,*select_patch(mesh,[0,0,-1.],spec.seed,_data=data))
     sides=('BOTTOM','FRONT','REAR','LEFT','RIGHT','TOP') if spec.side=='Automatic' else (spec.side,)
     if spec.side=='Automatic':
         spans=np.ptp(np.asarray(mesh.vertices),axis=0)
@@ -232,14 +278,14 @@ def propose_mount(model,spec,cancelled=lambda:False,allow_adaptive_preview=False
         if cancelled(): raise InterruptedError('Mounting cancelled')
         direction=side_vector(side,model.geometry.up_axis)
         visited=set()
-        for seed in _candidate_seeds(mesh,direction,central_only):
+        for seed in _candidate_seeds(mesh,direction,central_only,_data=data):
             if cancelled(): raise InterruptedError('Mounting cancelled')
             if seed in visited: continue
-            contact,normal,ids=select_patch(mesh,direction,seed)
+            contact,normal,ids=select_patch(mesh,direction,seed,_data=data)
             if cancelled(): raise InterruptedError('Mounting cancelled')
             # Only suppress truly coplanar duplicate candidates; curved
             # neighbourhoods can contain different viable local planes.
-            triangles=np.asarray(mesh.triangles)[list(ids)]
+            triangles=data.triangles[list(ids)]
             exact=np.max(np.abs((triangles-contact)@normal),axis=1)<=1e-5
             visited.update(i for i,ok in zip(ids,exact) if ok)
             visited.add(seed)
@@ -280,6 +326,7 @@ def alternative_mounts(model,spec,original,cancelled=lambda:False,diverse=False)
     No whole-layout validation or recursive search here.
     """
     mesh=model.geometry.trimesh_mesh
+    data=_MountSearchGeometry(mesh)
     sides=('BOTTOM','LEFT','RIGHT','TOP','FRONT','REAR') if spec.side=='Automatic' else (spec.side,)
     spans=np.ptp(np.asarray(mesh.vertices),axis=0); longest=int(np.argmax(spans))
     if spec.side=='Automatic' and spans[longest]>=2.*max(np.delete(spans,longest).max(),1e-6):
@@ -289,12 +336,12 @@ def alternative_mounts(model,spec,original,cancelled=lambda:False,diverse=False)
         budget=6 if central_only else 4; phase=0
         for side in sides:
             direction=side_vector(side,model.geometry.up_axis); examined=0
-            for seed in _candidate_seeds(mesh,direction,central_only):
+            for seed in _candidate_seeds(mesh,direction,central_only,_data=data):
                 if cancelled(): raise InterruptedError('Mounting cancelled')
                 key=(side,int(seed))
                 if key in tried: continue
                 tried.add(key)
-                contact,normal,ids=select_patch(mesh,direction,seed)
+                contact,normal,ids=select_patch(mesh,direction,seed,_data=data)
                 if np.linalg.norm(contact-original.contact)<1.e-5 and np.dot(normal,original.normal)>1.-1.e-8: continue
                 if normal@direction<np.cos(np.deg2rad(55)) or not _direction_accessible(locator,mesh,contact,direction): continue
                 examined+=1
