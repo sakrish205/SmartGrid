@@ -454,7 +454,10 @@ class FactorySetupPanel(QWidget):
         w=self.workspace
         if not w.layout_config.confirmed_mm:
             self._show_message('Import normalized geometry before reviewing.'); return
-        if not w.layout_locked and not self._perform(lambda:self.controller.apply_arrangement(w.layout_config,True)): return
+        if not w.layout_locked:
+            # Lock & Validate freezes the current positions; it is not a safety override.
+            if not self._perform(lambda:self.controller.apply_arrangement(w.layout_config,True,force_positions=True)): return
+        # Existing revision-checked geometric review stays authoritative.
         self._perform(self.controller.start_validation)
 
     def open_stage(self,index=None,seed=None):
@@ -518,7 +521,12 @@ class FactorySetupPanel(QWidget):
         if report.status in (Status.VALID,Status.UNCERTAIN,Status.INVALID):
             review_text+='\n'+reason+' C2 paths are geometric previews only.'
         self.review_details.setText(review_text)
-        self.review_button.setText('Validate again' if locked else 'Lock & Validate'); self.review_button.setEnabled(ready)
+        eligible,reasons=getattr(w,'lock_readiness',lambda:(True,()))()
+        self.review_button.setText('Validate again' if locked else 'Lock & Validate')
+        self.review_button.setEnabled(ready)
+        if not locked and not eligible:
+            review_text+='\nLock readiness: '+str(len(reasons))+' issue(s). Positions can be locked for review; generation remains restricted.'
+            self.review_details.setText(review_text)
         self.details_button.setEnabled(bool(models) and not self.controller.busy)
 
 

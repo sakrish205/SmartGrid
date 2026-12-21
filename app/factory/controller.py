@@ -881,10 +881,11 @@ class FactoryController(QObject):
     def configure_mount(self,checked=False,seed=None): self._open_setup(1,seed)
     def configure_review(self,checked=False): self._open_setup(2)
 
-    def apply_arrangement(self,config,locked=False):
+    def apply_arrangement(self,config,locked=False,*,force_positions=False):
         if self.busy: raise ValueError('Finish the current operation first')
         self.cancel_mount_pick()
-        self.workspace.configure_layout(config,locked)
+        if force_positions: self.workspace.configure_layout(config,locked,force_positions=True)
+        else: self.workspace.configure_layout(config,locked)
         self.refresh(); self.fit_all()
 
     def apply_mount(self,spec,next_stage=False,*,target_ids=None):

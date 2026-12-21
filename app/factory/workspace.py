@@ -280,7 +280,46 @@ class Workspace:
         self.layout_config=cfg
         return plan
 
-    def configure_layout(self, config, locked=False):
+    def lock_readiness(self):
+        """Report model eligibility without changing the workspace.
+
+        A missing fixture is not a geometric safety approval. All loaded
+        models, including hidden instances, are included in the decision.
+        """
+        models=self.ordered_models()
+        problems=[]
+        if not models: problems.append('No workpieces loaded')
+        if not self.layout_config.confirmed_mm: problems.append('Source units not confirmed as millimetres')
+        for m in models:
+            if m.fixture is None:
+                problems.append(f'{m.name}: mounting fixture not assigned')
+            if m.source_unit is None:
+                problems.append(f'{m.name}: source units unconfirmed')
+        return len(problems)==0,tuple(problems)
+
+    def configure_layout(self, config, locked=False, *, force_positions=False):
+        if force_positions:
+            if not locked:
+                raise ValueError('Force Lock only supports locking positions')
+            if self.layout_locked:
+                if config!=self.layout_config:
+                    raise ValueError('Unlock positions before changing layout settings')
+                return self.layout_plan
+            if config!=self.layout_config:
+                raise ValueError('Force Lock cannot change layout settings')
+            if not config.confirmed_mm:
+                raise ValueError('Confirm millimetre source coordinates before locking positions')
+            models=self.ordered_models()
+            if not models:
+                raise ValueError('Cannot lock an empty workspace')
+            # Preflight every loaded transform; no layout or mounting changes.
+            # This is not a validation override or export authorization.
+            for model in models:
+                rigid_matrix(model.transform)
+            self.layout_locked=True
+            self.invalidate_layout()
+            self.revision+=1
+            return self.layout_plan
         if not config.confirmed_mm and (config.gap_x is not None or config.gap_y is not None):
             raise ValueError('Confirm source coordinates before using physical clearance')
         if locked and not config.confirmed_mm:
