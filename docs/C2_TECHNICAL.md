@@ -68,3 +68,12 @@ No new dependencies.
 The large-model benchmark and publication remain pending.
 
 Source units are applied automatically, with metadata/heuristic evidence retained. Geometry correction uses the shared factor ratio, staged batch replacement and rollback; fixed-floor conflict does not undo valid physical geometry. Review remains required. See [closeout](C2_CLOSEOUT.md) for the full contract.
+
+
+---
+
+## V7.5 documentation audit annotation — 24 December 2026
+
+The C2 technical contract is historical; V7.5 source includes additional mounting, locking and path-planning modules.
+
+**Evidence and limits:** Based on the uploaded local source snapshot, not a fresh Windows runtime execution. Historical version references elsewhere in this document are retained as history. The final hidden-bug audit, local working-tree comparison, commit and push remain pending.

@@ -163,3 +163,12 @@ The Factory workflow is documented in the [Factory guide](FACTORY_GUIDE.md). Sta
 ## Stabilization candidate behavior
 
 Regenerate after changing route inputs. Export is unavailable during conflicting operations. Motion output is blocked when the applicable clearance check is failed, flagged, pending or stale. Closing waits for active native work to finish rather than destroying running workers.
+
+
+---
+
+## V7.5 documentation audit annotation — 24 December 2026
+
+The UI exposes Standard and Factory workflows. Users should regenerate and inspect a path after changing model, mode, region, pitch or standoff; never assume cached previews are valid after edits.
+
+**Evidence and limits:** Based on the uploaded local source snapshot, not a fresh Windows runtime execution. Historical version references elsewhere in this document are retained as history. The final hidden-bug audit, local working-tree comparison, commit and push remain pending.

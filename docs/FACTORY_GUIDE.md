@@ -288,3 +288,12 @@ Review the complete assembly visually and obtain independent mechanical and robo
 ## Stabilization candidate behavior
 
 Bulk region edits preserve fields not explicitly changed. If the selection or its settings change during a dialog, reopen the dialog. Export requests are revalidated after destination selection. Existing geometric-only restrictions remain.
+
+
+---
+
+## V7.5 documentation audit annotation — 24 December 2026
+
+Before Force Lock or Lock All, confirm eligible models and a current geometric review. Force Lock is position-only; it is not permission to bypass geometry or safety checks.
+
+**Evidence and limits:** Based on the uploaded local source snapshot, not a fresh Windows runtime execution. Historical version references elsewhere in this document are retained as history. The final hidden-bug audit, local working-tree comparison, commit and push remain pending.

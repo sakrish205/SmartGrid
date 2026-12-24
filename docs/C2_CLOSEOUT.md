@@ -64,3 +64,12 @@ No publication or commit is implied by this record.
 - [Technical](TECHNICAL_REFERENCE.md), [algorithm](ALGORITHM_REFERENCE.md), [mathematical](MATHEMATICAL_REFERENCE.md), [state machine](STATE_MACHINE_REFERENCE.md): source contracts and limitations.
 - [C2 technical](C2_TECHNICAL.md), [generation](C2_ALGORITHM.md), [mathematics](C2_MATHEMATICAL.md), [lifecycle](C2_STATE_MACHINE.md), [transfers](C22_TRANSFERS.md): focused implementation notes.
 - [Release history](RELEASE_HISTORY.md): historical evidence; [handover](PHASE_C_HANDOVER.md): proposed next-stage work.
+
+
+---
+
+## V7.5 documentation audit annotation — 24 December 2026
+
+This historical C2 closeout is preserved. It does not close the later V7.5 audit or MeshFlow style backlog.
+
+**Evidence and limits:** Based on the uploaded local source snapshot, not a fresh Windows runtime execution. Historical version references elsewhere in this document are retained as history. The final hidden-bug audit, local working-tree comparison, commit and push remain pending.

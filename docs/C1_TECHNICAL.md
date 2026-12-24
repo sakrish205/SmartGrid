@@ -23,3 +23,12 @@ Ticket acceptance requires identity, revision, fingerprint and non-cancelled com
 No robot executable authority or actual generation is introduced.
 
 Limitations: full transition and result stores, full immutable worker payloads and native GUI verification remain outstanding; see INSTALL.md.
+
+
+---
+
+## V7.5 documentation audit annotation — 24 December 2026
+
+Current Factory mounting preparation includes app/factory/mount_search.py; review and final workspace mutation must remain separate.
+
+**Evidence and limits:** Based on the uploaded local source snapshot, not a fresh Windows runtime execution. Historical version references elsewhere in this document are retained as history. The final hidden-bug audit, local working-tree comparison, commit and push remain pending.

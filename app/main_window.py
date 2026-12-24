@@ -571,6 +571,7 @@ class MainWindow(QMainWindow):
 
         self._coverage_result = None
         self._coverage_context = None
+        self._algorithm_comparison_records = {}  # session only, last report per algorithm
         self._closing = False
         self._factory_active = False
         self._factory = None
@@ -760,6 +761,8 @@ class MainWindow(QMainWindow):
         path_menu.addAction('Flip Direction',   self._flip_direction)
         path_menu.addSeparator()
         path_menu.addAction('Clear Paths', self._clear_paths)
+        path_menu.addSeparator()
+        path_menu.addAction('Compare Algorithms...', self._compare_algorithms)
         self._coverage_action = self._ribbon.coverage_check
         self._coverage_action.toggled.connect(self._show_coverage)
 
@@ -844,6 +847,7 @@ class MainWindow(QMainWindow):
         help_menu.addAction('Robot Settings Help...', self._show_robot_settings_help)
         help_menu.addAction('View Settings Help...', self._show_view_settings_help)
         self._standard_coverage_report = help_menu.addAction('Coverage Report...', self._coverage_report)
+        help_menu.addAction('Compare Algorithms...', self._compare_algorithms)
         help_menu.addSeparator()
         help_menu.addAction('GitHub Repository',
             lambda: QDesktopServices.openUrl(QUrl('https://github.com/sakrish205/SmartGrid')))
@@ -889,9 +893,42 @@ class MainWindow(QMainWindow):
             from app.path.generation_service import estimate_route_coverage
             r=estimate_route_coverage(mesh,ids,standoff,pitch,label,region_names,up_axis,self._current_routes)
             self._coverage_result=r
+            try:
+                self._remember_algorithm_coverage(r)
+            except (ValueError, TypeError, AttributeError, OverflowError) as capture_exc:
+                _STARTUP_LOG.warning('Algorithm comparison snapshot unavailable: %s', capture_exc)
             return r
         except Exception as exc:
             QMessageBox.warning(self,'Coverage unavailable',str(exc)); return None
+
+    def _remember_algorithm_coverage(self, coverage):
+        """Record only completed report scalars; no generation or route mutation."""
+        if self._factory_active or self._model is None or self._last_params is None:
+            return
+        from app.path.algorithm_comparison import make_record
+        data = self._model.data
+        mesh = data.trimesh_mesh
+        record = make_record(
+            coverage, elapsed=getattr(self, '_generation_elapsed', None),
+            source_path=getattr(data, 'source_path', None),
+            face_count=len(mesh.faces), bounds=mesh.bounds,
+            up_axis=data.up_axis, selected_regions=self._last_params.regions,
+            standoff=self._last_params.standoff_mm)
+        self._algorithm_comparison_records[record['mode']] = record
+
+    def _compare_algorithms(self):
+        if self._factory_active:
+            QMessageBox.information(self, 'Algorithm Comparison',
+                'Open Standard Mode to compare completed Standard Mode coverage reports.')
+            return
+        if not self._algorithm_comparison_records:
+            QMessageBox.information(self, 'Algorithm Comparison',
+                'Generate an Adaptive or Conform path, open Coverage Report, '
+                'then generate the other mode and open its Coverage Report. '
+                'The comparison will retain both session results.')
+            return
+        from app.ui.algorithm_compare_dialog import show_comparison_dialog
+        show_comparison_dialog(self, self._algorithm_comparison_records)
 
     def _show_coverage(self, visible):
         if self._viewer is None: return
@@ -914,6 +951,13 @@ class MainWindow(QMainWindow):
         r=self._ensure_coverage()
         if r is None:
             QMessageBox.information(self,'Estimated coverage','Generate an Adaptive, Conform or Mesh Flow route first.'); return
+        # The cache can be populated before _generation_elapsed is finalized
+        # (when coverage visualization is enabled during route publication).
+        # Refresh the saved comparison scalar on the explicit report action.
+        try:
+            self._remember_algorithm_coverage(r)
+        except (ValueError, TypeError, AttributeError, OverflowError) as capture_exc:
+            _STARTUP_LOG.warning('Algorithm comparison time refresh unavailable: %s', capture_exc)
         if 'reference_area' in r:
             percent = f"{r['percent']:.2f}%" if r['selected_area'] > 0 else 'N/A (no eligible faces)'
             details = (f"Estimated eligible-area coverage: {percent}\n"

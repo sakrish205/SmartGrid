@@ -37,3 +37,12 @@ No continuous contact, coating, fixture, cell, robot, or execution certification
 ## Future updates
 
 Change the original algorithm module or the shared orchestration once, and both modes consume it. Keep Standard display and export separate from Factory workspace scheduling. C2 implements bounded gun-OFF inter-workpiece transfer previews (see [transfer planning](C22_TRANSFERS.md)); full cell-wide validation and robot execution qualification remain later tasks.
+
+
+---
+
+## V7.5 documentation audit annotation — 24 December 2026
+
+The retained C2 path contracts coexist with V7.5 region generation and Factory review gates. Avoid treating preview-only results as production acceptance.
+
+**Evidence and limits:** Based on the uploaded local source snapshot, not a fresh Windows runtime execution. Historical version references elsewhere in this document are retained as history. The final hidden-bug audit, local working-tree comparison, commit and push remain pending.

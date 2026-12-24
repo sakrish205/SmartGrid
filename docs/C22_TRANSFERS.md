@@ -69,3 +69,12 @@ If a transfer is unresolved, check its report rather than treating it as a conne
 Do not commit until native and real-model acceptance are complete.
 
 C2.6.4 Windows full strict regression passed (944 tests). The owner accepted mixed-geometry generation, coverage and blue connectors on C2.6.3, and the final C2.6.4 scaling checks passed. These are functional preview results, not independent full-cell clearance proof.
+
+
+---
+
+## V7.5 documentation audit annotation — 24 December 2026
+
+Factory transfer previews remain distinct from painting strokes; their visibility and playback do not establish robot-safe transfer execution.
+
+**Evidence and limits:** Based on the uploaded local source snapshot, not a fresh Windows runtime execution. Historical version references elsewhere in this document are retained as history. The final hidden-bug audit, local working-tree comparison, commit and push remain pending.

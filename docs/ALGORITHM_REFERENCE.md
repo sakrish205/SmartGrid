@@ -559,3 +559,12 @@ See [C2 generation algorithm](C2_ALGORITHM.md), [C2 mathematics](C2_MATHEMATICAL
 ## Stabilization integration
 
 Generation mathematics is unchanged. Coverage uses captured generation inputs; stale or superseded routes cannot authorize Standard export. Factory transfer publication rejects cancelled batches.
+
+
+---
+
+## V7.5 documentation audit annotation — 24 December 2026
+
+V7.5 tests cover Face Grid and MeshFlow planning, bounded coverage recovery, region handling and Factory integration. Distinguish geometric coverage estimates from validated coating quality. MeshFlow style variations are still pending.
+
+**Evidence and limits:** Based on the uploaded local source snapshot, not a fresh Windows runtime execution. Historical version references elsewhere in this document are retained as history. The final hidden-bug audit, local working-tree comparison, commit and push remain pending.

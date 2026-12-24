@@ -27,3 +27,12 @@ The original estimator uses area-weighted seven-point triangle sampling and norm
 For a source-unit correction, `p_new = p_old * F_new / F_old`, where both point arrays are in mm; STEP kernel output is already in mm. Apply the ratio to geometry, not pitch, standoff, stand dimensions or floor gaps. Geometry is not a rigid-pose edit; invalidate affected derived routes and review.
 
 For a checked transfer polyline `p_0, ..., p_n`, length is `sum(||p_i - p_(i-1)||)` in mm. Known total travel is the sum of accepted paint, local transit and inter-workpiece transit lengths; unresolved gaps have no invented coordinates or length. See [transfer planning](C22_TRANSFERS.md).
+
+
+---
+
+## V7.5 documentation audit annotation — 24 December 2026
+
+C2 equations and units are retained as historical reference; current V7.5 performance or physical qualification cannot be inferred from them.
+
+**Evidence and limits:** Based on the uploaded local source snapshot, not a fresh Windows runtime execution. Historical version references elsewhere in this document are retained as history. The final hidden-bug audit, local working-tree comparison, commit and push remain pending.

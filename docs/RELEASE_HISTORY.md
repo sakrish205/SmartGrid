@@ -261,3 +261,12 @@ This documentation patch changes Markdown only. It does not change runtime code,
 ## Stabilization test candidate
 
 Based on published commit `f07bc693`; 333 local targeted tests passed, one skipped, four deselected. Full suite collection could not complete without native dependencies. Not published or accepted. See STATE_AUDIT_REGISTER.md.
+
+
+---
+
+## V7.5 documentation audit annotation — 24 December 2026
+
+V7.5 implementation snapshot contains tests through preview.6d_cpu and preview.5_integrated. The user reported 1,216 local tests passed in 85.58 s after removing a Preview.8 toggle; that result was not reproduced during this documentation-only review.
+
+**Evidence and limits:** Based on the uploaded local source snapshot, not a fresh Windows runtime execution. Historical version references elsewhere in this document are retained as history. The final hidden-bug audit, local working-tree comparison, commit and push remain pending.

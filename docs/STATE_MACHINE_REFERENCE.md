@@ -202,3 +202,12 @@ Shutdown requests cancel work and defer teardown until all known workers stop.
 Factory edit and export dialogs check captured identity before applying changes.
 
 These guards are not an exhaustive formal state machine.
+
+
+---
+
+## V7.5 documentation audit annotation — 24 December 2026
+
+Current readiness and review-freshness requirements supplement historical state-machine diagrams; failure paths must not silently mutate committed Factory workspace state.
+
+**Evidence and limits:** Based on the uploaded local source snapshot, not a fresh Windows runtime execution. Historical version references elsewhere in this document are retained as history. The final hidden-bug audit, local working-tree comparison, commit and push remain pending.

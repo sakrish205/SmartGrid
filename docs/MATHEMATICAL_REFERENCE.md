@@ -226,3 +226,12 @@ C2 implements bounded geometric transfer planning and known polyline lengths, no
 ## Identity invariant
 
 A route and its coverage context must refer to the same captured geometry and generation parameters. Changing these inputs invalidates export eligibility; no change to existing numerical formulas is intended.
+
+
+---
+
+## V7.5 documentation audit annotation — 24 December 2026
+
+Retain formula provenance and units. Coverage estimates, geometric clearances and heuristic mounting scores are not physical process qualification.
+
+**Evidence and limits:** Based on the uploaded local source snapshot, not a fresh Windows runtime execution. Historical version references elsewhere in this document are retained as history. The final hidden-bug audit, local working-tree comparison, commit and push remain pending.

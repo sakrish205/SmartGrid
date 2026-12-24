@@ -332,19 +332,25 @@ def plan_meshflow_groups(data,regions):
 def guarded_meshflow_candidate(data,regions,reference,pitch,h,generate,cancel=lambda:False):
     from app.path.face_grid_coverage import estimate_meshflow_coverage
     from app.path.surface_hybrid import compare_reports
+    from app.path.region_partition import split_disconnected_regions
     if h<=0 or len(data.trimesh_mesh.faces)>MAX_FACES:return reference
     try:
         groups=plan_meshflow_groups(data,regions)
-        if len(groups)==len(regions):return reference
+        # Preview.6A safely proposes separate islands only after legacy
+        # compatible-domain grouping. The candidate is never mandatory.
+        proposal,partition=split_disconnected_regions(data.trimesh_mesh,groups)
+        if len(proposal)==len(regions) and len(groups)==len(regions):return reference
         if cancel():raise InterruptedError('Cancelled')
-        candidate=generate(groups)
+        candidate=generate(proposal)
         before=estimate_meshflow_coverage(data.trimesh_mesh,[reference],pitch,h,return_sample_hits=True)
         after=estimate_meshflow_coverage(data.trimesh_mesh,[candidate],pitch,h,return_sample_hits=True)
         if np.array_equal(before['face_ids'],after['face_ids']) and compare_reports(before,after):
             candidate._meshflow_diagnostics['v7522_unified_domains']=len(groups)
-            print('V7.5.0-preview.2.2 Mesh Flow: compatible selected domains unified',flush=True)
+            candidate._meshflow_diagnostics['v756_partitioned_regions']=partition.proposed_regions
+            candidate._meshflow_diagnostics['v756_split_sources']=list(partition.split_regions)
+            print('V7.5 Preview.6A: verified unified/partitioned regional candidate',flush=True)
             return candidate
-        print('V7.5.0-preview.2.2 Mesh Flow: original owned coverage retained',flush=True)
+        print('V7.5 Preview.6A: original owned coverage retained',flush=True)
     except (ValueError,TimeoutError) as exc:
-        print(f'V7.5.0-preview.2.2 Mesh Flow: reference retained ({exc})',flush=True)
+        print(f'V7.5 Preview.6A: reference retained ({exc})',flush=True)
     return reference

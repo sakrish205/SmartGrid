@@ -55,3 +55,12 @@ C2 is a functional geometric preview baseline, not a mechanically engineered cel
 ## Stabilization handover
 
 The candidate adds route/worker/export guards without restoring discontinued full project integration. Native GUI, external format qualification and remaining architecture work are recorded in STATE_AUDIT_REGISTER.md.
+
+
+---
+
+## V7.5 documentation audit annotation — 24 December 2026
+
+Historical Phase C milestones remain preserved; V7.5 is a later development checkpoint and MeshFlow style variants remain outside the completed scope.
+
+**Evidence and limits:** Based on the uploaded local source snapshot, not a fresh Windows runtime execution. Historical version references elsewhere in this document are retained as history. The final hidden-bug audit, local working-tree comparison, commit and push remain pending.

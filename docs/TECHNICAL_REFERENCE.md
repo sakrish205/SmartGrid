@@ -536,3 +536,12 @@ See the [Phase C handover](PHASE_C_HANDOVER.md) for planned integration interfac
 ## Stabilization candidate
 
 `app.standard_state` owns shared Standard route-key, worker-retirement and export predicates. `app.factory.region_edits` checks selection identity and applies explicit fields. `app.export.transactions` stages standalone files beside their destination and rolls back companion replacements on failure. Existing Factory C1/C2 authority is retained. See the state audit register for remaining architectural work.
+
+
+---
+
+## V7.5 documentation audit annotation — 24 December 2026
+
+V7.5 implementation includes app/factory/mount_search.py, app/factory/validation.py and app/meshflow/coverage_recovery.py. Their documented roles are preview preparation, geometric review and bounded additive coverage recovery respectively.
+
+**Evidence and limits:** Based on the uploaded local source snapshot, not a fresh Windows runtime execution. Historical version references elsewhere in this document are retained as history. The final hidden-bug audit, local working-tree comparison, commit and push remain pending.

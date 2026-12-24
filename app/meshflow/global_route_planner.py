@@ -147,27 +147,30 @@ def _assemble(routes,geom,seen,standoff_mm,start):
     geom.checkpoint("regional planning complete; inter-region transfers")
     clearance=max(r._meshflow_diagnostics['clearance'] for r in routes)
     order=[routes.pop(0)]
-    transfers=[]
+    transfers=[];verified_transfer_stats=[]
     while routes:
         prev=order[-1].passes[-1];last=prev.points[-1]
-        candidates=sorted(range(len(routes)),key=lambda i:np.linalg.norm(routes[i].passes[0].points[0]-last))
-        accepted=None
-        for k in candidates:
+        # Preview.6B: preserve the original nearest-safe choice unless a
+        # bounded additional *verified* transfer is strictly shorter.
+        from .verified_region_order import choose_verified_transfer
+        endpoints=[r.passes[0].points[0] for r in routes]
+        def certified_transfer(k):
             entry=routes[k].passes[0]
-            transfer_start=perf_counter()
+            t0=perf_counter()
             geom.checkpoint(f"transfer {order[-1].region_id} -> {routes[k].region_id}")
             try:
                 if np.linalg.norm(last-entry.points[0])<=geom.eps:
-                    transfer=None
+                    result=None
                 else:
-                    transfer=_transfer(last,entry.points[0],unit(prev.normals[-1]),unit(entry.normals[0]),geom,clearance)
+                    result=_transfer(last,entry.points[0],unit(prev.normals[-1]),unit(entry.normals[0]),geom,clearance)
+                print(f"Mesh Flow: transfer certified in {perf_counter()-t0:.2f}s",flush=True)
+                return result
             except ValueError as exc:
-                print(f"Mesh Flow: transfer rejected after {perf_counter()-transfer_start:.2f}s: {exc}",flush=True)
-                continue
-            print(f"Mesh Flow: transfer accepted in {perf_counter()-transfer_start:.2f}s",flush=True)
-            accepted=(k,transfer);break
-        if accepted is None:raise ValueError('Mesh Flow: no safe transfer to any remaining region')
-        k,transfer=accepted;transfers.append(transfer);order.append(routes.pop(k))
+                print(f"Mesh Flow: transfer rejected after {perf_counter()-t0:.2f}s: {exc}",flush=True)
+                raise
+        k,transfer,choice=choose_verified_transfer(last,endpoints,certified_transfer,eps=geom.eps,max_extra=2)
+        verified_transfer_stats.append(choice)
+        transfers.append(transfer);order.append(routes.pop(k))
     passes=[];connections=[];certificates={};selected={};clearance=max(r._meshflow_diagnostics['clearance'] for r in order)
     for ri,r in enumerate(order):
         # retain local pass IDs only for local lookup, reassign globally.
@@ -202,5 +205,6 @@ def _assemble(routes,geom,seen,standoff_mm,start):
     route._meshflow_selected_faces=np.flatnonzero(seen);route._meshflow_nominal_standoff=standoff_mm
     route._meshflow_pass_faces=selected;route._meshflow_connector_normals=certificates
     route._meshflow_diagnostics={'cache_hits':geom.cache_hits,'cache_misses':geom.cache_misses,'global_preview_only':True,'region_order':[r.region_id for r in order],'rejected_intervals':sum(r._meshflow_diagnostics['rejected_intervals'] for r in order),'clearance':clearance,'paint_passes':len(passes),'connectors':len(connections),'regional_diagnostics':[r._meshflow_diagnostics for r in order],'total_seconds':perf_counter()-start}
+    route._meshflow_diagnostics['v756b_verified_transition_choices']=verified_transfer_stats
     geom.checkpoint(f"complete: {len(passes)} passes, {len(connections)} connectors, {perf_counter()-start:.2f}s, reused checks={geom.cache_hits}")
     return route
