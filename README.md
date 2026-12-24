@@ -462,9 +462,3 @@ Stabilization candidate: shared route identity and export checks, deferred worke
 
 
 ---
-
-## V7.5 documentation audit annotation — 24 December 2026
-
-The four path modes remain Boundary Box, Face Grid Adaptive, Face Grid Conform and Mesh Flow. V7.5 development includes Factory mounting preparation, position-only Force Lock, strict readiness, multi-region work and computational improvements. MeshFlow style variations remain planned, not delivered.
-
-**Evidence and limits:** Based on the uploaded local source snapshot, not a fresh Windows runtime execution. Historical version references elsewhere in this document are retained as history. The final hidden-bug audit, local working-tree comparison, commit and push remain pending.
