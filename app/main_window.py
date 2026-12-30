@@ -839,18 +839,18 @@ class MainWindow(QMainWindow):
         self._factory_settings_action=self._workspace_mode_menu.addAction('Factory Mode Settings...', self._open_factory_settings)
         self._factory_settings_action.setVisible(False)
         help_menu = mb.addMenu('Help')
-        help_menu.addAction('How to Use SmartGrid...', self._show_current_workspace_help)
-        help_menu.addAction('Factory Workspace Guide...', self._show_factory_help)
-        help_menu.addAction('Animation and MP4 Guide...', lambda: self._show_help_page('Animation and MP4', '<h2>Animation and MP4</h2><ol><li>Generate a current route.</li><li>Open the bottom chevron or Ctrl+Shift+A.</li><li>Press Space to play or pause. In Factory choose All or Selected.</li><li>Inspect blue gun-OFF transfers; see Coverage / Route Report for gaps.</li><li>Export Video from Current View. FFmpeg is required; higher resolutions may be upscaled.</li></ol><p>Visible mounts and platforms are captured. Green paint is a geometric demonstration, not official coverage or robot clearance.</p>'))
-        help_menu.addAction('Path Modes Guide...', self._show_path_modes_guide)
-        help_menu.addAction('Path Generation Formulas...', self._show_formulas)
-        help_menu.addAction('Robot Settings Help...', self._show_robot_settings_help)
-        help_menu.addAction('View Settings Help...', self._show_view_settings_help)
+        help_menu.addAction('Quick Start...', self._show_current_workspace_help)
+        help_menu.addAction('Factory Mode...', self._show_factory_help)
+        help_menu.addAction('Animation and MP4...', lambda: self._show_help_page('Animation and MP4', '<h2>Animation and MP4</h2><p>Preview the generated spray route.</p><ol><li>Generate a current route.</li><li>Open the bottom chevron or press Ctrl+Shift+A.</li><li>Press Space to play or pause. In Factory choose All or Selected.</li><li>Export Video from Current View (FFmpeg required).</li></ol><p><b>Note:</b> Blue transfers are gun-OFF. Animation is a geometric preview, not coating or clearance certification.</p><p><a href="https://github.com/sakrish205/SmartGrid/blob/feature/v7/docs/ANIMATION_GUIDE.md">Full guide</a> (online)</p>'))
+        help_menu.addAction('Path Modes...', self._show_path_modes_guide)
+        help_menu.addAction('Planning Terms...', self._show_formulas)
+        help_menu.addAction('Robot Settings...', self._show_robot_settings_help)
+        help_menu.addAction('View Settings...', self._show_view_settings_help)
         self._standard_coverage_report = help_menu.addAction('Coverage Report...', self._coverage_report)
         help_menu.addAction('Compare Algorithms...', self._compare_algorithms)
         help_menu.addSeparator()
-        help_menu.addAction('GitHub Repository',
-            lambda: QDesktopServices.openUrl(QUrl('https://github.com/sakrish205/SmartGrid')))
+        help_menu.addAction('Full Documentation (Online)',
+            lambda: QDesktopServices.openUrl(QUrl('https://github.com/sakrish205/SmartGrid/tree/feature/v7/docs')))
         help_menu.addSeparator()
         help_menu.addAction('About SmartGrid...', self._show_about)
 
@@ -2361,13 +2361,11 @@ class MainWindow(QMainWindow):
 
     def _show_factory_help(self):
         self._show_help_page('Factory Workspace Guide', '''
-<h2>Factory Mode — Multi-workpiece planning</h2><p><b>Import → Arrange → Mount → Lock &amp; Validate → Generate → Review → Export</b></p>
-<h3>Prepare the layout</h3><ol><li>Import STL, OBJ or STEP; set quantity and up-axis.</li><li>Check Source Units in the ribbon; hover for dimensions. Unlock and remove stands before rescaling. STEP uses CAD units.</li><li>Open Factory Setup → Arrange. Choose Automatic or Custom; set columns and gaps. Drag to grid cells or rotate in 45° steps. Invalid moves revert.</li><li>Choose fixed floor dimensions if needed; hidden physical parts and fixtures still count.</li><li>Open Mounting Settings. Choose contact face or Pick Contact, stand, height, roll/pitch and optional dimensions. Mount Selected or Mount All; already mounted parts are skipped.</li><li>Open Review → Lock &amp; Validate. Inspect Show Details or Copy Report. Unlock before editing.</li></ol>
-<p>Automatic Mesh Repair applies on subsequent imports when enabled; auxiliary containment repairs preserve original triangles. Open shells or unresolved contact can remain UNCERTAIN. Virtual stands are not structural designs.</p>
-<h3>Generate paths</h3><ol><li>Choose Global or Selected settings; set mode, pitch and standoff. Reset to Global restores inheritance.</li><li>Choose paint regions or Automatic.</li><li>Generate Selected or Generate All. Results appear sequentially; review progress.</li><li>Inspect coverage and blue gun-OFF transfers. Missing transfers remain gaps.</li></ol>
-<h3>Export the preview</h3><ol><li>Choose JSON, CSV, spray-only STL, CAD DXF or Full Pack.</li><li>Select Active, Selected or All; choose Combined or Separate files as applicable.</li><li>Review blocked formats and gaps. Executable Factory export is unavailable.</li></ol>
-<h3>Workspace controls</h3><ul><li>Resize or collapse sidebars; F11 maximizes the view.</li><li>Ctrl+click toggles selection; Shift+click selects a range. Double-click a list row to fit selection.</li><li>Right-click for Visibility, Geometry Type, Path Settings, Mounting and View.</li><li>Ctrl+M switches workspaces; Ctrl+O opens models; Ctrl+H opens recent models; Ctrl+Home fits visible models.</li><li>Show Stands/Floor affects display only. Hidden physical parts remain obstacles.</li></ul>
-<p>Project Save/Open, AutoSave and Ctrl+Z are not available. Coverage and fixture review are geometric estimates, not coating, structural or robot safety certification.</p>
+<h2>Factory Mode</h2>
+<p>Plan paths for multiple workpieces.</p>
+<ol><li>Import models; check units and up-axis.</li><li>Arrange parts and set gaps.</li><li>Choose mounting settings; mount selected or all.</li><li>Lock &amp; Validate; resolve reported issues. Unlock before editing.</li><li>Set path mode, pitch, standoff and paint regions.</li><li>Generate selected or all; review coverage and transfers.</li><li>Export the preview.</li></ol>
+<p><b>Note:</b> Hidden parts remain obstacles. Missing transfers are gaps. Factory export is not an executable robot program; mounts are not structural designs.</p>
+<p><a href="https://github.com/sakrish205/SmartGrid/blob/feature/v7/docs/FACTORY_GUIDE.md">Full guide</a> (online)</p>
 ''')
 
     def _show_help(self) -> None:
@@ -2381,12 +2379,11 @@ class MainWindow(QMainWindow):
         tb.setOpenExternalLinks(True)
         tb.setStyleSheet('font-family:"Segoe UI",Arial;font-size:12px;')
         tb.setHtml('''
-<h2>Standard Mode — Quick Start</h2><p><b>Import → Configure → Generate → Review → Export</b></p>
-<h3>Prepare</h3><ol><li>Open STL, OBJ or STEP (Ctrl+O), or drag in a file.</li><li>Choose up-axis; check Parameters → Unit and hover for dimensions. Correct scale only if needed. STEP uses CAD units.</li><li>Choose a path mode and sides. Mesh Flow excludes checked sides; other modes include them.</li><li>Set pitch and standoff (positive for Mesh Flow). Boundary Box ignores standoff. Waypoints are automatic.</li></ol>
-<h3>Generate and review</h3><ol><li>Generate (Ctrl+G / F5).</li><li>Inspect path, direction, connectors and orientation.</li><li>Use Show Coverage for Adaptive, Conform or Mesh Flow: green covered, yellow partial, red missed, grey excluded.</li><li>Open Help → Coverage Report. Resolve findings; regenerate after changes.</li></ol>
-<h3>Export</h3><ol><li>Choose JSON, CSV, STL or an eligible OLP format, or Full Pack ZIP.</li><li>For STL, set path/waypoint diameters in Export → STL Export Settings (defaults 3/6 mm).</li><li>Review blocked formats in the Full Pack manifest. Global Mesh Flow OLP remains preview-only.</li><li>Validate in the target robot cell before execution.</li></ol>
-<p>Neutral lengths: mm; speeds: mm/min. JSON total includes connectors. OLP speed may use saved/custom values or optional Auto 400–500 mm/s; neutral speed remains generation-time speed.</p>
-<h3>Next steps</h3><ul><li>File → Recent Models to reopen or pin models.</li><li>Help → Path Modes Guide for mode selection; Path Generation Formulas for equations.</li><li>Ctrl+M switches to Factory without discarding either workspace.</li></ul>
+<h2>Standard Mode</h2>
+<p>Plan spray paths for one workpiece.</p>
+<ol><li>Import STL, OBJ or STEP (Ctrl+O).</li><li>Check units and up-axis. STEP uses CAD units.</li><li>Choose path mode and sides.</li><li>Set pitch and standoff.</li><li>Generate (F5); inspect coverage and route.</li><li>Export the required format.</li></ol>
+<p><b>Note:</b> Mesh Flow excludes checked sides and requires positive standoff. Other modes include checked sides; Boundary Box ignores standoff. Validate robot motion in the target cell.</p>
+<p><a href="https://github.com/sakrish205/SmartGrid/blob/feature/v7/docs/USER_GUIDE.md">Full guide</a> (online)</p>
 ''')
         vl.addWidget(tb)
 
@@ -2417,34 +2414,37 @@ class MainWindow(QMainWindow):
 
     def _show_path_modes_guide(self) -> None:
         self._show_help_page('Path Modes Guide', '''
-<h2>Choose a path mode</h2><p>From a planar reference to geometry-aware routing, each mode has a useful purpose.</p>
-<h3>Boundary Box — Planar foundation</h3><p>Bounding face → flat raster → endpoints</p><ul><li>Advantage: simple predictable paths, spacing 0.85 × pitch.</li><li>Checked sides included; H/V direction; standoff ignored.</li><li>Future opportunity: irregular boundary handling. No mesh following or coverage display today.</li></ul>
-<h3>Adaptive — Visible depth</h3><p>Visible depth → compensated spacing → depth-critical knots</p><ul><li>Advantage: adapts spacing and follows visible depth using a regional spray axis.</li><li>Checked sides included; H/V direction; directional standoff.</li><li>Future opportunity: deeper and hidden geometry handling. Clearance and spacing are sampled.</li></ul>
-<h3>Conform — Local surface orientation</h3><p>Mesh slices → local normals → validated chains</p><ul><li>Advantage: follows changing shape; bounded lane adaptation, chord fitting and sequencing.</li><li>Checked sides included; H/V direction; local-normal offset.</li><li>Future opportunity: improve continuity and rejected gaps. Local orientation does not prove reachability.</li></ul>
-<h3>Mesh Flow — Exterior routing</h3><p>Exterior ownership → envelope fits → checked routes</p><ul><li>Advantage: directional exterior planning, bounded recovery and verified route ordering.</li><li>Checked sides excluded; none selected means all eligible sides; positive standoff required.</li><li>Future opportunity: more continuous region handling and flow patterns. Global OLP remains preview-only.</li></ul>
-<h3>Optimization and review</h3><ul><li>Surface domains can group compatible adjacent targets; disconnected regions can be partitioned. This is not unrestricted unified multi-region generation.</li><li>Coverage recovery can add lanes or local passes; checked links and route ordering help avoid unsupported bridges.</li><li>Bounded exact caching reduces repeated queries without relaxing tolerances.</li><li>Help → Compare Algorithms shows read-only recorded metrics for equivalent settings; it does not automatically choose a winner.</li></ul><ol><li>Generate a reference route.</li><li>Evaluate a bounded candidate where supported.</li><li>Accept only when applicable quality, coverage and geometry checks pass; otherwise retain reference or report failure.</li><li>Review coverage, connectors and orientation. Validate independently in the target cell.</li></ol>
+<h2>Choose a path mode</h2>
+<ul><li><b>Boundary Box:</b> simple flat raster; no surface following or standoff.</li><li><b>Adaptive:</b> follows visible depth with adjusted spacing.</li><li><b>Conform:</b> follows local surface shape and normals.</li><li><b>Mesh Flow:</b> exterior geometry-aware routing and recovery.</li></ul>
+<p>Mesh Flow excludes checked sides; no selection means all eligible sides. Use positive standoff. Other modes include checked sides.</p>
+<p>Review coverage and route gaps. Global Mesh Flow OLP is preview-only.</p>
+<p><a href="https://github.com/sakrish205/SmartGrid/blob/feature/v7/docs/ALGORITHM_REFERENCE.md">Algorithm details</a> (online)</p>
 ''')
 
     def _show_formulas(self) -> None:
-        self._show_help_page('Path Generation Formulas', '''
-<h2>Path Generation Formulas</h2>
-<p>P = pitch; h = standoff; W = span; q = lane spacing; n = outward unit axis; d = pass direction; s = spacing direction; Q = surface target; k = lane index. Lengths in mm.</p>
-<h3>Boundary Box</h3><ul><li>Face: x[a] = bbox<sub>max/min</sub>[a]</li><li>q = 0.85P</li><li>Lane: lo + q/2 + kq; midpoint if W ≤ q</li><li>TCP = Q (h ignored)</li></ul>
-<h3>Adaptive</h3><ul><li>n = normalize(mean(face normals))</li><li>d = normalize(n × up); s = normalize(d × n)</li><li>Region score = 0.6 × clipped normal alignment + 0.4 × normalized position</li><li>g = min(2, √(1 + ((m · s)/(m · n))²)) (m = local visible normal)</li><li>g<sub>j</sub> = max sampled g in strip j; default 1</li><li>L(v) = ∫g(v)dv; N = max(1, ceil(L(W)/P))</li><li>v<sub>k</sub> = L<sup>−1</sup>((k + 0.5)L(W)/N) (v measured from lower bound)</li><li>TCP = Q + hn</li><li>TCP knot tolerance = max(10<sup>−8</sup>, min(0.5, 0.05h))</li></ul>
-<h3>Conform</h3><ul><li>N = max(1, ceil(W/P − 10<sup>−10</sup>)); q = W/N</li><li>Slice position = lo + (k + 0.5)q</li><li>TCP = Q + hn (local spray axis)</li><li>Axis correction ≤ min(15°, orientation limit)</li><li>TCP knot tolerance = max(10<sup>−8</sup>, min(0.3, 0.05h)) for h &gt; 0; 0.3 at h = 0</li><li>Standoff tolerance = max(0.001, min(1, 0.1h)), h &gt; 0</li></ul>
-<h3>Mesh Flow</h3><ul><li>Ownership score = 0.75 × normal-axis component + 0.25 × signed position</li><li>s = normalize(n × d)</li><li>N = max(1, ceil(W/P)); q = W/N</li><li>(x − c) · s = lo + (k + 0.5)q (c = region centre)</li><li>h &gt; 0; fit tolerance e = min(5, 0.1h)</li><li>Directional target = H(u) + h (H = exterior envelope height)</li><li>Clearance threshold = max(10ε, min(0.5, 0.05h)); ε = geometric epsilon</li></ul>
-<h3>Optional raster adaptation</h3><ul><li>Reference lane positions c(k); proposed offsets |delta| ≤ 0.25 of original step.</li><li>Ordered lane gaps ≤ P; boundary distances ≤ P/2. Mesh Flow retains uniform gaps.</li><li>Quality gate: no increase in stroke count, backward distance, peak/cumulative direction or aim turning, or transfer length; require improvement in a tracked metric.</li><li>Final sample check: every previously hit sample remains hit; unrounded coverage must not decrease. Global nearest-12 target samples are evaluated; the incremental witness is only a proxy.</li></ul><h3>Tool orientation</h3><ul><li>Z = −n; X = normalize(t − (t · Z)Z); Y = Z × X (t = tangent)</li><li>θ = acos(clamp((trace(R<sub>i</sub><sup>T</sup>R<sub>j</sub>) − 1)/2, −1, 1)) × 180/π</li></ul>
-<h3>Estimated coverage</h3><ul><li>Footprint width = P; radius = P/2</li><li>Target track = TCP − hn</li><li>f<sub>i</sub> = covered samples / 7</li><li>Covered area = Σ A<sub>i</sub>f<sub>i</sub></li><li>Coverage (%) = 100 × Σ A<sub>i</sub>f<sub>i</sub> / Σ A<sub>i</sub> (A = eligible or owned face area)</li></ul>
+        self._show_help_page('Planning Terms', '''
+<h2>Planning terms</h2>
+<ul><li><b>Pitch:</b> target spacing between passes.</li><li><b>Standoff:</b> distance from the surface to the tool target; ignored by Boundary Box.</li><li><b>Orientation:</b> direction of the tool along the path.</li><li><b>Coverage:</b> estimated fraction of eligible surface reached by the path.</li></ul>
+<p>Coverage is geometric, not paint thickness or robot clearance.</p>
+<p><a href="https://github.com/sakrish205/SmartGrid/blob/feature/v7/docs/MATHEMATICAL_REFERENCE.md">Full equations and mathematics</a> (online)</p>
 ''')
 
     def _show_robot_settings_help(self) -> None:
         self._show_help_page('Robot Settings Help', '''
-<h2>Robot Settings</h2><p><b>Configure → Save → Regenerate → Review</b></p><h3>Motion</h3><ul><li>Spray speed: nominal 450 mm/s for new settings; saved values retained. Neutral generation speed and OLP profile option (mm/s × 60 = mm/min).</li><li>Max orientation change: geometric warning threshold.</li><li>Approach speed: saved only; not exported.</li><li>Waypoints: automatic.</li></ul><h3>Standoff</h3><ul><li>Optimal: default distance.</li><li>Minimum / maximum: saved control range.</li><li>Minimum ≤ optimal ≤ maximum.</li><li>Custom: override saved distance.</li><li>Boundary Box ignores standoff.</li></ul><h3>Clearance</h3><ul><li>Nozzle radius: geometric clearance approximation. Changing it can change accepted paths and transfer length; do not lower it simply to obtain shorter paths.</li><li>Save to apply settings; regenerate paths.</li><li>Verify TCP calibration, reachability, joint limits and cell clearance separately.</li></ul>
+<h2>Robot Settings</h2>
+<p>Set the planning parameters before generating.</p>
+<ol><li>Set spray speed and orientation limit.</li><li>Set minimum, optimal and maximum standoff in order.</li><li>Set nozzle radius to match the tool.</li><li>Save; regenerate and inspect the path.</li></ol>
+<p><b>Note:</b> Approach speed is saved only. Do not reduce nozzle radius just to shorten paths. Verify TCP, reachability, joint limits and cell clearance independently.</p>
+<p><a href="https://github.com/sakrish205/SmartGrid/blob/feature/v7/docs/USER_GUIDE.md">Full guide</a> (online)</p>
 ''')
 
     def _show_view_settings_help(self) -> None:
         self._show_help_page('View Settings Help', '''
-<h2>View Settings</h2><p><b>File → View Settings → Edit → OK</b></p><p>Expand a category to edit.</p><ul><li>Model &amp; Environment: background, mesh, box and grid colours.</li><li>Path &amp; Connectors: line colours and thickness.</li><li>Direction &amp; Orientation: independent marker colours and thickness.</li><li>Waypoints: colour, size and visibility.</li><li>Face Selection: selected and excluded colours.</li><li>Mesh Display: Solid, Solid + Edges or Wireframe.</li></ul><h3>Review the view</h3><ul><li>OK saves; Cancel restores; Reset previews defaults.</li><li>F11 maximizes or restores mesh view.</li><li>Grid OFF hides reference/standoff overlays.</li><li>Show Connectors OFF hides travel lines and connector-only waypoint markers. Paint waypoints follow their own setting.</li><li>ViewCube changes the camera; Home restores isometric orientation. Hover to identify narrow labels.</li></ul><p>Display changes do not affect paths, validation or exports.</p>
+<h2>View Settings</h2>
+<p>Change how the model and path appear.</p>
+<ol><li>Open File → View Settings.</li><li>Choose colours, line thickness, markers and mesh display.</li><li>Press OK to save, Cancel to discard or Reset to preview defaults.</li><li>Use F11 to maximize or restore the view.</li></ol>
+<p><b>Note:</b> Display settings do not change geometry, path validity or exports.</p>
+<p><a href="https://github.com/sakrish205/SmartGrid/blob/feature/v7/docs/USER_GUIDE.md">Full guide</a> (online)</p>
 ''')
 
     def _show_about(self) -> None:
@@ -2460,10 +2460,11 @@ class MainWindow(QMainWindow):
         tb.setFrameShape(QFrame.Shape.NoFrame)
         tb.setStyleSheet('font-family:"Segoe UI",Arial;font-size:12px;background:transparent;')
         tb.setHtml('''
-<h2 style="margin:0 0 4px 0">SmartGrid</h2>
-<p style="margin:0 0 12px 0;color:#555">3D Surface Grid &amp; Pitch Mapper</p>
-<p>Offline spray path planning for STL, OBJ and STEP.<br>Standard: single-workpiece planning.<br>Factory: multi-workpiece geometric previews.<br>Boundary Box, Adaptive, Conform and Mesh Flow.<br>JSON / CSV / eligible OLP / STL / Full Pack ZIP.<br>Not a certified robot controller.</p>
-<p><a href="https://github.com/sakrish205/SmartGrid">github.com/sakrish205/SmartGrid</a></p>
+<h2>SmartGrid</h2>
+<p>From surface geometry to spray-ready planning.</p>
+<p>Offline desktop software for single and multiple workpiece planning.</p>
+<p>Not a certified robot controller.</p>
+<p><a href="https://github.com/sakrish205/SmartGrid/blob/feature/v7/docs/USER_GUIDE.md">Documentation</a> (online)</p>
 ''')
         tb.setMinimumHeight(200)
         tb.setMaximumHeight(260)
