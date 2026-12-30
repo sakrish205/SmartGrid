@@ -507,13 +507,13 @@ class SmartRibbon(QWidget):
         self._mesh_flow_radio = QRadioButton('Mesh Flow')
         self._bbox_radio.setChecked(True)
         self._bbox_radio.setToolTip(
-            'Raster on bounding-box faces.')
+            'Flat raster on bounding-box faces; standoff ignored.')
         self._fg_shadow_radio.setToolTip(
-            'Visible-surface grid.')
+            'Follow visible depth with a fixed regional spray axis.')
         self._fg_mesh_radio.setToolTip(
-            'Surface slices with local spray axes.')
+            'Follow mesh slices using local spray axes.')
         self._mesh_flow_radio.setToolTip(
-            'Checked sides excluded; none selected paints all eligible sides.')
+            'Exterior routing. Checked sides excluded; none selected paints all eligible sides.')
         for r in (self._bbox_radio, self._fg_shadow_radio, self._fg_mesh_radio, self._mesh_flow_radio):
             r.setStyleSheet(_RADIO_CSS)
         self._target_grp = QButtonGroup(self)
