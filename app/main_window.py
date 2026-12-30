@@ -839,18 +839,12 @@ class MainWindow(QMainWindow):
         self._factory_settings_action=self._workspace_mode_menu.addAction('Factory Mode Settings...', self._open_factory_settings)
         self._factory_settings_action.setVisible(False)
         help_menu = mb.addMenu('Help')
-        help_menu.addAction('Quick Start...', self._show_current_workspace_help)
-        help_menu.addAction('Factory Mode...', self._show_factory_help)
-        help_menu.addAction('Animation and MP4...', lambda: self._show_help_page('Animation and MP4', '<h2>Animation and MP4</h2><p>Preview the generated spray route.</p><ol><li>Generate a current route.</li><li>Open the bottom chevron or press Ctrl+Shift+A.</li><li>Press Space to play or pause. In Factory choose All or Selected.</li><li>Export Video from Current View (FFmpeg required).</li></ol><p><b>Note:</b> Blue transfers are gun-OFF. Animation is a geometric preview, not coating or clearance certification.</p>'))
-        help_menu.addAction('Path Modes...', self._show_path_modes_guide)
-        help_menu.addAction('Planning Terms...', self._show_formulas)
-        help_menu.addAction('Robot Settings...', self._show_robot_settings_help)
-        help_menu.addAction('View Settings...', self._show_view_settings_help)
+        help_menu.addAction('User Guide...', self._show_help)
+        help_menu.addAction('Algorithms & Planning...', self._show_path_modes_guide)
+        help_menu.addAction('Settings, Animation & Export...', self._show_robot_settings_help)
+        help_menu.addSeparator()
         self._standard_coverage_report = help_menu.addAction('Coverage Report...', self._coverage_report)
         help_menu.addAction('Compare Algorithms...', self._compare_algorithms)
-        help_menu.addSeparator()
-        help_menu.addAction('Full Documentation (Online)',
-            lambda: QDesktopServices.openUrl(QUrl('https://github.com/sakrish205/SmartGrid/tree/feature/v7/docs')))
         help_menu.addSeparator()
         help_menu.addAction('About SmartGrid...', self._show_about)
 
@@ -2354,44 +2348,39 @@ class MainWindow(QMainWindow):
     # ------------------------------------------------------------------
 
     def _show_current_workspace_help(self):
-        if getattr(self, '_factory_active', False):
-            self._show_factory_help()
-        else:
-            self._show_help()
+        self._show_help()
 
     def _show_factory_help(self):
-        self._show_help_page('Factory Workspace Guide', '''
-<h2>Factory Mode</h2>
-<p>Plan paths for multiple workpieces.</p>
-<ol><li>Import models; check units and up-axis.</li><li>Arrange parts and set gaps.</li><li>Choose mounting settings; mount selected or all.</li><li>Lock &amp; Validate; resolve reported issues. Unlock before editing.</li><li>Set path mode, pitch, standoff and paint regions.</li><li>Generate selected or all; review coverage and transfers.</li><li>Export the preview.</li></ol>
-<p><b>Note:</b> Hidden parts remain obstacles. Missing transfers are gaps. Factory export is not an executable robot program; mounts are not structural designs.</p>
-''')
+        self._show_help()
 
     def _show_help(self) -> None:
-        dlg = QDialog(self)
-        dlg.setWindowTitle('How to Use SmartGrid')
-        dlg.setMinimumSize(560, 480)
-        vl = QVBoxLayout(dlg)
-        vl.setContentsMargins(16, 16, 16, 12)
-
-        tb = QTextBrowser()
-        tb.setOpenExternalLinks(True)
-        tb.setStyleSheet('font-family:"Segoe UI",Arial;font-size:12px;')
-        tb.setHtml('''
-<h2>Standard Mode</h2>
-<p>Plan spray paths for one workpiece.</p>
-<ol><li>Import STL, OBJ or STEP (Ctrl+O).</li><li>Check units and up-axis. STEP uses CAD units.</li><li>Choose path mode and sides.</li><li>Set pitch and standoff.</li><li>Generate (F5); inspect coverage and route.</li><li>Export the required format.</li></ol>
-<p><b>Note:</b> Mesh Flow excludes checked sides and requires positive standoff. Other modes include checked sides; Boundary Box ignores standoff. Validate robot motion in the target cell.</p>
+        self._show_help_page('User Guide', '''
+<h2>User Guide</h2>
+<p>Import geometry → prepare the workpiece → configure the path → generate → inspect → export.</p>
+<h3>Standard Mode — one workpiece</h3>
+<ol>
+<li>Open an STL, OBJ or STEP model (Ctrl+O), or drag it into the viewer. Recent Models (Ctrl+H) reopens earlier imports.</li>
+<li>Check the up-axis and physical dimensions. Correct the source units under Parameters when needed; STEP uses CAD units.</li>
+<li>Choose Boundary Box, Adaptive, Conform or Mesh Flow. Select the sides to process. Mesh Flow reverses the selection meaning: checked sides are excluded, and none checked means all eligible sides.</li>
+<li>Set pitch, applicable standoff and sweep direction. Boundary Box ignores standoff; Mesh Flow requires positive standoff.</li>
+<li>Generate with F5 or Ctrl+G. Wait for the result; cancel if necessary.</li>
+<li>Inspect passes, waypoints, direction, connectors and coverage. Green is covered, yellow partial, red missed and grey excluded. Boundary Box has no coverage display.</li>
+<li>Adjust settings and regenerate if necessary. Export only a current result that passes the applicable checks.</li>
+</ol>
+<h3>Factory Mode — multiple workpieces</h3>
+<ol>
+<li>Switch with Ctrl+M. Import models, set quantities, check units and up-axis.</li>
+<li>Open Factory Setup. Arrange automatically or manually; set physical gaps between workpieces.</li>
+<li>Choose mounting direction, stand type, height and orientation. Mount Selected creates a provisional support proposal.</li>
+<li>Inspect contact pads, adapters and stands. Select Lock &amp; Validate; open Show Details and resolve findings. Unlock before editing geometry or placement.</li>
+<li>Use the Global or Selected scope to set path mode, pitch, standoff and regions. Reset to Global if an individual override is no longer needed.</li>
+<li>Generate Selected or All. Inspect coverage, connectors and inter-workpiece transfers. Missing transfers remain gaps; hidden parts remain obstacles.</li>
+<li>Export Active, Selected or All workpieces; choose combined or separate files where offered.</li>
+</ol>
+<p><b>Review gate:</b> invalid geometry and non-topology uncertainty block Factory planning eligibility. Topology-only uncertainty may permit a restricted geometric preview. Factory does not produce executable robot programs; virtual mounts are not structural designs.</p>
+<h3>Selection and troubleshooting</h3>
+<ul><li>In Factory, Ctrl+click toggles selection; Shift+click selects a list range. Double-click fits the selection. Right-click opens workpiece controls.</li><li>Incorrect scale: correct source units before generating. Missing coverage: review regions, pitch, standoff and mode; regenerate and inspect.</li><li>Unavailable export: check for stale paths, ongoing operations, failed or pending clearance checks and Factory review eligibility.</li></ul>
 ''')
-        vl.addWidget(tb)
-
-        btns = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
-        btns.rejected.connect(dlg.reject)
-        btns.accepted.connect(dlg.accept)
-        # Close button maps to rejected; wire accepted too for safety
-        btns.button(QDialogButtonBox.StandardButton.Close).clicked.connect(dlg.accept)
-        vl.addWidget(btns)
-        dlg.exec()
 
     def _show_help_page(self, title: str, html: str) -> None:
         dlg = QDialog(self)
@@ -2411,35 +2400,54 @@ class MainWindow(QMainWindow):
         dlg.exec()
 
     def _show_path_modes_guide(self) -> None:
-        self._show_help_page('Path Modes Guide', '''
-<h2>Choose a path mode</h2>
-<ul><li><b>Boundary Box:</b> simple flat raster; no surface following or standoff.</li><li><b>Adaptive:</b> follows visible depth with adjusted spacing.</li><li><b>Conform:</b> follows local surface shape and normals.</li><li><b>Mesh Flow:</b> exterior geometry-aware routing and recovery.</li></ul>
-<p>Mesh Flow excludes checked sides; no selection means all eligible sides. Use positive standoff. Other modes include checked sides.</p>
-<p>Review coverage and route gaps. Global Mesh Flow OLP is preview-only.</p>
+        self._show_help_page('Algorithms & Planning', '''
+<h2>Algorithms &amp; Planning</h2>
+<p>The four modes progress conceptually from planar references to geometry-aware planning. Each remains useful for different tasks.</p>
+<h3>Boundary Box — planar reference</h3>
+<p>Selected bounding face → parallel lanes → alternating endpoints.</p>
+<p>Creates a predictable flat raster. Lane spacing is 0.85 × nominal pitch. Useful for a quick geometric reference. Includes checked sides; H/V direction. It does not follow the mesh, apply standoff or estimate coverage.</p>
+<p><b>Future improvement:</b> better irregular-boundary handling without losing simplicity.</p>
+<h3>Adaptive — visible depth</h3>
+<p>Visible surface samples → slope-compensated spacing → depth-critical waypoints → route.</p>
+<p>Follows first-visible depth while retaining the regional spray axis. Spacing compensation is bounded to avoid excessive density. Useful for surfaces with moderate relief. Deep or hidden geometry may remain excluded.</p>
+<p><b>Future improvement:</b> improve handling of steep relief and occluded areas.</p>
+<h3>Conform — local surface shape</h3>
+<p>Eligible mesh-plane slices → local surface aims → offset waypoints → validated refinement.</p>
+<p>Uses local surface normals and bounded corrections to follow changing shape. Candidate refinements must pass geometry and continuity checks; rejected candidates retain the reference where valid. Useful for curved surfaces and local orientation changes.</p>
+<p><b>Future improvement:</b> improve spacing, orientation continuity and rejected intervals. Local aims do not establish robot reachability.</p>
+<h3>Mesh Flow — exterior routing</h3>
+<p>Exterior ownership → directional envelope → uniform lane family → support fitting → route checks.</p>
+<p>Uses mesh geometry to plan across eligible exterior regions. Bounded alternative lane families, local coverage recovery and verified ordering may improve results. Candidates must pass existing checks; missed areas or gaps can remain.</p>
+<p>Checked sides are excluded; no selection means all eligible sides. Positive directional standoff is required. Global Mesh Flow OLP remains preview-only.</p>
+<p><b>Future improvement:</b> continuous multi-region routing, additional flow patterns and faster candidate evaluation.</p>
+<h3>Planning quantities and formulas</h3>
+<ul><li><b>Pitch P (mm):</b> nominal cross-pass spacing. For a positive span W, uniform Mesh Flow lane count N = max(1, ceil(W/P)); actual step = W/N.</li><li><b>Standoff h (mm):</b> tool offset. Adaptive uses the regional outward axis n: T = Q + h n. Conform uses a local aim m: T = Q + h m, with bounded corrections. Q is the surface target and T the tool centre point.</li><li><b>Coverage (%):</b> 100 × estimated hit area / eligible area, when the eligible area is nonzero. The estimator uses sampled geometry, not deposited paint thickness.</li><li><b>Route length:</b> sum of consecutive segment lengths within a route. Ideal constant-speed time = length / speed; real cycle time depends on the controller and transfers.</li></ul>
+<h3>Factory planning and optimization</h3>
+<p>Mounting evaluates candidate contact geometry and support clearance. Its centrality score is a geometric heuristic, not mass balance. Lock &amp; Validate checks the arrangement separately.</p>
+<p>Transfer planning evaluates eligible gun-off connections. Orange indicates local transit; blue indicates checked inter-workpiece transfers. Missing connections are reported rather than invented.</p>
+<p>Use Coverage Report and Compare Algorithms to inspect results. Comparison is read-only; it does not automatically select a mode. Geometric validation is not robot collision certification.</p>
 ''')
 
     def _show_formulas(self) -> None:
-        self._show_help_page('Planning Terms', '''
-<h2>Planning terms</h2>
-<ul><li><b>Pitch:</b> target spacing between passes.</li><li><b>Standoff:</b> distance from the surface to the tool target; ignored by Boundary Box.</li><li><b>Orientation:</b> direction of the tool along the path.</li><li><b>Coverage:</b> estimated fraction of eligible surface reached by the path.</li></ul>
-<p>Coverage is geometric, not paint thickness or robot clearance.</p>
-''')
+        self._show_path_modes_guide()
 
     def _show_robot_settings_help(self) -> None:
-        self._show_help_page('Robot Settings Help', '''
-<h2>Robot Settings</h2>
-<p>Set the planning parameters before generating.</p>
-<ol><li>Set spray speed and orientation limit.</li><li>Set minimum, optimal and maximum standoff in order.</li><li>Set nozzle radius to match the tool.</li><li>Save; regenerate and inspect the path.</li></ol>
-<p><b>Note:</b> Approach speed is saved only. Do not reduce nozzle radius just to shorten paths. Verify TCP, reachability, joint limits and cell clearance independently.</p>
+        self._show_help_page('Settings, Animation & Export', '''
+<h2>Settings, Animation &amp; Export</h2>
+<h3>Robot settings</h3>
+<ol><li>Open Robot Settings and select the appropriate profile.</li><li>Set spray speed (mm/s) and orientation limit. Approach speed is saved only, not exported.</li><li>Set minimum, optimal and maximum standoff in ascending order.</li><li>Set nozzle radius to match the real tool; do not reduce it simply to shorten paths.</li><li>Save settings, regenerate and review. Independently verify TCP, reachability, joint limits and cell clearance.</li></ol>
+<h3>View settings</h3>
+<ol><li>Open File → View Settings.</li><li>Adjust colours, path thickness, markers and mesh display.</li><li>Use OK to save, Cancel to discard or Reset to preview defaults.</li><li>Use F11 to maximize/restore; Ctrl+Home fits visible models. Display settings do not alter path validity.</li></ol>
+<h3>Animation and MP4</h3>
+<ol><li>Generate a current route and open the bottom chevron or press Ctrl+Shift+A.</li><li>In Factory choose All or Selected. Press Space to play or pause; inspect movement and paint progression.</li><li>Review local transit and blue inter-workpiece transfers. Spray is OFF during transfers; missing transfers remain gaps.</li><li>Choose Export Video from Current View and save the MP4. FFmpeg is required.</li></ol>
+<p>Animation is a geometric preview, not physical deposition or robot clearance certification.</p>
+<h3>Export</h3>
+<ol><li>Check the current path and applicable validation gates. Regenerate after changing geometry or path settings.</li><li>Choose JSON or CSV for path data, STL for spray-path and waypoint geometry, or an eligible OLP format for Standard Mode.</li><li>For OLP, choose the offered saved, custom or automatic speed setting. Native robot programs are review templates, not commissioned programs.</li><li>In Factory choose Active, Selected or All and Combined or Separate files as offered. JSON, CSV, spray-only STL and CAD DXF are geometric previews in world coordinates; native robot and simulation exports remain blocked.</li><li>Use Full Pack ZIP for eligible outputs and its manifest of exported/blocked formats. Review any discontinuities.</li></ol>
+<p><b>Before execution:</b> independently validate robot motion, fixture clearance, tool geometry, gun timing and coating quality in the target cell.</p>
 ''')
 
     def _show_view_settings_help(self) -> None:
-        self._show_help_page('View Settings Help', '''
-<h2>View Settings</h2>
-<p>Change how the model and path appear.</p>
-<ol><li>Open File → View Settings.</li><li>Choose colours, line thickness, markers and mesh display.</li><li>Press OK to save, Cancel to discard or Reset to preview defaults.</li><li>Use F11 to maximize or restore the view.</li></ol>
-<p><b>Note:</b> Display settings do not change geometry, path validity or exports.</p>
-''')
+        self._show_robot_settings_help()
 
     def _show_about(self) -> None:
         dlg = QDialog(self)
@@ -2458,6 +2466,7 @@ class MainWindow(QMainWindow):
 <p>From surface geometry to spray-ready planning.</p>
 <p>Offline desktop software for single and multiple workpiece planning.</p>
 <p>Not a certified robot controller.</p>
+<p><a href="https://github.com/sakrish205/SmartGrid/tree/feature/v7/docs">Full Documentation (Online)</a></p>
 ''')
         tb.setMinimumHeight(200)
         tb.setMaximumHeight(260)
