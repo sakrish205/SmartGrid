@@ -841,7 +841,7 @@ class MainWindow(QMainWindow):
         help_menu = mb.addMenu('Help')
         help_menu.addAction('Quick Start...', self._show_current_workspace_help)
         help_menu.addAction('Factory Mode...', self._show_factory_help)
-        help_menu.addAction('Animation and MP4...', lambda: self._show_help_page('Animation and MP4', '<h2>Animation and MP4</h2><p>Preview the generated spray route.</p><ol><li>Generate a current route.</li><li>Open the bottom chevron or press Ctrl+Shift+A.</li><li>Press Space to play or pause. In Factory choose All or Selected.</li><li>Export Video from Current View (FFmpeg required).</li></ol><p><b>Note:</b> Blue transfers are gun-OFF. Animation is a geometric preview, not coating or clearance certification.</p><p><a href="https://github.com/sakrish205/SmartGrid/blob/feature/v7/docs/ANIMATION_GUIDE.md">Full guide</a> (online)</p>'))
+        help_menu.addAction('Animation and MP4...', lambda: self._show_help_page('Animation and MP4', '<h2>Animation and MP4</h2><p>Preview the generated spray route.</p><ol><li>Generate a current route.</li><li>Open the bottom chevron or press Ctrl+Shift+A.</li><li>Press Space to play or pause. In Factory choose All or Selected.</li><li>Export Video from Current View (FFmpeg required).</li></ol><p><b>Note:</b> Blue transfers are gun-OFF. Animation is a geometric preview, not coating or clearance certification.</p>'))
         help_menu.addAction('Path Modes...', self._show_path_modes_guide)
         help_menu.addAction('Planning Terms...', self._show_formulas)
         help_menu.addAction('Robot Settings...', self._show_robot_settings_help)
@@ -2365,7 +2365,6 @@ class MainWindow(QMainWindow):
 <p>Plan paths for multiple workpieces.</p>
 <ol><li>Import models; check units and up-axis.</li><li>Arrange parts and set gaps.</li><li>Choose mounting settings; mount selected or all.</li><li>Lock &amp; Validate; resolve reported issues. Unlock before editing.</li><li>Set path mode, pitch, standoff and paint regions.</li><li>Generate selected or all; review coverage and transfers.</li><li>Export the preview.</li></ol>
 <p><b>Note:</b> Hidden parts remain obstacles. Missing transfers are gaps. Factory export is not an executable robot program; mounts are not structural designs.</p>
-<p><a href="https://github.com/sakrish205/SmartGrid/blob/feature/v7/docs/FACTORY_GUIDE.md">Full guide</a> (online)</p>
 ''')
 
     def _show_help(self) -> None:
@@ -2383,7 +2382,6 @@ class MainWindow(QMainWindow):
 <p>Plan spray paths for one workpiece.</p>
 <ol><li>Import STL, OBJ or STEP (Ctrl+O).</li><li>Check units and up-axis. STEP uses CAD units.</li><li>Choose path mode and sides.</li><li>Set pitch and standoff.</li><li>Generate (F5); inspect coverage and route.</li><li>Export the required format.</li></ol>
 <p><b>Note:</b> Mesh Flow excludes checked sides and requires positive standoff. Other modes include checked sides; Boundary Box ignores standoff. Validate robot motion in the target cell.</p>
-<p><a href="https://github.com/sakrish205/SmartGrid/blob/feature/v7/docs/USER_GUIDE.md">Full guide</a> (online)</p>
 ''')
         vl.addWidget(tb)
 
@@ -2418,7 +2416,6 @@ class MainWindow(QMainWindow):
 <ul><li><b>Boundary Box:</b> simple flat raster; no surface following or standoff.</li><li><b>Adaptive:</b> follows visible depth with adjusted spacing.</li><li><b>Conform:</b> follows local surface shape and normals.</li><li><b>Mesh Flow:</b> exterior geometry-aware routing and recovery.</li></ul>
 <p>Mesh Flow excludes checked sides; no selection means all eligible sides. Use positive standoff. Other modes include checked sides.</p>
 <p>Review coverage and route gaps. Global Mesh Flow OLP is preview-only.</p>
-<p><a href="https://github.com/sakrish205/SmartGrid/blob/feature/v7/docs/ALGORITHM_REFERENCE.md">Algorithm details</a> (online)</p>
 ''')
 
     def _show_formulas(self) -> None:
@@ -2426,7 +2423,6 @@ class MainWindow(QMainWindow):
 <h2>Planning terms</h2>
 <ul><li><b>Pitch:</b> target spacing between passes.</li><li><b>Standoff:</b> distance from the surface to the tool target; ignored by Boundary Box.</li><li><b>Orientation:</b> direction of the tool along the path.</li><li><b>Coverage:</b> estimated fraction of eligible surface reached by the path.</li></ul>
 <p>Coverage is geometric, not paint thickness or robot clearance.</p>
-<p><a href="https://github.com/sakrish205/SmartGrid/blob/feature/v7/docs/MATHEMATICAL_REFERENCE.md">Full equations and mathematics</a> (online)</p>
 ''')
 
     def _show_robot_settings_help(self) -> None:
@@ -2435,7 +2431,6 @@ class MainWindow(QMainWindow):
 <p>Set the planning parameters before generating.</p>
 <ol><li>Set spray speed and orientation limit.</li><li>Set minimum, optimal and maximum standoff in order.</li><li>Set nozzle radius to match the tool.</li><li>Save; regenerate and inspect the path.</li></ol>
 <p><b>Note:</b> Approach speed is saved only. Do not reduce nozzle radius just to shorten paths. Verify TCP, reachability, joint limits and cell clearance independently.</p>
-<p><a href="https://github.com/sakrish205/SmartGrid/blob/feature/v7/docs/USER_GUIDE.md">Full guide</a> (online)</p>
 ''')
 
     def _show_view_settings_help(self) -> None:
@@ -2444,7 +2439,6 @@ class MainWindow(QMainWindow):
 <p>Change how the model and path appear.</p>
 <ol><li>Open File → View Settings.</li><li>Choose colours, line thickness, markers and mesh display.</li><li>Press OK to save, Cancel to discard or Reset to preview defaults.</li><li>Use F11 to maximize or restore the view.</li></ol>
 <p><b>Note:</b> Display settings do not change geometry, path validity or exports.</p>
-<p><a href="https://github.com/sakrish205/SmartGrid/blob/feature/v7/docs/USER_GUIDE.md">Full guide</a> (online)</p>
 ''')
 
     def _show_about(self) -> None:
@@ -2464,7 +2458,6 @@ class MainWindow(QMainWindow):
 <p>From surface geometry to spray-ready planning.</p>
 <p>Offline desktop software for single and multiple workpiece planning.</p>
 <p>Not a certified robot controller.</p>
-<p><a href="https://github.com/sakrish205/SmartGrid/blob/feature/v7/docs/USER_GUIDE.md">Documentation</a> (online)</p>
 ''')
         tb.setMinimumHeight(200)
         tb.setMaximumHeight(260)
