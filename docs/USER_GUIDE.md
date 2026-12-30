@@ -2,9 +2,9 @@
 
 [Home](../README.md) · [User guide](USER_GUIDE.md) · [Factory guide](FACTORY_GUIDE.md) · [Algorithms](ALGORITHM_REFERENCE.md) · [Technical reference](TECHNICAL_REFERENCE.md)
 
-> Scope: committed V7.5 development checkpoint `6ac0204`. This is a geometric planning tool, not a production qualification. Historical results are not a fresh runtime test.
+> Scope: geometric planning and review, not production qualification.
 
-## V7.5 — planning improvements
+## Planning improvements
 
 The reference route remains the comparison baseline. Optimizations are bounded, not permission to accept unchecked geometry.
 
@@ -28,11 +28,10 @@ Generate a route, then open the bottom chevron or use Ctrl+Shift+A. Press Space 
 
 Use Stop to restore the scene, Restart to replay, and Close to end the preview. Collapse the panel without stopping playback.
 
-Export Video captures Current View and shows live painting progression. See the [animation guide](V74_ANIMATION_GUIDE.md) for settings, encoder requirements and limitations.
+Export Video captures Current View and shows live painting progression. See the [animation guide](ANIMATION_GUIDE.md) for settings, encoder requirements and limitations.
 
 [Mathematical reference](MATHEMATICAL_REFERENCE.md) — equations, symbols, units, tolerances and source functions.
 
-**Historical Factory geometry baseline:** V7.2D.0-preview.1.1.1 — geometric export and scoped path-editing UI. [Release evidence](RELEASE_HISTORY.md#plan-d-retained-preview) · [C2 closeout](C2_CLOSEOUT.md) · [C3 handover](PHASE_C_HANDOVER.md). The C2 generation and physical-review contracts remain unchanged.
 
 [README](../README.md) · [Technical reference](TECHNICAL_REFERENCE.md) · [Algorithm reference](ALGORITHM_REFERENCE.md) · [Closeout](RELEASE_HISTORY.md)
 
@@ -179,7 +178,17 @@ Any other uncertainty or invalid geometry blocks eligibility. No executable robo
 4. Inspect the post, pad and adapter, then Lock & Validate. Open Show Details and expand findings; Copy Report for support.
 5. If the result is INVALID or uncertainty is not exclusively TOP-001, correct the arrangement before further planning. Topology-only uncertainty supports restricted geometric preview eligibility, not executable export.
 
-The Factory workflow is documented in the [Factory guide](FACTORY_GUIDE.md). Standard Mode still provides the four existing path modes and its established export gates. After eligible review, edit the Global or Selected ribbon scope, then select regions and Generate Selected / All. Mixed values are displayed for differing selected settings; edit only the intended field or Reset to Global. Inspect coverage, blue connections and reported gaps. Factory exports JSON, CSV, spray-only STL and CAD DXF in world coordinates. Choose Active, Selected or All workpieces and, for multiple models, Combined or Separate files. Full Pack includes the eligible geometric formats and a manifest recording blocked formats and discontinuities. Native robot and simulation formats remain blocked. STL contains painting path and waypoint geometry, not the workpiece or connectors. Full workspace project import/export (`.sgproj`), Save/Open, AutoSave, and Ctrl+Z are not available in this preview. The storage and action modules are internal foundations only; the later Preview 2 implementation was rolled back.
+The Factory workflow is documented in the [Factory guide](FACTORY_GUIDE.md). Standard Mode still provides the four existing path modes and its established export gates.
+
+After eligible review, edit the Global or Selected ribbon scope, then select regions and Generate Selected / All. Mixed values are displayed for differing selected settings; edit only the intended field or Reset to Global.
+
+Inspect coverage, blue connections and reported gaps. Factory exports JSON, CSV, spray-only STL and CAD DXF in world coordinates.
+
+Choose Active, Selected or All workpieces and, for multiple models, Combined or Separate files. Full Pack includes the eligible geometric formats and a manifest recording blocked formats and discontinuities.
+
+Native robot and simulation formats remain blocked. STL contains painting path and waypoint geometry, not the workpiece or connectors.
+
+Full workspace project import/export (`.sgproj`), Save/Open, AutoSave, and Ctrl+Z are not available in the current application. The storage and action modules are internal foundations only; that integration is not enabled.
 
 
 ## Stabilization candidate behavior

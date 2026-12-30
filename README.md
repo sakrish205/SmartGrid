@@ -18,14 +18,30 @@
   <a href="docs/MATHEMATICAL_REFERENCE.md">Mathematical reference</a> ·
   <a href="docs/STATE_MACHINE_REFERENCE.md">State machine reference</a> ·
   <a href="docs/RELEASE_HISTORY.md">Release history</a> ·
-  <a href="docs/PHASE_C_HANDOVER.md">Factory roadmap</a>
+  <a href="docs/FACTORY_ROADMAP.md">Factory roadmap</a>
 </p>
 
 ---
 
 SmartGrid turns imported surface geometry into inspectable spray trajectories for offline programming. It is designed for engineers who need to compare path strategies, prepare virtual fixtures and review geometric coverage before transferring data to a downstream OLP tool.
 
-**Development checkpoint:** V7.5 (`6ac0204` source baseline). This is not a certified release. Standard and Factory are separate workspaces with shared geometric planning.
+Standard and Factory are separate workspaces that share geometric planning. Start with one model, then extend the same planning concepts to a multi-workpiece cell.
+
+## How it works
+
+Start with geometry, choose a workspace and prepare the surfaces to be painted. Both workspaces use the same geometric planning principles, but Factory adds layout and fixture review.
+
+```mermaid
+flowchart LR
+ A[Import geometry] --> B{Workspace}
+ B --> C[Standard: one part]
+ B --> D[Factory: arrange and mount]
+ C --> E[Generate paths]
+ D --> F[Lock and validate] --> E
+ E --> G[Inspect and export]
+```
+
+The resulting paths are planning data. Validate them in the target offline programming environment before physical execution.
 
 ## Get started
 
@@ -49,117 +65,11 @@ py -3.12 -m venv .venv\smartgrid
 The virtual environment stays local. Run setup again when requirements change. Internet access is needed for dependency installation, not regular use.
 </details>
 
-## Choose your workspace
+## Standard Mode — from one part to a path
 
-**Standard Mode** opens by default: prepare one model, generate a path, inspect coverage and export through the existing validation gates.
+Standard Mode opens by default. Use it to learn the planning controls on one workpiece before moving to Factory.
 
-## Factory Mode — from multiple parts to a cell preview
-
-Factory is the independent multi-workpiece workspace.
-
-Press **Ctrl+M** to switch between Standard and Factory without discarding either workspace.
-
-Each instance has its own geometry identity, pose, virtual fixture, paint settings and coverage result.
-
-Repeated instances can share immutable source geometry without sharing placement or overrides.
-
-```mermaid
-flowchart LR
- A[Import and auto units] --> B[Arrange] --> C[Mount] --> D[Lock and review]
- style A fill:#e0f2fe,stroke:#0284c7,color:#172554
- style D fill:#e0f2fe,stroke:#0284c7,color:#172554
-```
-
-### Set up the physical layout
-
-**Import.** Open STL, OBJ or STEP/STP, choose quantities and up-axis. Units are detected or estimated and applied immediately. Select one or several mesh workpieces in the Workpieces manager to correct Source Units in the ribbon. No unit confirmation is required. Hover over the control to inspect evidence and physical dimensions. STEP retains its embedded CAD scale. Changing mm to cm multiplies the selected geometry dimensions by ten, not the pitch, standoff, gaps or stand height. Unlock and remove stands before physical rescaling.
-
-**Arrange.** Automatic packs mixed sizes; Custom starts with a chosen column count and X/Y gaps, then allows grid-snapped surface dragging and 45° rotation using the blue ring or handles. Arrangement edits commit immediately, without Apply. Invalid placements revert on release. A mounted body and its stand move together. Local adjustment preserves unaffected poses where feasible; a large unit correction may rebuild an automatic grid. Fixed Floor dimensions remain fixed: an oversized corrected model remains visible in the editable preview, but the layout must be corrected before locking. The Source Units tooltip and status bar report failures.
-
-**Mount.** Use Factory Setup → Mount to choose a contact face or Pick Contact, a Pedestal, Dual post or Frame, height, orientation and optional stand dimensions. Mount Selected performs one background calculation; Mount All is also available. These are provisional geometric fixtures, not load-rated supports. Mesh repair preserves source triangles and provenance; orange inferred closures are display-only and cannot be painted or picked for contact.
-
-**Review.** Lock & Validate freezes all physical instances, including hidden ones, and performs the geometric fixture/layout review. Use Show Details and Copy Report. VALID permits normal preview eligibility; topology-only UNCERTAIN (TOP-001) may permit restricted preview. Other uncertainty, INVALID, NOT_CHECKED and stale review block generation. Unlock to make physical edits, then validate again.
-
-### Generate and inspect the workpiece paths
-
-```mermaid
-flowchart LR
- A[Current eligible review] --> B[Generate workpiece paths] --> C[Gun-OFF transfers] --> D[Inspect coverage and gaps]
- style B fill:#ecfdf5,stroke:#059669,color:#064e3b
- style D fill:#ecfdf5,stroke:#059669,color:#064e3b
-```
-
-Choose Adaptive, Conform or Mesh Flow.
-
-Pitch and standoff are in mm.
-
-Choose **Global** to edit inheriting workpieces and future imports, or select one or more workpieces and choose **Selected** to edit mode, pitch or standoff directly in the ribbon.
-
-Differing values display **Mixed**; changing one field preserves the other settings. **Reset to Global** restores inheritance for the selected workpieces.
-
-Use Paint Regions / Direction for region, direction and sweep settings.
-
-Select positive paint regions or Automatic for all eligible directions; Standard Mesh Flow retains its own exclusion convention.
-
-Generate Selected or Generate All runs the shared Standard generation service sequentially in the background.
-
-Each accepted result appears in its mounted coordinates before the next workpiece is generated.
-
-Identical local inputs may reuse a batch-local result; each pose remains independent.
-
-Blue Connections include routed gun-OFF inter-workpiece travel when a bounded geometric check succeeds.
-
-Hidden physical workpieces, stands and floor remain obstacles.
-
-Missing or unverified transfers are reported as gaps, never invented straight links.
-
-Direction arrows and Coverage can be toggled; Coverage Report shows individual and area-weighted aggregate estimates, known travel lengths and unresolved pairs.
-
-Coverage excludes connectors and is not a coating-thickness prediction.
-
-### Export the Factory preview
-
-Factory exports JSON, CSV, spray-only STL and CAD DXF in world coordinates.
-
-Choose Active, Selected or All workpieces and, for multiple models, Combined or Separate files.
-
-Full Pack includes the eligible geometric formats and a manifest recording blocked formats and discontinuities.
-
-Native robot and simulation formats remain blocked.
-
-STL contains painting path and waypoint geometry, not the workpiece or connectors.
-
-Full workspace project import/export (`.sgproj`), Save/Open, AutoSave, and Ctrl+Z are not available in this preview. The storage and action modules are internal foundations only; the later Preview 2 implementation was rolled back.
-
-### Manage the workspace
-
-The Workpieces and Factory Setup sidebars can be resized, collapsed and scrolled; F11 maximizes/restores the viewport.
-
-Ctrl+click toggles a selection and Shift+click selects a list range.
-
-The right-click menu groups Visibility, Geometry Type, Path Settings, Mounting and View commands.
-
-Fit Selected, Show/Hide and Isolate/Restore support inspection without deleting physical obstacles.
-
-Removing the last workpiece unlocks the workspace.
-
-Layout settings and independent workpiece overrides are retained where applicable.
-
-**Safety boundary:** Factory output is a geometric preview only. Fixture review and bounded transfer checks do not certify the complete cell, full robot/tool swept volume, reachability, joint limits, mechanical load capacity, spray timing or coating quality. Executable Factory export remains unavailable. Standard retains its existing export gates.
-
-[Factory operating guide](docs/FACTORY_GUIDE.md) · [Generation algorithms](docs/C2_ALGORITHM.md) · [Transfer planning](docs/C22_TRANSFERS.md) · [C2 closeout and acceptance](docs/C2_CLOSEOUT.md)
-
-## V7.5 — mounting search and review
-
-Mount Selected accepts a common specification or one per selected instance. Geometry reuse is keyed by source identity **and** mounting specification. A manually picked triangle applies to one workpiece. Candidate contact and support volume are checked; an adaptive fixture may be attempted. If automatic dimensions are used and support is infeasible or markedly off-centre, bounded alternative anchors are examined. Named sides stay fixed; Automatic may examine eligible sides. The score compares the horizontal support-post centre with the area-weighted geometric surface centre, normalized by horizontal spans. It is not a mass-centre or load calculation.
-
-The selected proposal is placed at each instance's own anchor and arranged; cancellation or failure must not be interpreted as successful mounting. MNT-003 reports failure to establish a clear support configuration. Try another side, orientation, height or manual contact. Lock & Validate remains a separate review of the physical arrangement; hidden members are not removed from locked review by hiding them.
-
-
-
-## How it works
-
-### 01 · Prepare the part
+### Prepare the part
 
 ```mermaid
 flowchart LR
@@ -180,7 +90,7 @@ Hover over Unit for physical dimensions and evidence.
 
 Select the relevant sides for your chosen mode.
 
-### 02 · Build the path
+### Build the path
 
 ```mermaid
 flowchart LR
@@ -191,7 +101,7 @@ flowchart LR
 
 Adjust the process geometry and regenerate as needed. Inspect travel direction and tool orientation alongside the path.
 
-### 03 · Review and export
+### Review and export
 
 ```mermaid
 flowchart LR
@@ -203,6 +113,8 @@ flowchart LR
 Resolve findings before export. Validate the output against the actual robot cell before execution.
 
 ## Four ways to follow a surface
+
+The planning methods progress conceptually from a planar reference to geometry-aware routing. Each remains useful for different surfaces. The [algorithm reference](docs/ALGORITHM_REFERENCE.md) explains the engineering origins, current strengths and improvement opportunities.
 
 ### Boundary Box — A quick planar reference
 
@@ -273,7 +185,145 @@ Grid OFF hides Conform reference/standoff planes and Adaptive reference/grid ove
 
 Narrow projected face labels may be omitted; hover for identification.
 
-## V7.5 — planning improvements
+## Factory Mode — from multiple parts to a cell preview
+
+Factory is the independent multi-workpiece workspace.
+
+Press **Ctrl+M** to switch between Standard and Factory without discarding either workspace.
+
+Each instance has its own geometry identity, pose, virtual fixture, paint settings and coverage result.
+
+Repeated instances can share immutable source geometry without sharing placement or overrides.
+
+```mermaid
+flowchart LR
+ A[Import and auto units] --> B[Arrange] --> C[Mount] --> D[Lock and review]
+ style A fill:#e0f2fe,stroke:#0284c7,color:#172554
+ style D fill:#e0f2fe,stroke:#0284c7,color:#172554
+```
+
+### Set up the physical layout
+
+Factory adds arrangement and fixture review to the Standard planning concepts.
+
+**Import.**
+
+Open STL, OBJ or STEP/STP, choose quantities and up-axis. Units are detected or estimated and applied immediately.
+
+Select one or several mesh workpieces in the Workpieces manager to correct Source Units in the ribbon. No unit confirmation is required.
+
+Hover over the control to inspect evidence and physical dimensions. STEP retains its embedded CAD scale.
+
+Changing mm to cm multiplies the selected geometry dimensions by ten, not the pitch, standoff, gaps or stand height. Unlock and remove stands before physical rescaling.
+
+**Arrange.**
+
+Automatic packs mixed sizes; Custom starts with a chosen column count and X/Y gaps, then allows grid-snapped surface dragging and 45° rotation using the blue ring or handles. Arrangement edits commit immediately, without Apply.
+
+Invalid placements revert on release. A mounted body and its stand move together.
+
+Local adjustment preserves unaffected poses where feasible; a large unit correction may rebuild an automatic grid. Fixed Floor dimensions remain fixed: an oversized corrected model remains visible in the editable preview, but the layout must be corrected before locking.
+
+The Source Units tooltip and status bar report failures.
+
+**Mount.**
+
+Use Factory Setup → Mount to choose a contact face or Pick Contact, a Pedestal, Dual post or Frame, height, orientation and optional stand dimensions. Mount Selected performs one background calculation; Mount All is also available.
+
+These are provisional geometric fixtures, not load-rated supports. Mesh repair preserves source triangles and provenance; orange inferred closures are display-only and cannot be painted or picked for contact.
+
+**Review.**
+
+Lock & Validate freezes all physical instances, including hidden ones, and performs the geometric fixture/layout review. Use Show Details and Copy Report.
+
+VALID permits normal preview eligibility; topology-only UNCERTAIN (TOP-001) may permit restricted preview. Other uncertainty, INVALID, NOT_CHECKED and stale review block generation.
+
+Unlock to make physical edits, then validate again.
+
+### Generate and inspect the workpiece paths
+
+```mermaid
+flowchart LR
+ A[Current eligible review] --> B[Generate workpiece paths] --> C[Gun-OFF transfers] --> D[Inspect coverage and gaps]
+ style B fill:#ecfdf5,stroke:#059669,color:#064e3b
+ style D fill:#ecfdf5,stroke:#059669,color:#064e3b
+```
+
+Choose Adaptive, Conform or Mesh Flow.
+
+Pitch and standoff are in mm.
+
+Choose **Global** to edit inheriting workpieces and future imports, or select one or more workpieces and choose **Selected** to edit mode, pitch or standoff directly in the ribbon.
+
+Differing values display **Mixed**; changing one field preserves the other settings. **Reset to Global** restores inheritance for the selected workpieces.
+
+Use Paint Regions / Direction for region, direction and sweep settings.
+
+Select positive paint regions or Automatic for all eligible directions; Standard Mesh Flow retains its own exclusion convention.
+
+Generate Selected or Generate All runs the shared Standard generation service sequentially in the background.
+
+Each accepted result appears in its mounted coordinates before the next workpiece is generated.
+
+Identical local inputs may reuse a batch-local result; each pose remains independent.
+
+Blue Connections include routed gun-OFF inter-workpiece travel when a bounded geometric check succeeds.
+
+Hidden physical workpieces, stands and floor remain obstacles.
+
+Missing or unverified transfers are reported as gaps, never invented straight links.
+
+Direction arrows and Coverage can be toggled; Coverage Report shows individual and area-weighted aggregate estimates, known travel lengths and unresolved pairs.
+
+Coverage excludes connectors and is not a coating-thickness prediction.
+
+### Export the Factory preview
+
+Factory exports JSON, CSV, spray-only STL and CAD DXF in world coordinates.
+
+Choose Active, Selected or All workpieces and, for multiple models, Combined or Separate files.
+
+Full Pack includes the eligible geometric formats and a manifest recording blocked formats and discontinuities.
+
+Native robot and simulation formats remain blocked.
+
+STL contains painting path and waypoint geometry, not the workpiece or connectors.
+
+Full workspace project import/export (`.sgproj`), Save/Open, AutoSave, and Ctrl+Z are not available in the current application. The storage and action modules are internal foundations only; that integration is not enabled.
+
+### Manage the workspace
+
+The Workpieces and Factory Setup sidebars can be resized, collapsed and scrolled; F11 maximizes/restores the viewport.
+
+Ctrl+click toggles a selection and Shift+click selects a list range.
+
+The right-click menu groups Visibility, Geometry Type, Path Settings, Mounting and View commands.
+
+Fit Selected, Show/Hide and Isolate/Restore support inspection without deleting physical obstacles.
+
+Removing the last workpiece unlocks the workspace.
+
+Layout settings and independent workpiece overrides are retained where applicable.
+
+**Safety boundary:** Factory output is a geometric preview only. Fixture review and bounded transfer checks do not certify the complete cell, full robot/tool swept volume, reachability, joint limits, mechanical load capacity, spray timing or coating quality. Executable Factory export remains unavailable. Standard retains its existing export gates.
+
+[Factory operating guide](docs/FACTORY_GUIDE.md) · [Generation algorithms](docs/FACTORY_PATH_ALGORITHMS.md) · [Transfer planning](docs/TRANSFER_PLANNING.md) · [Factory validation and acceptance](docs/FACTORY_VALIDATION.md)
+
+## Mounting search and review
+
+Mount Selected accepts a common specification or one per selected instance. Geometry reuse is keyed by source identity **and** mounting specification.
+
+A manually picked triangle applies to one workpiece. Candidate contact and support volume are checked; an adaptive fixture may be attempted.
+
+If automatic dimensions are used and support is infeasible or markedly off-centre, bounded alternative anchors are examined. Named sides stay fixed; Automatic may examine eligible sides.
+
+The score compares the horizontal support-post centre with the area-weighted geometric surface centre, normalized by horizontal spans. It is not a mass-centre or load calculation.
+
+The selected proposal is placed at each instance's own anchor and arranged; cancellation or failure must not be interpreted as successful mounting. MNT-003 reports failure to establish a clear support configuration. Try another side, orientation, height or manual contact. Lock & Validate remains a separate review of the physical arrangement; hidden members are not removed from locked review by hiding them.
+
+
+
+## Planning improvements
 
 The reference route remains the comparison baseline. Optimizations are bounded, not permission to accept unchecked geometry.
 
@@ -299,6 +349,26 @@ flowchart LR
 - **File → View Settings:** colours, waypoint size, mesh display and direction markers.
 - **File → Recent Models:** local history of 10 models, with up to five pinned. Missing files are disabled; clearing history does not delete files.
 - **F11:** maximize the mesh view. **Ctrl+Home:** fit the model.
+
+## Animation and video demonstration
+
+
+Watch the spray gun follow the generated path and progressively colour the original surface green. Open the bottom animation chevron or press Ctrl+Shift+A; Space toggles active playback.
+
+```mermaid
+flowchart LR
+ A[Import] --> B[Configure] --> C[Generate] --> D[Animate] --> E[Export]
+```
+
+Standard previews a single workpiece. Factory previews selected or all ready workpieces, local connectors and checked blue inter-workpiece transfers.
+
+Export MP4 from Current View with live painting, visible mounts and platforms. Choose resolution, FPS and playback speed. FFmpeg is required; higher output resolutions may be upscaled.
+
+[Animation and MP4 guide](docs/ANIMATION_GUIDE.md) · [Release history](docs/RELEASE_HISTORY.md)
+
+Animation is a geometric illustration, independent of official coverage and robot export qualification.
+
+**Two workspaces, one planning engine.** Standard handles a single workpiece; Factory handles independent models, virtual mounting, multi-workpiece path previews and geometric transfers. Factory executable output remains unavailable.
 
 ## Take your path further
 
@@ -335,26 +405,6 @@ New profiles use a nominal 450 mm/s default; existing saved values are retained.
 Auto is a geometric estimate, not a validated motion limit.
 
 Neutral exports preserve generation-time metadata; OLP overrides are separate.
-
-## Animation and video demonstration
-
-
-Watch the spray gun follow the generated path and progressively colour the original surface green. Open the bottom animation chevron or press Ctrl+Shift+A; Space toggles active playback.
-
-```mermaid
-flowchart LR
- A[Import] --> B[Configure] --> C[Generate] --> D[Animate] --> E[Export]
-```
-
-Standard previews a single workpiece. Factory previews selected or all ready workpieces, local connectors and checked blue inter-workpiece transfers.
-
-Export MP4 from Current View with live painting, visible mounts and platforms. Choose resolution, FPS and playback speed. FFmpeg is required; higher output resolutions may be upscaled.
-
-[Animation and MP4 guide](docs/V74_ANIMATION_GUIDE.md) · [Release history](docs/RELEASE_HISTORY.md)
-
-Animation is a geometric illustration, independent of official coverage and robot export qualification.
-
-**Two workspaces, one planning engine.** Standard handles a single workpiece; Factory handles independent models, virtual mounting, multi-workpiece path previews and geometric transfers. Factory executable output remains unavailable.
 
 ## Architecture
 
@@ -422,7 +472,9 @@ There are no HTTP endpoints. The primary internal interfaces are Python function
 | `app/export/full_pack.py` | Transactional Standard archive publication |
 | `app/export/factory_adapter.py` | Factory geometric export adapter |
 
-## Known Issues and Limitations
+## Engineering boundaries and future development
+
+Future work focuses on more continuous multi-region paths, additional flow patterns, improved computational efficiency and robot-aware cell validation. These are planned improvements, not implemented features. See the [Factory roadmap](docs/FACTORY_ROADMAP.md).
 
 See the [state audit register](docs/STATE_AUDIT_REGISTER.md) for candidate corrections and outstanding verification. Complete project restoration is deferred.
 
@@ -451,7 +503,6 @@ Explore the [technical reference](docs/TECHNICAL_REFERENCE.md) for algorithms, s
 Apache-2.0 — © 2026 Saketha Krishna B S. Verify the intended license file before redistribution.
 
 
-Stabilization candidate: shared route identity and export checks, deferred worker retirement, explicit Factory field edits and staged file writes. The local targeted suite recorded 333 passes, one skip and four deselections; full Windows acceptance and independent CAD/OLP qualification remain required. See [audit register](docs/STATE_AUDIT_REGISTER.md).
 
 
 ---

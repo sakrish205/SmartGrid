@@ -1,8 +1,8 @@
-# Factory C2 — integration and verification
+# Factory shared generation — integration and verification
 
 [Home](../README.md) · [User guide](USER_GUIDE.md) · [Factory guide](FACTORY_GUIDE.md) · [Algorithms](ALGORITHM_REFERENCE.md) · [Technical reference](TECHNICAL_REFERENCE.md)
 
-> Scope: committed V7.5 development checkpoint `6ac0204`. This is a geometric planning tool, not a production qualification. Historical results are not a fresh runtime test.
+> Scope: geometric planning and review, not production qualification.
 
 ## Shared source
 
@@ -21,31 +21,11 @@ No persistent cache or performance guarantee.
 
 Cache never certifies cell clearance.
 
-## Historical C2.1 candidate verification
+## Verification approach
 
-The previous installed C2 archive is the preimage.
+Compare shared generation with Standard using equivalent local inputs. Test worker cancellation, stale results and actor replacement. Historical installer details remain available in Git history.
 
-The package verifies exact C1 Git revision/branch and every touched preimage; it refuses incompatible local edits rather than resetting them.
-
-The installer compiles all planned Python sources, checks dependencies, verifies 796 baseline tests collect, installs with backup, runs targeted and full strict regression, expects 809 collected tests, and attempts rollback on failure.
-
-Test counts are expected counts, not a claim of Windows execution.
-
-Existing assertions that mandated fixed widths, the old menu label, private Standard implementation location, or artificial bridges are replaced with their new behavioral contracts; all other regression tests remain.
-
-The local build used the supplied C2 archive, exact committed GitHub anchors and isolated C1-state tests.
-
-The container lacks PySide6/PyVista/Rtree and cannot clone the complete repository, so native generation, actual Windows installer execution, and GUI acceptance remain mandatory.
-
-Both supplied STL fixtures and a native acceptance script are included.
-
-The script checks the Standard shared-reference call against the Factory adapter on equivalent inputs; it is not an independent coating or collision proof.
-
-The exact complex-geometry Mesh Flow exception has not been reproduced here.
-
-The release remains a candidate until the native and GUI checks pass.
-
-## Historical acceptance procedure
+## Acceptance procedure
 
 Import the two supplied STL files (millimetres), choose the actual up axis, arrange, mount, lock and validate.
 
@@ -53,9 +33,9 @@ Compare Adaptive, Conform and Mesh Flow against Standard for matching region and
 
 Verify positive and automatic region selection, same paint passes and coverage, explicit connector discontinuities, progress and failure isolation, cancellation, cache reuse with identical instances, visibility, stale-result removal, selection, coverage report, left/right splitter drag/collapse/restore and F11, and final removal followed by import.
 
-Check actual clearance in subsequent C3/C4 work; do not execute Factory previews.
+Check actual clearance in subsequent future full-cell qualification work; do not execute Factory previews.
 
-## Accepted C2.6.4 baseline
+## Historical verification evidence
 
 Windows Python 3.12.10: 445 targeted and 944 full strict tests passed; both exited 0.
 
@@ -69,6 +49,6 @@ The full QtInteractor/actual-model functional evidence is owner-reported, not a 
 
 No new dependencies.
 
-The large-model benchmark and publication remain pending.
+The large-model benchmark remains an improvement opportunity.
 
-Source units are applied automatically, with metadata/heuristic evidence retained. Geometry correction uses the shared factor ratio, staged batch replacement and rollback; fixed-floor conflict does not undo valid physical geometry. Review remains required. See [closeout](C2_CLOSEOUT.md) for the full contract.
+Source units are applied automatically, with metadata/heuristic evidence retained. Geometry correction uses the shared factor ratio, staged batch replacement and rollback; fixed-floor conflict does not undo valid physical geometry. Review remains required. See [closeout](FACTORY_VALIDATION.md) for the full contract.

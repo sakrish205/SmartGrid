@@ -2,50 +2,27 @@
 
 [Home](../README.md) · [User guide](USER_GUIDE.md) · [Factory guide](FACTORY_GUIDE.md) · [Algorithms](ALGORITHM_REFERENCE.md) · [Technical reference](TECHNICAL_REFERENCE.md)
 
-> Scope: committed V7.5 development checkpoint `6ac0204`. This is a geometric planning tool, not a production qualification. Historical results are not a fresh runtime test.
+> Scope: geometric planning and review, not production qualification.
 
-## V7.5 — planning improvements
+## Engineering evolution
 
-The reference route remains the comparison baseline. Optimizations are bounded, not permission to accept unchecked geometry.
-
-- **Transverse spacing:** `surface_hybrid.py` and `surface_spacing.py` estimate cross-lane surface distance from normals, with bounded compensation. Alternative positions can supplement or redistribute lanes. A candidate must pass the applicable quality and coverage checks; fallback retains the reference where allowed.
-- **Surface domains:** `surface_domains.py` groups compatible adjacent targets and evaluates a candidate against the named-region reference. `region_partition.py` separates eligible disconnected components. Neither is an unrestricted unified multi-region toggle.
-- **Coverage recovery:** Mesh Flow can try additional whole lanes or local clipped passes around missed samples. Local insertion uses checked connections; failure does not authorize a straight bridge. Region ordering compares verified transfers, not just Euclidean distance.
-- **Exact caching:** generation-local memoization reuses exact query results with bounded storage (32 MiB and 65,536 entries in the cache implementation). It does not relax geometry tolerances. Factory batch reuse is separate and preserves instance pose.
-- **Algorithm comparison:** the read-only comparison shows recorded Adaptive, Conform and Mesh Flow metrics, including time, coverage and route lengths. Compare equivalent geometry and settings; absent results are N/A. It is not an automatic algorithm selector.
+The original planning problem is to turn a surface into predictable spray passes. A planar raster provides a useful reference, but irregular geometry motivates more geometry-aware methods. This is a conceptual progression, not a release chronology.
 
 ```mermaid
 flowchart LR
- A[Reference route] --> B[Bounded candidate]
- B --> C{Applicable checks pass?}
- C -->|Yes| D[Candidate]
- C -->|No| E[Reference or reported failure]
+ A[Planar reference] --> B[Regional depth following] --> C[Local surface following] --> D[Mesh-aware routing]
 ```
 
-## V7.4 animation-only approximation
+| Method | Current advantage | Improvement opportunity |
+|---|---|---|
+| Boundary Box | Predictable planar reference | Better treatment of irregular outlines |
+| Adaptive | Follows visible depth with a regional spray axis | Improve difficult visibility and boundary handling |
+| Conform | Local surface following and orientation | Refine spacing and orientation continuity |
+| Mesh Flow | Geometry-aware exterior routing and recovery | Improve complex-region continuity and route efficiency |
 
-The demonstration uses eligible source triangle centres, spatial queries and up to nine representative visibility rays per sampled pose. Swept footprints and bounded adjacency improve continuity.
+These methods coexist. Select the method that matches the geometry and inspect the result rather than assuming one is universally best.
 
-```mermaid
-flowchart LR
- A[Generated route] --> B[Sample gun poses] --> C[Local visibility] --> D[Paint events]
-```
-
-The first accepted event per triangle side controls progressive colouring. Approximate visibility may miss narrow features or closely overlapping layers.
-
-This does not replace the official coverage algorithm, source-mesh collision checks or robot export gates. See [Animation guide](V74_ANIMATION_GUIDE.md).
-
-[Mathematical reference](MATHEMATICAL_REFERENCE.md) — equations, symbols, units, tolerances and source functions.
-
-**Historical Factory geometry baseline:** V7.2D.0-preview.1.1.1 — geometric export and scoped path-editing UI. [Release evidence](RELEASE_HISTORY.md#plan-d-retained-preview) · [C2 closeout](C2_CLOSEOUT.md) · [C3 handover](PHASE_C_HANDOVER.md). The C2 generation and physical-review contracts remain unchanged.
-
-[README](../README.md) · [User guide](USER_GUIDE.md) · [Technical reference](TECHNICAL_REFERENCE.md) · [Factory guide](FACTORY_GUIDE.md) · [Release history](RELEASE_HISTORY.md)
-
-This reference describes the Standard planning engine at the V7.1.3 R6 checkpoint and the Factory layout/mounting foundation and accepted C2 preview algorithms. The Plan D UI and geometric export adapter do not change these algorithms. The dedicated [Mathematical Reference](MATHEMATICAL_REFERENCE.md) consolidates formulas with units, tolerances and source functions.
-
-Equations retained here support the algorithm explanations and historical context. Pseudocode is explanatory, not executable source. No result establishes physical robot reachability, coating quality or production safety.
-
-## 1. Notation and planning pipeline
+## Notation and planning pipeline
 
 | Symbol | Meaning |
 |---|---|
@@ -70,7 +47,15 @@ flowchart LR
 
 For a polyline with points $T_i$, its geometric length is $L=\sum_i\|T_{i+1}-T_i\|$. Spray and connector lengths are separate. Length divided by constant speed is an ideal linear-motion estimate, not controller cycle time.
 
-## 2. Boundary Box — planar reference
+## Boundary Box — planar reference
+
+```mermaid
+flowchart LR
+ A[Planar bounds] --> B[Raster lanes] --> C[Reference passes]
+```
+
+**Engineering value and improvement opportunities.** A predictable baseline is useful for simple geometry. Future work can improve treatment of irregular outlines without losing its simplicity.
+
 
 ![Boundary Box](images/boundary-box.svg)
 
@@ -89,7 +74,15 @@ assemble regional routes and connectors
 
 Source: [`app/path/generator.py`](../app/path/generator.py), route-generation entry point `generate_route`. The equation specifies spacing, not an assertion that every edge margin is identical.
 
-## 3. Adaptive — regional-axis surface following
+## Adaptive — regional-axis surface following
+
+```mermaid
+flowchart LR
+ A[Regional axis] --> B[Depth queries] --> C[Surface targets]
+```
+
+**Engineering value and improvement opportunities.** Regional-axis following is useful when a consistent spray axis is preferred. Improve visibility and irregular boundary handling while retaining geometric checks.
+
 
 ![Adaptive](images/adaptive.svg)
 
@@ -120,7 +113,15 @@ Whole-mesh first-hit queries and the selected-half open-shell heuristic can excl
 
 Source entry: [`app/path/generator.py`](../app/path/generator.py); shared coverage: [`app/path/face_grid_coverage.py`](../app/path/face_grid_coverage.py). See in-app Path Generation Formulas for the existing detailed Adaptive conventions.
 
-## 4. Conform — mesh-plane slices and local spray axes
+## Conform — mesh-plane slices and local spray axes
+
+```mermaid
+flowchart LR
+ A[Mesh slices] --> B[Local normals] --> C[Surface-following passes]
+```
+
+**Engineering value and improvement opportunities.** Local surface frames support curved geometry. Future work can refine lane spacing and orientation continuity.
+
 
 ![Conform](images/conform.svg)
 
@@ -171,7 +172,15 @@ flowchart TD
 
 Sources: [`conform_refinement.py`](../app/path/conform_refinement.py), [`r5_math.py`](../app/path/r5_math.py), `app/path/r5_conform.py`, `r5_conform_planner.py`, `r5_zones.py`, `r5_witness.py`. R6 caches unchanged pass scores per invocation; multi-region assembly separately checks changes against reference routes.
 
-## 5. Mesh Flow — directional exterior envelope
+## Mesh Flow — directional exterior envelope
+
+```mermaid
+flowchart LR
+ A[Eligible exterior] --> B[Directional routing] --> C[Checked paths]
+```
+
+**Engineering value and improvement opportunities.** Geometry-driven routing supports exterior coverage and recovery. Future work can improve region continuity, alternative flow patterns and runtime.
+
 
 ![Mesh Flow](images/mesh-flow.svg)
 
@@ -207,7 +216,47 @@ Regional/global checks retain the reference where allowed or reject the route. G
 
 Sources: [`lane_planner.py`](../app/meshflow/lane_planner.py), [`core_generator.py`](../app/meshflow/core_generator.py), `curve_conditioner.py`, `surface_intersector.py`, `r5_support.py`, `global_route_planner.py`, `transition_planner.py`, `safety_validator.py`, `export_gate.py` under `app/meshflow/`.
 
-## 6. Motion quality, orientation and candidate acceptance
+## Planning improvements
+
+The reference route remains the comparison baseline. Optimizations are bounded, not permission to accept unchecked geometry.
+
+- **Transverse spacing:** `surface_hybrid.py` and `surface_spacing.py` estimate cross-lane surface distance from normals, with bounded compensation. Alternative positions can supplement or redistribute lanes. A candidate must pass the applicable quality and coverage checks; fallback retains the reference where allowed.
+- **Surface domains:** `surface_domains.py` groups compatible adjacent targets and evaluates a candidate against the named-region reference. `region_partition.py` separates eligible disconnected components. Neither is an unrestricted unified multi-region toggle.
+- **Coverage recovery:** Mesh Flow can try additional whole lanes or local clipped passes around missed samples. Local insertion uses checked connections; failure does not authorize a straight bridge. Region ordering compares verified transfers, not just Euclidean distance.
+- **Exact caching:** generation-local memoization reuses exact query results with bounded storage (32 MiB and 65,536 entries in the cache implementation). It does not relax geometry tolerances. Factory batch reuse is separate and preserves instance pose.
+- **Algorithm comparison:** the read-only comparison shows recorded Adaptive, Conform and Mesh Flow metrics, including time, coverage and route lengths. Compare equivalent geometry and settings; absent results are N/A. It is not an automatic algorithm selector.
+
+```mermaid
+flowchart LR
+ A[Reference route] --> B[Bounded candidate]
+ B --> C{Applicable checks pass?}
+ C -->|Yes| D[Candidate]
+ C -->|No| E[Reference or reported failure]
+```
+
+## Animation-only approximation
+
+The demonstration uses eligible source triangle centres, spatial queries and up to nine representative visibility rays per sampled pose. Swept footprints and bounded adjacency improve continuity.
+
+```mermaid
+flowchart LR
+ A[Generated route] --> B[Sample gun poses] --> C[Local visibility] --> D[Paint events]
+```
+
+The first accepted event per triangle side controls progressive colouring. Approximate visibility may miss narrow features or closely overlapping layers.
+
+This does not replace the official coverage algorithm, source-mesh collision checks or robot export gates. See [Animation guide](ANIMATION_GUIDE.md).
+
+[Mathematical reference](MATHEMATICAL_REFERENCE.md) — equations, symbols, units, tolerances and source functions.
+
+
+[README](../README.md) · [User guide](USER_GUIDE.md) · [Technical reference](TECHNICAL_REFERENCE.md) · [Factory guide](FACTORY_GUIDE.md) · [Release history](RELEASE_HISTORY.md)
+
+This reference describes the planning implementation and its engineering boundaries.
+
+Equations retained here support the algorithm explanations and historical context. Pseudocode is explanatory, not executable source. No result establishes physical robot reachability, coating quality or production safety.
+
+## Motion quality, orientation and candidate acceptance
 
 For consecutive nonzero normalized directions $u,v$, `r5_math.angle_stats` uses
 
@@ -227,11 +276,13 @@ Connectors link pass endpoints with spray off. Existing Standard reference trans
 
 Zero-standoff and Boundary Box retain historical validation behavior. No full tool swept volume, IK, joint constraints or physical trigger timing is certified.
 
-## 7. Sampled coverage
+## Sampled coverage
 
 Source: [`face_grid_coverage.py`](../app/path/face_grid_coverage.py), `estimate_coverage`, `estimate_visible_adaptive_coverage`, `estimate_meshflow_coverage`.
 
-Coverage assumes pitch is footprint width. Reconstruct target tracks from TCPs using the applicable stored axes, conceptually $Q=T-hm$. Sample each track segment of length $L$ using at least $\max(1,\lceil L/(P/12)\rceil)$ subdivisions. The evaluator uses seven barycentric samples per eligible face, a radius $P/2$, nearest-12 target samples and normal compatibility dot product greater than 0.5 (unsigned for applicable Mesh Flow estimates).
+Coverage assumes pitch is footprint width. Reconstruct target tracks from TCPs using the applicable stored axes, conceptually $Q=T-hm$.
+
+Sample each track segment of length $L$ using at least $\max(1,\lceil L/(P/12)\rceil)$ subdivisions. The evaluator uses seven barycentric samples per eligible face, a radius $P/2$, nearest-12 target samples and normal compatibility dot product greater than 0.5 (unsigned for applicable Mesh Flow estimates).
 
 For eligible face $f$, let $A_f$ be its area and $H_f$ its count of hit samples out of seven. The area-weighted interpretation is
 
@@ -245,7 +296,7 @@ Adaptive/Conform use their centroid-visible eligibility convention; Mesh Flow us
 
 Hidden candidates may remain in Mesh Flow's denominator. The estimator does not independently trace every spray ray or calculate paint film thickness. Boundary Box coverage is unavailable.
 
-## 8. Factory Phase A — preview geometry and arrangement
+## Factory initial preview layout — preview geometry and arrangement
 
 Source: [`workspace.py`](../app/factory/workspace.py), `rigid_matrix`, `world_bounds`, `Workspace.make_instances`, `Workspace.compact_preview`, `parallel_fit`; [`scene.py`](../app/factory/scene.py), `FactoryScene`.
 
@@ -290,33 +341,33 @@ Here $S$ is the parallel half-height; absolute vector components project the AAB
 
 The shared ViewCube Home target combines LEFT, TOP and FRONT relative to the active up-axis. This changes camera orientation, not model geometry.
 
-## 9. Export and implementation boundaries
+## Export and implementation boundaries
 
 Display toggles do not change trajectory data. JSON/CSV preserve neutral route data. STL is spray-only reference geometry (default path/marker diameters 3/6 mm). Full Pack ZIP records permitted and blocked outputs; it does not bypass export gates.
 
 Native OLP templates require independent review; global Mesh Flow OLP is preview-only.
 
-Phase B introduces virtual stands, mounting and grid arrangement (see section 10).
+fixture layout introduces virtual stands, mounting and grid arrangement (see the Factory layout and mounting section).
 
-C2 adds per-body geometric previews and bounded gun-OFF transfers.
+shared generation adds per-body geometric previews and bounded gun-OFF transfers.
 
 Full-cell validation and executable Factory export remain outside this baseline.
 
 No physical safety or coating certification is implied.
 
-## 10. Factory layout and mounting
+## Factory layout and mounting
 
-These equations describe the Phase B layout and mounting implementation including the B2 corrections. The Phase A one-axis compaction described earlier is historical compatibility code; the current controller uses `Workspace.arrange_preview`. Factory STL/OBJ coordinates use the source-unit factor chosen on import, $v_{mm}=s_uv_{source}$.
+These equations describe the fixture layout and mounting implementation . The initial preview layout one-axis compaction described earlier is historical compatibility code; the current controller uses `Workspace.arrange_preview`. Factory STL/OBJ coordinates use the source-unit factor chosen on import, $v_{mm}=s_uv_{source}$.
 
 STEP requests millimetre target units from Gmsh/OpenCASCADE and receives no second scaling. Legacy non-normalized geometry cannot lock or mount; automatic estimates on normalized GUI imports do not require confirmation.
 
-### 10.1 Transformed group envelopes
+### Transformed group envelopes
 
 For source-local vertices $v_i$, the instance transform is $p_i=Rv_i+t$, with $R^T R=I$ and $\det R=1$. Normals use $Rn$, not translation. For each changed rotation, the code computes exact rotated vertex minima and maxima and caches them; translations are added analytically.
 
 The group envelope is the union of mesh and independent fixture component bounds. Fixture components are stored in a floor-referenced frame and translated in XY by the transformed contact anchor. The floor grid itself is only a display actor.
 
-### 10.2 Variable-cell grid
+### Variable-cell grid
 
 Let $w_i,d_i$ be the XY extents of each complete group. A small numerical floor protects degenerate footprint dimensions. For column count $c$ and $N$ items, $r=\lceil N/c\rceil$. Within a chosen order, $j=i\bmod c$, $k=\lfloor i/c\rfloor$. Column widths and row depths are maxima:
 
@@ -346,7 +397,7 @@ compute all XY transforms, validate rigidity, commit
 
 Preview includes visible models; lock first arranges all models including hidden ones, then freezes positions. A lock is independent of geometric validation.
 
-### 10.3 Mounting patch and contact
+### Mounting patch and contact
 
 The source up-axis defines the six named directions. Automatic selection tries bottom, front, rear, left, right, top in that order, excluding longitudinal end directions for a body at least 1000 mm long whose longest extent is at least twice the next extent.
 
@@ -388,9 +439,9 @@ Reject floor penetration, invalid dimensions or a nonpositive support height.
 
 The source mesh, face IDs and paint parameters are not merged or changed.
 
-The selected patch face IDs and optional inclusion setting are stored for later planning, not applied to a path in Phase B.
+The selected patch face IDs and optional inclusion setting are stored for later planning, not applied to a path in fixture layout.
 
-### 10.4 Virtual fixture construction
+### Virtual fixture construction
 
 Automatic base width/depth are $\max(100,0.45w)$ and $\max(100,0.45d)$ mm for the mounted mesh extents. Automatic post width is $\max(15,0.12\min(B_x,B_y))$; automatic pad width is $\max(8,\min(1.3D_p,0.08D))$ mm with $D_p$ the post width and $D$ the maximum mounted mesh extent (at least 1 mm).
 
@@ -416,7 +467,7 @@ The union of designated face IDs is retained. When no complete separated set fit
 
 Dimensions are only geometric placeholders. No stability, load, deflection or manufacturing analysis is performed.
 
-### 10.5 Geometric validation and limitations
+### Geometric validation and limitations
 
 For two group XY intervals, define $s_x=\max(l_{Ax}-h_{Bx},l_{Bx}-h_{Ax})$, and similarly for Y. A pair violates clearance when $s_x<g_x-\epsilon$ and $s_y<g_y-\epsilon$ (default numeric epsilon $10^{-7}$). Sorting by lower X and pruning inactive intervals avoids testing all disjoint pairs.
 
@@ -438,9 +489,9 @@ Only a locked current report without findings is VALID for the implemented geome
 
 Source: `app/factory/layout.py`, `mounting.py`, `validation.py`, `workspace.py`; test invariants in `tests/test_factory_layout.py`. Layout and contact rules are distinct from Standard trajectory algorithms and do not relax existing export gates.
 
-### 10.5a Preview and geometric review separation (historical B5.1 behavior)
+### Preview and geometric review separation (historical earlier mounting behavior)
 
-Mount Apply retains the bounded B4 proposal and coplanar pad construction.
+Mount Apply retains the bounded proposal and coplanar pad construction.
 
 It does not run comprehensive candidate interference validation or automatically search through alternative checked fixtures.
 
@@ -454,11 +505,11 @@ Lock & Validate freezes positions and includes hidden groups. The group clearanc
 
 A local cache within the current review may therefore reuse these findings while retaining each workpiece ID and name. No results are reused across different rotations, elevations, fixtures or review runs; unexpected query failures are not cached.
 
-INVALID and UNCERTAIN findings are never converted to VALID. Cancellation produces no accepted report. Contact-plane, pad-coverage, convex-solid penetration, VTK all-contact and containment tests are unchanged. The bounded local contact-column fallback in section 10.6 supplements this planar route without claiming general fixture feasibility.
+INVALID and UNCERTAIN findings are never converted to VALID. Cancellation produces no accepted report. Contact-plane, pad-coverage, convex-solid penetration, VTK all-contact and containment tests are unchanged. The bounded local contact-column fallback in the Factory layout and mounting section.6 supplements this planar route without claiming general fixture feasibility.
 
-### 10.6 Adaptive contact-column fallback (historical B5.2 baseline)
+### Adaptive contact-column fallback (historical earlier mounting baseline)
 
-When the B4 planar pad footprint is unproved, the background preview worker may attempt an adaptive contact-column construction (automatic pad/post dimensions, no manual triangle pick). In the current rotated, contact-centred fixture coordinates, query the lowest source triangle covering each candidate XY point.
+When the planar pad footprint is unproved, the background preview worker may attempt an adaptive contact-column construction (automatic pad/post dimensions, no manual triangle pick). In the current rotated, contact-centred fixture coordinates, query the lowest source triangle covering each candidate XY point.
 
 Require a sufficiently downward-facing first hit. Clip nearby source triangles to the requested rectangular footprint using half-plane clipping, interpolating their actual Z coordinates; select the connected downward-facing component containing the first hit.
 
@@ -472,7 +523,7 @@ The pad is a closed extrusion of the exact clipped top surface to a horizontal p
 
 For dual-post and frame supports, test bounded symmetric layouts first, then a small local grid of independent contact columns; choose separated supports with two-dimensional spread for a frame. No shared head is generated for these adaptive supports.
 
-Preserve the selected workpiece orientation, overall base and central-region rule. In that historical implementation widths were bounded below by 8 mm; the frozen B5.5 algorithm below supersedes adaptive post/pad sizing. These are virtual geometric supports, not load-bearing designs.
+Preserve the selected workpiece orientation, overall base and central-region rule. In that historical implementation widths were bounded below by 8 mm; the frozen earlier mounting algorithm below supersedes adaptive post/pad sizing. These are virtual geometric supports, not load-bearing designs.
 
 Each conforming pad records the source face IDs, XY footprint, width and bottom height. Review independently reconstructs its contact column and compares the actual pad vertices and triangles with the reconstruction, rather than assuming a convex solid or shared contact plane.
 
@@ -480,7 +531,7 @@ Closed workpiece containment is checked separately; existing post/base intersect
 
 If adaptive proof fails, an unproved open-shell preview can remain for review; closed automatic contact without a proof is rejected. This fallback does not guarantee a feasible fixture on every mesh.
 
-### V7.2B5.3 — Rotation-aware mounting (historical)
+### Rotation-aware mounting (historical)
 
 - Spatially indexed triangle footprint queries with exact bounding-box filtering.
 - Geometry-scaled candidate search, independent contact-column supports and obstruction screening in the transformed frame.
@@ -497,7 +548,7 @@ Small inferred boundary caps are diagnostic only, not proof of a closed source s
 
 Global self-intersection is not exhaustively certified. Workpiece topology summaries and detailed review reports describe remaining defects and repair outcomes. Directional mounting uses bounded alternative contact seeds. Geometric review is not mechanical certification.
 
-### B5.5 experimental changes (superseded)
+### Earlier mounting experimental changes (superseded)
 Adaptive automatically sized contact-column supports use an 8 mm minimum post width and 10 mm minimum pad width, check the post volume, and prefer distributed central contact sets. These are geometric proposal constraints, not mechanical ratings; conventional and manual fixtures are unchanged.
 
 Diagnostic small convex planar boundary caps can use 3–32 corners and are never definitive solid containment evidence.
@@ -508,15 +559,15 @@ Non-manifold repair, seam reconstruction, independent adapter sizing, explicit s
 
 Real-world and native Windows acceptance remain pending.
 
-### V7.2B5.5 — Frozen correction algorithm (B-50–B-60)
+### Frozen correction algorithm (layout review)
 
-This section supersedes the experimental B5.5 notes and the older adaptive-post sizing and preview-eligibility descriptions.
+This section supersedes the experimental earlier mounting notes and the older adaptive-post sizing and preview-eligibility descriptions.
 
 Original imported triangles and source files are immutable reference geometry.
 
 The reconstructed display/containment representation is separate; original source triangle IDs continue to govern contact, paint and interference checks.
 
-**Exact topology and component reconstruction (B-50, B-51, B-54, B-59).** After exact-coordinate welding and removal of duplicate/zero-area faces, reconstruct eligible exact seams and build the edge incidence graph. Winding correction is subsequently performed per component where eligible.
+**Exact topology and component reconstruction (layout review, layout review, layout review, layout review).** After exact-coordinate welding and removal of duplicate/zero-area faces, reconstruct eligible exact seams and build the edge incidence graph. Winding correction is subsequently performed per component where eligible.
 
 At an overloaded edge, remove adjacency through overloaded edges only for analysis: a split is accepted if the remaining two-face adjacency assigns every incident face to a sheet with exactly two incidences at each original overloaded edge, without new non-manifold incidence.
 
@@ -532,7 +583,7 @@ The radius is a conservative diagnostic heuristic; no approximate welding or sou
 
 Exact closed, positively oriented candidates still require the existing geometric containment checks; global self-intersection is not exhaustively certified.
 
-**Working representation (B-54, B-58, B-59).** A working mesh carries source-face provenance; negative IDs identify inferred closure triangles. Exact repaired geometry is displayed in Factory; inferred caps appear as separate orange, non-pickable display-only geometry.
+**Working representation (layout review, layout review, layout review).** A working mesh carries source-face provenance; negative IDs identify inferred closure triangles. Exact repaired geometry is displayed in Factory; inferred caps appear as separate orange, non-pickable display-only geometry.
 
 The paint/contact/obstacle source remains the original normalized mesh.
 
@@ -544,7 +595,7 @@ Optional declared representation (Auto, Open surface, Solid) is metadata, not pe
 
 Automatic Mesh Repair applies to subsequent imports only.
 
-**Balanced fixtures (B-52, B-53, B-55, B-56).** In the final transformed frame, rank complete feasible contact sets by normalized geometric-centre displacement, support spread, footprint and imbalance. The current adaptive ranking is detailed in [Mathematical Reference §6.2](MATHEMATICAL_REFERENCE.md#62-current-adaptive-support-set-objective).
+**Balanced fixtures (layout review, layout review, layout review, layout review).** In the final transformed frame, rank complete feasible contact sets by normalized geometric-centre displacement, support spread, footprint and imbalance. The current adaptive ranking is detailed in [Mathematical Reference §6.2](MATHEMATICAL_REFERENCE.md).
 
 The main post width is independent of pad size: W = max(15 mm, 0.12 min(Bx, By)) for automatic base dimensions; explicit dimensions retain their original semantics. Adaptive pads use a 10 mm geometric floor.
 
@@ -558,11 +609,11 @@ If an initially feasible automatic configuration has normalized centre offset ab
 
 Both values are ranking heuristics, not acceptance or mechanical safety thresholds. No feasible configuration is guaranteed for arbitrary meshes. Mixed workpieces retain independent geometry and final rigid rotations; arrangement includes all physical fixtures and locked hidden instances.
 
-**Review and Phase C contract (B-57, B-60).** Findings carry structured codes. The report is grouped by workpiece, with expandable findings/components and full Copy Report. Only a locked review for the current workspace revision covering every workpiece is preview eligible.
+**Review and Factory planning contract (layout review, layout review).** Findings carry structured codes. The report is grouped by workpiece, with expandable findings/components and full Copy Report. Only a locked review for the current workspace revision covering every workpiece is preview eligible.
 
 VALID with no findings permits normal geometric preview eligibility. UNCERTAIN with exclusively explicit TOP-001 findings permits restricted geometric preview eligibility. Any contact, clearance, geometry-query, missing-fixture, stale-review or INVALID finding blocks preview. Text matching is used only for legacy diagnostic display, never authorization.
 
-At the historical Phase B checkpoint (superseded by C2), Factory path generation and executable OLP export were not implemented; existing Standard gates remain unchanged. No structural, coating, reachability or physical robot certification is implied.
+At the historical fixture layout checkpoint (superseded by shared generation), Factory path generation and executable OLP export were not implemented; existing Standard gates remain unchanged. No structural, coating, reachability or physical robot certification is implied.
 
 
 ### Frozen baseline verification
@@ -573,9 +624,11 @@ Both combined configurations had five generated mounts and no INVALID findings; 
 
 These results do not prove global self-intersection freedom, optimum support distribution or mechanically valid fixtures. See [release evidence](RELEASE_HISTORY.md#phase-b-scope-freeze--10-december-2026).
 
-## 11. Current Factory C2 generation and scaling
+## Current Factory shared generation generation and scaling
 
-See [C2 generation algorithm](C2_ALGORITHM.md), [C2 mathematics](C2_MATHEMATICAL.md) and [transfer planning](C22_TRANSFERS.md). Automatic source detection uses metadata or a size heuristic; manual correction applies `F_new / F_old` to normalized source vertices before rebuilding geometry. The GUI publishes complete selected batches, retains a fixed-floor conflict only as an unlocked preview, and invalidates stale paths/review. See [C2 closeout](C2_CLOSEOUT.md) for implemented limits and acceptance.
+See [shared generation generation algorithm](FACTORY_PATH_ALGORITHMS.md), [shared generation mathematics](FACTORY_PATH_MATHEMATICS.md) and [transfer planning](TRANSFER_PLANNING.md). Automatic source detection uses metadata or a size heuristic; manual correction applies `F_new / F_old` to normalized source vertices before rebuilding geometry.
+
+The GUI publishes complete selected batches, retains a fixed-floor conflict only as an unlocked preview, and invalidates stale paths/review. See [Factory validation](FACTORY_VALIDATION.md) for implemented limits and acceptance.
 
 
 ## Stabilization integration

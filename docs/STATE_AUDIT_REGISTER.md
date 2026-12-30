@@ -2,11 +2,11 @@
 
 [Home](../README.md) · [User guide](USER_GUIDE.md) · [Factory guide](FACTORY_GUIDE.md) · [Algorithms](ALGORITHM_REFERENCE.md) · [Technical reference](TECHNICAL_REFERENCE.md)
 
-> Scope: committed V7.5 development checkpoint `6ac0204`. This is a geometric planning tool, not a production qualification. Historical results are not a fresh runtime test.
+> Scope: geometric planning and review, not production qualification.
 
 Historical findings below are retained as an audit record, not a claim that each finding is still open or resolved. Reproduce against the current checkpoint before changing status.
 
-Baseline `f07bc693134127f484f6733f28d6625b82081ec5`. Stabilization test candidate; not approved for main. Implemented means source correction present, not Windows acceptance.
+Historical findings require current verification; source corrections are not runtime acceptance.
 
 | Issue | Disposition | Evidence / remaining work |
 |---|---|---|
@@ -30,7 +30,7 @@ Baseline `f07bc693134127f484f6733f28d6625b82081ec5`. Stabilization test candidat
 | SG-018: Coverage invalidation | Partial | Standard captured context and identity; full Factory cache transition verification pending. |
 | SG-019: Cancelled transfers | Implemented | Reject cancelled batch publication and reset transfer state; native stress required. |
 | SG-020: Workspace ownership | Partial | Busy switching and scene creation cleanup; full scene rollback and repeated native switching unverified. |
-| SG-021: Mount cancellation | Verification required | Existing C1 guards retained; native cancellation injection required. |
+| SG-021: Mount cancellation | Verification required | Existing layout guards retained; native cancellation injection required. |
 | SG-022: Import cancellation | Partial | Import start cleanup and existing registry guards; native failure/scene transaction tests needed. |
 | SG-023: Recent model access | Implemented | Distinguish missing from unavailable; preserve unavailable pinned paths. |
 | SG-024: Export transaction | Implemented | Staged standalone writes and companion rollback, preserve recovery files on rollback failure; multi-file power-loss atomicity not promised. |

@@ -2,11 +2,17 @@
 
 [Home](../README.md) · [User guide](USER_GUIDE.md) · [Factory guide](FACTORY_GUIDE.md) · [Algorithms](ALGORITHM_REFERENCE.md) · [Technical reference](TECHNICAL_REFERENCE.md)
 
-> Scope: committed V7.5 development checkpoint `6ac0204`. This is a geometric planning tool, not a production qualification. Historical results are not a fresh runtime test.
+> Scope: geometric planning and review, not production qualification.
 
-## V7.5 — mounting search and review
+## Mounting search and review
 
-Mount Selected accepts a common specification or one per selected instance. Geometry reuse is keyed by source identity **and** mounting specification. A manually picked triangle applies to one workpiece. Candidate contact and support volume are checked; an adaptive fixture may be attempted. If automatic dimensions are used and support is infeasible or markedly off-centre, bounded alternative anchors are examined. Named sides stay fixed; Automatic may examine eligible sides. The score compares the horizontal support-post centre with the area-weighted geometric surface centre, normalized by horizontal spans. It is not a mass-centre or load calculation.
+Mount Selected accepts a common specification or one per selected instance. Geometry reuse is keyed by source identity **and** mounting specification.
+
+A manually picked triangle applies to one workpiece. Candidate contact and support volume are checked; an adaptive fixture may be attempted.
+
+If automatic dimensions are used and support is infeasible or markedly off-centre, bounded alternative anchors are examined. Named sides stay fixed; Automatic may examine eligible sides.
+
+The score compares the horizontal support-post centre with the area-weighted geometric surface centre, normalized by horizontal spans. It is not a mass-centre or load calculation.
 
 The selected proposal is placed at each instance's own anchor and arranged; cancellation or failure must not be interpreted as successful mounting. MNT-003 reports failure to establish a clear support configuration. Try another side, orientation, height or manual contact. Lock & Validate remains a separate review of the physical arrangement; hidden members are not removed from locked review by hiding them.
 
@@ -18,17 +24,16 @@ Orange lines indicate local transit; blue lines indicate checked inter-workpiece
 
 If the status reports zero transfers, check the Coverage / Route Report. Missing or stale transfers are not invented by animation.
 
-MP4 captures the visible live workspace, including visible mounting structures and floor. See the [animation guide](V74_ANIMATION_GUIDE.md).
+MP4 captures the visible live workspace, including visible mounting structures and floor. See the [animation guide](ANIMATION_GUIDE.md).
 
 [Mathematical reference](MATHEMATICAL_REFERENCE.md) — equations, symbols, units, tolerances and source functions.
 
-**Historical Factory geometry baseline:** V7.2D.0-preview.1.1.1 — geometric export and scoped path-editing UI. [Release evidence](RELEASE_HISTORY.md#plan-d-retained-preview) · [C2 closeout](C2_CLOSEOUT.md) · [C3 handover](PHASE_C_HANDOVER.md). The C2 generation and physical-review contracts remain unchanged.
 
 [README](../README.md) · [User guide](USER_GUIDE.md) · [Technical reference](TECHNICAL_REFERENCE.md) · [Algorithms](ALGORITHM_REFERENCE.md)
 
 Factory Mode prepares independent workpieces in a common Z-up geometric workspace. Standard Mode remains the single-model path generation and export workspace. Factory is a virtual layout and fixture planner, not a mechanically engineered production cell.
 
-## 1 · Import workpieces
+## Import workpieces
 
 ```mermaid
 flowchart LR
@@ -57,7 +62,7 @@ STEP uses embedded CAD units and requests millimetre output from the Gmsh/OpenCA
 
 Original files are unchanged. Cancel import between native loading operations.
 
-## 2 · Factory Setup
+## Factory Setup
 
 ```mermaid
 flowchart LR
@@ -145,9 +150,15 @@ Complex curved/open shells may receive a provisional stand and later report INVA
 
 There is no robot reachability, full tool sweep, exact minimum 3D distance, load rating, fixture stability or physical safety certification.
 
-## 3 · Global and individual path settings
+## Global and individual path settings
 
-Choose **Global** to edit inheriting workpieces and future imports, or select one or more workpieces and choose **Selected** to edit mode, pitch or standoff directly in the ribbon. Differing values display **Mixed**; changing one field preserves the other settings. **Reset to Global** restores inheritance for the selected workpieces. Use Paint Regions / Direction for region, direction and sweep settings. Individual workpieces are marked [Individual] in the list. No ordinary parameter-editing dialog or Apply step is needed. Settings are disabled during generation. Mounting eligibility and regions remain independent per workpiece; visibility or workspace changes do not reset overrides.
+Choose **Global** to edit inheriting workpieces and future imports, or select one or more workpieces and choose **Selected** to edit mode, pitch or standoff directly in the ribbon. Differing values display **Mixed**; changing one field preserves the other settings. **Reset to Global** restores inheritance for the selected workpieces.
+
+Use Paint Regions / Direction for region, direction and sweep settings. Individual workpieces are marked [Individual] in the list.
+
+No ordinary parameter-editing dialog or Apply step is needed. Settings are disabled during generation.
+
+Mounting eligibility and regions remain independent per workpiece; visibility or workspace changes do not reset overrides.
 
 Global parameters are not a combined global trajectory.
 
@@ -177,9 +188,9 @@ Grey is excluded/unselected, red missed, yellow partial and green covered.
 
 Estimates use nominal pitch as the footprint convention, not a calibrated deposition model.
 
-See [shared generation](C2_ALGORITHM.md) and [transfer planning](C22_TRANSFERS.md).
+See [shared generation](FACTORY_PATH_ALGORITHMS.md) and [transfer planning](TRANSFER_PLANNING.md).
 
-## 4 · Export the geometric preview
+## Export the geometric preview
 
 Factory exports JSON, CSV, spray-only STL and CAD DXF in world coordinates.
 
@@ -191,9 +202,9 @@ Native robot and simulation formats remain blocked.
 
 STL contains painting path and waypoint geometry, not the workpiece or connectors.
 
-Exports require a current eligible review and current paths for the requested scope; stale results cannot be exported. Missing transfers remain explicit gaps. Full workspace project import/export (`.sgproj`), Save/Open, AutoSave, and Ctrl+Z are not available in this preview. The storage and action modules are internal foundations only; the later Preview 2 implementation was rolled back.
+Exports require a current eligible review and current paths for the requested scope; stale results cannot be exported. Missing transfers remain explicit gaps. Full workspace project import/export (`.sgproj`), Save/Open, AutoSave, and Ctrl+Z are not available in the current application. The storage and action modules are internal foundations only; that integration is not enabled.
 
-## 5 · Manage and view
+## Manage and view
 
 Use Workpieces to toggle the resizable left sidebar.
 
@@ -235,7 +246,7 @@ A remaining INVALID or UNCERTAIN result is not a passed review; open meshes cann
 
 The existing inline background workflow and cancellation behavior are unchanged.
 
-### V7.2B5.3 — Rotation-aware mounting (historical)
+### Rotation-aware mounting (historical)
 
 - Spatially indexed triangle footprint queries with exact bounding-box filtering.
 - Geometry-scaled candidate search, independent contact-column supports and obstruction screening in the transformed frame.
@@ -274,7 +285,7 @@ Show Details now groups workpieces with expandable findings and topology compone
 
 Any other uncertainty or invalid geometry blocks eligibility. No executable robot output is authorized by this review.
 
-## 5 · Mesh repair and representation intent
+## Mesh repair and representation intent
 
 Open Factory Settings and enable Automatic Mesh Repair (applies to subsequent imports; reimport existing models to rebuild their analysis). In the Workpieces context menu, Model representation offers Auto, Open surface and Solid while the layout is unlocked.
 
@@ -282,13 +293,13 @@ This declaration records modeling intent, not proof of watertightness and not a 
 
 No orange patch is guaranteed for an open model.
 
-## 6 · Interpreting the locked review
+## Interpreting the locked review
 
 - VALID: normal geometric-preview eligibility when the review covers the current locked revision and no findings remain.
 - UNCERTAIN with only explicit TOP-001 findings: restricted preview eligibility; solid containment unresolved.
 - Any other uncertainty, INVALID, NOT_CHECKED or stale review: blocked. Unlock, correct geometry and validate again.
 
-C2 implements geometric path generation and bounded inter-workpiece transfers, not executable export.
+shared generation implements geometric path generation and bounded inter-workpiece transfers, not executable export.
 
 The front bumper is an open-surface candidate; do not declare a solid solely to suppress a warning.
 

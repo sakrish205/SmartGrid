@@ -2,9 +2,9 @@
 
 [Home](../README.md) · [User guide](USER_GUIDE.md) · [Factory guide](FACTORY_GUIDE.md) · [Algorithms](ALGORITHM_REFERENCE.md) · [Technical reference](TECHNICAL_REFERENCE.md)
 
-> Scope: committed V7.5 development checkpoint `6ac0204`. This is a geometric planning tool, not a production qualification. Historical results are not a fresh runtime test.
+> Scope: geometric planning and review, not production qualification.
 
-## V7.5 — planning improvements
+## Planning improvements
 
 The reference route remains the comparison baseline. Optimizations are bounded, not permission to accept unchecked geometry.
 
@@ -66,7 +66,7 @@ The following inventory lists the actual Python modules in the archived applicat
 
 [`algorithm_compare_dialog`](../app/ui/algorithm_compare_dialog.py), [`coverage_display`](../app/ui/coverage_display.py), [`mesh_display_helpers`](../app/ui/mesh_display_helpers.py), [`recent_models_menu`](../app/ui/recent_models_menu.py), [`ribbon`](../app/ui/ribbon.py), [`stl_export_dialog`](../app/ui/stl_export_dialog.py), [`view_cube`](../app/ui/view_cube.py), [`view_cube_geometry`](../app/ui/view_cube_geometry.py), [`view_cube_overlay`](../app/ui/view_cube_overlay.py), [`view_settings_dialog`](../app/ui/view_settings_dialog.py), [`viewer`](../app/ui/viewer.py)
 
-## V7.4 animation integration
+## Animation integration
 
 - `app/animation/adapters.py`: capture current routes and checked transfers.
 - `timeline.py`: time-based gun movement and process state.
@@ -82,17 +82,16 @@ The visualization is not an authoritative planning or coverage result.
 
 [Mathematical reference](MATHEMATICAL_REFERENCE.md) — equations, symbols, units, tolerances and source functions.
 
-[State machine reference](STATE_MACHINE_REFERENCE.md) — current state ownership, transitions, guards and C2 lifecycle.
+[State machine reference](STATE_MACHINE_REFERENCE.md) — current state ownership, transitions, guards and shared generation lifecycle.
 
-**Historical Factory geometry baseline:** V7.2D.0-preview.1.1.1 — geometric export and scoped path-editing UI. [Release evidence](RELEASE_HISTORY.md#plan-d-retained-preview) · [C2 closeout](C2_CLOSEOUT.md) · [C3 handover](PHASE_C_HANDOVER.md). The C2 generation and physical-review contracts remain unchanged.
 
 [Back to README](../README.md) · [Illustrated user guide](USER_GUIDE.md) · [Algorithm reference](ALGORITHM_REFERENCE.md) · [Closeout](RELEASE_HISTORY.md)
 
-**Scope:** Standard planning at V7.1.3 R6, Factory C2 geometry algorithms, and the retained Plan D geometric-export and scoped-editing integration. Earlier test counts are historical.
+This reference describes the planning implementation and its engineering boundaries.
 
-The historical C2 Windows baseline passed **944 strict tests in 61.22 s**, including 445 targeted tests in 40.89 s.
+The historical shared generation Windows baseline passed **944 strict tests in 61.22 s**, including 445 targeted tests in 40.89 s.
 
-The retained Plan D baseline passed 959 strict tests after rollback, and the owner accepted the subsequent ten UI checks.
+The retained workspace integration baseline passed 959 strict tests after rollback, and the owner accepted the subsequent ten UI checks.
 
 See Release History for the corrected UI publication gate.
 
@@ -185,10 +184,10 @@ Delete is routed to selected workpieces with confirmation and is guarded against
 
 - Rename preserves UUID and transform; duplicate case-insensitive names are rejected.
 - A visibility checkbox applies to one workpiece. Selected-set Hide / Show toggles selected items, and Show All is a distinct sidebar action. Isolation saves prior visibility; explicit visibility changes during isolation update that saved map. Restore uses the map rather than unconditionally showing all. Adding/removing a model exits isolation through restoration.
-- Historical Phase A compaction skipped hidden models and translated visible models in insertion order along X. The incoming model's maximum transformed extent determines its gap. Rotation, Y/Z translation and settings remain intact. Initial instance creation maps source up-axis to Z, centres Y and sets minimum Z to zero. See [Factory preview geometry](ALGORITHM_REFERENCE.md#8-factory-phase-a--preview-geometry-and-arrangement) for the exact equations.
+- Historical initial preview layout compaction skipped hidden models and translated visible models in insertion order along X. The incoming model's maximum transformed extent determines its gap. Rotation, Y/Z translation and settings remain intact. Initial instance creation maps source up-axis to Z, centres Y and sets minimum Z to zero. See [Factory preview geometry](ALGORITHM_REFERENCE.md) for the exact equations.
 - Camera fitting uses aggregate visible actor bounds and viewport aspect ratio. Home aligns LEFT–TOP–FRONT relative to the active up-axis. Factory uses orthographic fitting; camera operations do not alter workpiece transforms. Viewport state is independent of Standard state.
 
-These are historical Phase A mechanisms; the Phase B layout and fixture foundation is documented below. The current C2 baseline adds Factory generation and bounded geometric transfers; executable Factory export is still unavailable.
+These are historical initial preview layout mechanisms; the fixture layout and fixture foundation is documented below. The current shared generation baseline adds Factory generation and bounded geometric transfers; executable Factory export is still unavailable.
 
 ### Validation and testing responsibilities
 
@@ -272,7 +271,7 @@ Mesh Flow uses shared geometry queries, regional ownership, pilot-lane direction
 
 Rejected intervals may leave incomplete coverage. Connector recovery does not guarantee every workpiece will succeed.
 
-### V7.1.3 R6 bounded adaptation
+### Bounded adaptation
 
 The reference uses eligible mesh-plane slices and local spray axes. The planner may adapt individual lanes, fit validated local TCP chords, remove redundantly supported short strokes and improve fixed-end sequencing. Unaccepted candidates retain the reference; rejected intervals may remain.
 
@@ -475,7 +474,7 @@ The Factory controller uses a fixed right-side Factory Setup panel with Arrange,
 - [`layout.py`](../app/factory/layout.py): `grid_plan`, `group_bounds`, `propose_transforms`, `clearance_violations`. Computes variable-size cells, exact rotated mesh extrema cached by source object/rotation, and combined part/fixture footprints. Auto search is bounded above 256 instances. No implicit rotation or mesh mutation.
 - [`mounting.py`](../app/factory/mounting.py): `select_patch`, `alignment`, `propose_mount`, `source_locator`, `nearest_source_triangle`. Bounded centre-priority directional candidate search with VTK point-visibility checks, fixed seed-plane region growth, area-weighted contact target projected to a source triangle, deterministic tangent alignment and contact-pivot transform. Separate box primitives and a convex triangulated transition head build a pedestal, dual-post stand or frame. Automatic pad sizing uses the existing footprint proof; dual-post/frame proposals use separate proven coplanar pads where possible and otherwise a shared central pad. The head and posts remain on the outward side of the inclined pad underside. These are not structural fixture designs.
 - [`validation.py`](../app/factory/validation.py): `validate_layout`, `validate_model`, `contacts`, `enclosed_points`. Sweep-based group-envelope clearance; floor and contact-height checks; VTK all-contact triangle checks against the owning workpiece in a contact-centred frame and per-pad translated contact queries; convex-hull half-space penetration and closed-mesh containment samples. Every pad must remain on its nominal contact plane and pass the footprint proof. Coplanar pad-footprint coverage requires correctly oriented triangles, centre/corner containment and no exposed patch edge in the open pad footprint. Open/ambiguous cases are UNCERTAIN rather than certified clear. A per-review cache reuses only translation-equivalent own-fixture results for identical source/fixture identities, exact rotation and Z translation; every physical group retains a separate clearance check and model-specific findings. Geometry edits or cancellation invalidate the report.
-- [`mount_search.py`](../app/factory/mount_search.py): `prepare_preview_mounts` restores the bounded B4 proposal path in a worker, replacing the experimental exhaustive pre-Apply fixture checking. One immutable fixture is reused per shared geometry and common spec within a batch; each old pose supplies its own contact anchor. No comprehensive `validate_model` call occurs on Apply.
+- [`mount_search.py`](../app/factory/mount_search.py): `prepare_preview_mounts` restores the bounded proposal path in a worker, replacing the experimental exhaustive pre-Apply fixture checking. One immutable fixture is reused per shared geometry and common spec within a batch; each old pose supplies its own contact anchor. No comprehensive `validate_model` call occurs on Apply.
 - [`layout_ui.py`](../app/factory/layout_ui.py): non-modal `FactorySetupPanel`, mounting draft editor, shared dark-grey spin fields, individual path settings dialog and cancellable `MountWorker` / `ValidationWorker`. Only editing tabs are disabled during a job; the inline Cancel control stays enabled. No automatic mounting or review-result popup; explicit Show Details is available. Workers operate on copied instance records and immutable source geometry. Results are accepted only for the current workspace revision and selection. Cancellation is cooperative between native operations.
 
 ```mermaid
@@ -488,7 +487,7 @@ flowchart LR
  F --> G[Geometric review]
 ```
 
-`Workspace.mount_models` remains a synchronous B4 preview API. GUI mounting instead commits the worker result with `commit_preview_mounts`, verifying revision, selected IDs, model identity, visibility and all candidate matrices before the first write. `configure_layout` computes and checks candidate matrices before committing.
+`Workspace.mount_models` remains a synchronous preview API. GUI mounting instead commits the worker result with `commit_preview_mounts`, verifying revision, selected IDs, model identity, visibility and all candidate matrices before the first write. `configure_layout` computes and checks candidate matrices before committing.
 
 A failed proposal does not overwrite valid workpiece transforms. A locked layout rejects direct transformation and mounting commands, and prevents importing until unlocked. The visibility controls and stand/floor toggles are not physical deletion operations.
 
@@ -500,13 +499,15 @@ The original `compact_preview` remains for compatibility tests; the current cont
 
 `Workspace.global_settings` holds Factory-wide path defaults. Each workpiece owns a separate `PaintSettings` record plus an `individual_path` inheritance flag; global edits update only inheriting workpieces, while overrides and mounting eligibility remain independent. These settings are not trajectories.
 
-The retained Plan D UI uses `FactoryController._edit_settings`, `_sync_path_controls` and `reset_selected_path`. Selected edits pass only the changed field to `Workspace.set_individual_path`; `Mixed` is a UI sentinel, not a stored value. Signal blockers prevent refresh from committing edits. `app/factory/d_export_ui.py` and `app/export/factory_adapter.py` capture current repository results after modal selection, preserve world-space routes and gaps, and permit JSON, CSV, STL, CAD DXF and Full Pack only. `app/project/store.py` and `actions.py` are internal foundations without project GUI integration. Existing generator, transfer and execution gates are unchanged.
+The retained workspace integration UI uses `FactoryController._edit_settings`, `_sync_path_controls` and `reset_selected_path`. Selected edits pass only the changed field to `Workspace.set_individual_path`; `Mixed` is a UI sentinel, not a stored value.
+
+Signal blockers prevent refresh from committing edits. `app/factory/d_export_ui.py` and `app/export/factory_adapter.py` capture current repository results after modal selection, preserve world-space routes and gaps, and permit JSON, CSV, STL, CAD DXF and Full Pack only. `app/project/store.py` and `actions.py` are internal foundations without project GUI integration. Existing generator, transfer and execution gates are unchanged.
 
 World frame is Z-up. Mount height refers to the selected surface point. The default mounting configuration is bottom-first automatic selection, 800 mm contact height and a pedestal; these are editable geometric starting values, not factory calibration.
 
 Generic supports require the selected outward normal to face downward within 75 degrees. A side-facing physical fixture, custom CAD fixture, certified load calculation, exact 3D clearance distance and complete robot collision model are outside this candidate.
 
-See [Factory layout and mounting algorithms](ALGORITHM_REFERENCE.md#10-factory-layout-and-mounting) for equations and acceptance limits. `tests/test_factory_layout.py` adds numeric, state, VTK and static GUI-contract regressions; Windows integration and owner-reported automotive GUI checks passed for C2. Factory geometric paths are enabled; executable Factory export remains disabled.
+See [Factory layout and mounting algorithms](ALGORITHM_REFERENCE.md) for equations and acceptance limits. `tests/test_factory_layout.py` adds numeric, state, VTK and static GUI-contract regressions; Windows integration and owner-reported automotive GUI checks passed for shared generation. Factory geometric paths are enabled; executable Factory export remains disabled.
 
 ### Adaptive mounting contact geometry
 
@@ -516,7 +517,7 @@ See [Factory layout and mounting algorithms](ALGORITHM_REFERENCE.md#10-factory-l
 
 No new dependencies. Source meshes remain immutable. See the algorithm reference and `tests/test_factory_b52.py`. Native GUI and full Windows regression remain required.
 
-### V7.2B5.3 — Rotation-aware mounting (historical)
+### Rotation-aware mounting (historical)
 
 - Spatially indexed triangle footprint queries with exact bounding-box filtering.
 - Geometry-scaled candidate search, independent contact-column supports and obstruction screening in the transformed frame.
@@ -533,15 +534,15 @@ Small inferred boundary caps are diagnostic only, not proof of a closed source s
 
 Global self-intersection is not exhaustively certified. Workpiece topology summaries and detailed review reports describe remaining defects and repair outcomes. Directional mounting uses bounded alternative contact seeds. Geometric review is not mechanical certification.
 
-### V7.2B5.5 — Frozen correction algorithm (B-50–B-60)
+### Frozen correction algorithm (layout review)
 
-This section supersedes the experimental B5.5 notes and the older adaptive-post sizing and preview-eligibility descriptions.
+This section supersedes the experimental earlier mounting notes and the older adaptive-post sizing and preview-eligibility descriptions.
 
 Original imported triangles and source files are immutable reference geometry.
 
 The reconstructed display/containment representation is separate; original source triangle IDs continue to govern contact, paint and interference checks.
 
-**Exact topology and component reconstruction (B-50, B-51, B-54, B-59).** After exact-coordinate welding, removal of duplicate/zero-area faces and winding correction, build the edge incidence graph. At an overloaded edge, remove adjacency through overloaded edges only for analysis: a split is accepted if the remaining two-face adjacency assigns every incident face to a sheet with exactly two incidences at each original overloaded edge, without new non-manifold incidence.
+**Exact topology and component reconstruction (layout review, layout review, layout review, layout review).** After exact-coordinate welding, removal of duplicate/zero-area faces and winding correction, build the edge incidence graph. At an overloaded edge, remove adjacency through overloaded edges only for analysis: a split is accepted if the remaining two-face adjacency assigns every incident face to a sheet with exactly two incidences at each original overloaded edge, without new non-manifold incidence.
 
 Independent corner fans are separated by duplicating vertex indices at exactly the same coordinates. Geometric touching remains unresolved, even after a successful connectivity split. For an unmatched directed edge a→b, trace a unique reversed boundary chain b→p1→…→a.
 
@@ -555,7 +556,7 @@ The radius is a conservative diagnostic heuristic; no approximate welding or sou
 
 Exact closed, positively oriented candidates still require the existing geometric containment checks; global self-intersection is not exhaustively certified.
 
-**Working representation (B-54, B-58, B-59).** A working mesh carries source-face provenance; negative IDs identify inferred closure triangles. Exact repaired geometry is displayed in Factory; inferred caps appear as separate orange, non-pickable display-only geometry.
+**Working representation (layout review, layout review, layout review).** A working mesh carries source-face provenance; negative IDs identify inferred closure triangles. Exact repaired geometry is displayed in Factory; inferred caps appear as separate orange, non-pickable display-only geometry.
 
 The paint/contact/obstacle source remains the original normalized mesh.
 
@@ -567,7 +568,7 @@ Optional declared representation (Auto, Open surface, Solid) is metadata, not pe
 
 Automatic Mesh Repair applies to subsequent imports only.
 
-**Balanced fixtures (B-52, B-53, B-55, B-56).** In the final transformed frame, rank complete feasible contact sets by normalized geometric-centre displacement, support spread, footprint and imbalance. The main post width is independent of pad size: W = max(15 mm, 0.12 min(Bx, By)) for automatic base dimensions; explicit dimensions retain their original semantics.
+**Balanced fixtures (layout review, layout review, layout review, layout review).** In the final transformed frame, rank complete feasible contact sets by normalized geometric-centre displacement, support spread, footprint and imbalance. The main post width is independent of pad size: W = max(15 mm, 0.12 min(Bx, By)) for automatic base dimensions; explicit dimensions retain their original semantics.
 
 Adaptive pads use a 10 mm geometric floor. A square convex transition joins a smaller pad to the full-width post. The adapter height is tried at bounded multiples of max(5 mm, |W−P|/2).
 
@@ -579,26 +580,26 @@ If an initially feasible automatic configuration has normalized centre offset ab
 
 Both values are ranking heuristics, not acceptance or mechanical safety thresholds. No feasible configuration is guaranteed for arbitrary meshes. Mixed workpieces retain independent geometry and final rigid rotations; arrangement includes all physical fixtures and locked hidden instances.
 
-**Review and Phase C contract (B-57, B-60).** Findings carry structured codes. The report is grouped by workpiece, with expandable findings/components and full Copy Report. Only a locked review for the current workspace revision covering every workpiece is preview eligible.
+**Review and Factory planning contract (layout review, layout review).** Findings carry structured codes. The report is grouped by workpiece, with expandable findings/components and full Copy Report. Only a locked review for the current workspace revision covering every workpiece is preview eligible.
 
 VALID with no findings permits normal geometric preview eligibility. UNCERTAIN with exclusively explicit TOP-001 findings permits restricted geometric preview eligibility. Any contact, clearance, geometry-query, missing-fixture, stale-review or INVALID finding blocks preview. Text matching is used only for legacy diagnostic display, never authorization.
 
-At the historical Phase B checkpoint (superseded by C2), Factory path generation and executable OLP export were not implemented; existing Standard gates remain unchanged. No structural, coating, reachability or physical robot certification is implied.
+At the historical fixture layout checkpoint (superseded by shared generation), Factory path generation and executable OLP export were not implemented; existing Standard gates remain unchanged. No structural, coating, reachability or physical robot certification is implied.
 
 
-### Frozen Phase B verification and ownership
+### Frozen fixture layout verification and ownership
 
 `boundary_repair.py` and `topology.py` own exact seam and connectivity reconstruction. `topology_report.py` preserves diagnostic provenance; `importer.py` passes the working representation to `scene.py`. `contact_geometry.py`, `mounting.py` and `mount_search.py` construct and rank provisional fixtures; `validation.py` independently reviews their assembly and original surface interference.
 
 `workspace.py` owns locked-revision eligibility; `controller.py` and `layout_ui.py` present review groups. Inferred faces have negative provenance IDs and remain display-only. The original normalized source triangles are authoritative for painting and contact. Native Windows full strict regression: 711 passed in 17.23 s; targeted: 319 in 6.62 s.
 
-See the [Phase C handover](PHASE_C_HANDOVER.md) for planned integration interfaces and acceptance gates. No existing generator, export gate or dependency is modified by this documentation closeout.
+See the [Factory planning handover](FACTORY_ROADMAP.md) for planned integration interfaces and acceptance gates. No existing generator, export gate or dependency is modified by this documentation closeout.
 
-## Current Factory C2 integration
+## Current Factory shared generation integration
 
-`generation_service.py` is shared by Standard and Factory; `c1_state.py`, `c2_snapshots.py`, `c2_routes.py`, `c2_gui.py` and `c22_transfers.py` own revision-bound jobs, results and transfers. Source-unit changes use `units.py`, `unit_detector.py`, `importer.py`, `controller.py`, `workspace.py` and `scene.py`. The complete selected batch is staged, then committed with rollback; old actors are hidden and made nonpickable before publication, with cleanup retry on failure. GUI signals are queued, and stale/cancelled results are rejected. Fixed-floor conflicts stay editable and cannot be approved; no unit-confidence confirmation gate remains. The 500 MB import benchmark is outstanding. See [C2 technical notes](C2_TECHNICAL.md) and [C2 closeout](C2_CLOSEOUT.md).
+`generation_service.py` is shared by Standard and Factory; `c1_state.py`, `c2_snapshots.py`, `c2_routes.py`, `c2_gui.py` and `c22_transfers.py` own revision-bound jobs, results and transfers. Source-unit changes use `units.py`, `unit_detector.py`, `importer.py`, `controller.py`, `workspace.py` and `scene.py`. The complete selected batch is staged, then committed with rollback; old actors are hidden and made nonpickable before publication, with cleanup retry on failure. GUI signals are queued, and stale/cancelled results are rejected. Fixed-floor conflicts stay editable and cannot be approved; no unit-confidence confirmation gate remains. The 500 MB import benchmark is outstanding. See [shared generation technical notes](FACTORY_PATH_TECHNICAL.md) and [Factory validation](FACTORY_VALIDATION.md).
 
 
 ## Stabilization candidate
 
-`app.standard_state` owns shared Standard route-key, worker-retirement and export predicates. `app.factory.region_edits` checks selection identity and applies explicit fields. `app.export.transactions` stages standalone files beside their destination and rolls back companion replacements on failure. Existing Factory C1/C2 authority is retained. See the state audit register for remaining architectural work.
+`app.standard_state` owns shared Standard route-key, worker-retirement and export predicates. `app.factory.region_edits` checks selection identity and applies explicit fields. `app.export.transactions` stages standalone files beside their destination and rolls back companion replacements on failure. Existing Factory layout and path generation authority is retained. See the state audit register for remaining architectural work.

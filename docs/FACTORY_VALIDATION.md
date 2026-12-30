@@ -1,12 +1,12 @@
-# Factory C2 functional closeout
+# Factory path validation
 
 [Home](../README.md) · [User guide](USER_GUIDE.md) · [Factory guide](FACTORY_GUIDE.md) · [Algorithms](ALGORITHM_REFERENCE.md) · [Technical reference](TECHNICAL_REFERENCE.md)
 
-> Scope: committed V7.5 development checkpoint `6ac0204`. This is a geometric planning tool, not a production qualification. Historical results are not a fresh runtime test.
+> Scope: geometric planning and review, not production qualification.
 
-**Accepted baseline:** SmartGrid V7.2 C2.6.4 · 12 December 2026 · `feature/v7` development branch. This record describes accepted functionality, not a published Git tag or robot safety certificate.
+**Accepted baseline:** SmartGrid shared generation · 12 December 2026 · development branch. This record describes accepted functionality, not a published Git tag or robot safety certificate.
 
-## Delivered workflow
+## Supported workflow
 
 ```mermaid
 flowchart LR
@@ -24,47 +24,47 @@ flowchart LR
 - Shared Adaptive, Conform and Mesh Flow service, sequential progressive publication, bounded cache and explicit checked gun-OFF transfers. Coverage is an area-weighted estimate; missing transfers remain gaps.
 - Revision-bound validation and transactional scaling/actor replacement, persistent scaling failure feedback and cancellation/shutdown guards.
 
-## Recorded acceptance
+## Historical acceptance evidence
 
 | Evidence | Result |
 |---|---|
-| C2.6.2 Windows full strict | 921 passed |
-| C2.6.3 Windows full strict | 935 passed |
-| C2.6.3 owner GUI | 17/19 passed; single and multi-workpiece scaling failed |
-| C2.6.4 source preflight | 195 baseline files checked; 9 edits |
-| C2.6.4 dependency check | No broken requirements |
-| C2.6.4 targeted Windows | 445 passed in 40.89 s, exit 0 |
-| C2.6.4 full strict Windows | 944 passed in 61.22 s, exit 0 |
-| C2.6.4 native async/actor bounds | Passed |
-| C2.6.4 owner scaling acceptance | 8/8 passed |
+| shared generation Windows full strict | 921 passed |
+| shared generation Windows full strict | 935 passed |
+| shared generation owner GUI | 17/19 passed; single and multi-workpiece scaling failed |
+| shared generation source preflight | 195 baseline files checked; 9 edits |
+| shared generation dependency check | No broken requirements |
+| shared generation targeted Windows | 445 passed in 40.89 s, exit 0 |
+| shared generation full strict Windows | 944 passed in 61.22 s, exit 0 |
+| shared generation native async/actor bounds | Passed |
+| shared generation owner scaling acceptance | 8/8 passed |
 
 The previous 17 GUI passes covered arrangement, mouse movement/rotation, Standard scaling, Factory detection, no unit verification, mounting, locking/review, mixed generation, coverage, connectors and shutdown.
 
 The final eight owner tests were: single ABC bumper mm→cm and cm→mm; two bumpers with one selected; both bumpers together; a different model; Custom arrangement; Fixed Floor conflict retaining corrected geometry; Standard scaling unchanged.
 
-These close the two reported C2.6.3 failures.
+These close the two reported shared generation failures.
 
-Consolidated functional acceptance is 19/19; the 17 earlier checks were not separately rerun as a complete new GUI suite on C2.6.4.
+Consolidated functional acceptance is 19/19; the 17 earlier checks were not separately rerun as a complete new GUI suite on shared generation.
 
 The final Windows regression suite passed, including the real PyVista actor-bound/asynchronous controller test.
 
-The original exact runtime exception for the C2.6.3 failures was not captured.
+The original exact runtime exception for the shared generation failures was not captured.
 
 ## Limits and remaining work
 
 The 500 MB import benchmark is pending.
 
-Full-cell paint/transit clearance validation (C3), independent full tool/robot swept volume, robot reachability, joint limits, mechanical fixture qualification, controller timing and coating quality are not certified.
+Full-cell paint/transit clearance validation (full-cell validation), independent full tool/robot swept volume, robot reachability, joint limits, mechanical fixture qualification, controller timing and coating quality are not certified.
 
 Factory executable exports are unavailable; Standard export gates are unchanged.
 
 The requested new Mesh Flow path styles and unified multi-region planner remain deferred.
 
-No publication or commit is implied by this record.
+Historical test results do not establish current release acceptance.
 
 ## Documentation map
 
 - [Factory guide](FACTORY_GUIDE.md) and [user guide](USER_GUIDE.md): operating instructions.
 - [Technical](TECHNICAL_REFERENCE.md), [algorithm](ALGORITHM_REFERENCE.md), [mathematical](MATHEMATICAL_REFERENCE.md), [state machine](STATE_MACHINE_REFERENCE.md): source contracts and limitations.
-- [C2 technical](C2_TECHNICAL.md), [generation](C2_ALGORITHM.md), [mathematics](C2_MATHEMATICAL.md), [lifecycle](C2_STATE_MACHINE.md), [transfers](C22_TRANSFERS.md): focused implementation notes.
-- [Release history](RELEASE_HISTORY.md): historical evidence; [handover](PHASE_C_HANDOVER.md): proposed next-stage work.
+- [shared generation technical](FACTORY_PATH_TECHNICAL.md), [generation](FACTORY_PATH_ALGORITHMS.md), [mathematics](FACTORY_PATH_MATHEMATICS.md), [lifecycle](FACTORY_PATH_STATES.md), [transfers](TRANSFER_PLANNING.md): focused implementation notes.
+- [Release history](RELEASE_HISTORY.md): historical evidence; [handover](FACTORY_ROADMAP.md): proposed next-stage work.

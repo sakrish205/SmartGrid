@@ -1,10 +1,14 @@
-# Factory C2 — mathematical contract
+# Factory shared generation — mathematical contract
 
 [Home](../README.md) · [User guide](USER_GUIDE.md) · [Factory guide](FACTORY_GUIDE.md) · [Algorithms](ALGORITHM_REFERENCE.md) · [Technical reference](TECHNICAL_REFERENCE.md)
 
-> Scope: committed V7.5 development checkpoint `6ac0204`. This is a geometric planning tool, not a production qualification. Historical results are not a fresh runtime test.
+> Scope: geometric planning and review, not production qualification.
 
-For a proper rigid transform `T=(R,t)`, a TCP point is transformed as `p_world = R p_local + t`. Surface normals and tangents use only `R`; translation never changes orientations. Route length and source-face area are invariant. Validate finite points, unit and orthogonal TCP axes, a proper frame determinant, exact connector endpoints, immutable arrays, identity and operation revision. A discontinuity contains no invented motion coordinates.
+For a proper rigid transform `T=(R,t)`, a TCP point is transformed as `p_world = R p_local + t`. Surface normals and tangents use only `R`; translation never changes orientations.
+
+Route length and source-face area are invariant. Validate finite points, unit and orthogonal TCP axes, a proper frame determinant, exact connector endpoints, immutable arrays, identity and operation revision.
+
+A discontinuity contains no invented motion coordinates.
 
 Pitch is the existing nominal lane spacing. Do not apply an additional Factory overlap factor. Existing automatic waypoint spacing is represented by zero in generator calls. Standoff is applied by the existing generators, not offset again by Factory.
 
@@ -30,4 +34,4 @@ The original estimator uses area-weighted seven-point triangle sampling and norm
 
 For a source-unit correction, `p_new = p_old * F_new / F_old`, where both point arrays are in mm; STEP kernel output is already in mm. Apply the ratio to geometry, not pitch, standoff, stand dimensions or floor gaps. Geometry is not a rigid-pose edit; invalidate affected derived routes and review.
 
-For a checked transfer polyline `p_0, ..., p_n`, length is `sum(||p_i - p_(i-1)||)` in mm. Known total travel is the sum of accepted paint, local transit and inter-workpiece transit lengths; unresolved gaps have no invented coordinates or length. See [transfer planning](C22_TRANSFERS.md).
+For a checked transfer polyline `p_0, ..., p_n`, length is `sum(||p_i - p_(i-1)||)` in mm. Known total travel is the sum of accepted paint, local transit and inter-workpiece transit lengths; unresolved gaps have no invented coordinates or length. See [transfer planning](TRANSFER_PLANNING.md).

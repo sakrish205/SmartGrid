@@ -2,15 +2,13 @@
 
 [Home](../README.md) · [User guide](USER_GUIDE.md) · [Factory guide](FACTORY_GUIDE.md) · [Algorithms](ALGORITHM_REFERENCE.md) · [Technical reference](TECHNICAL_REFERENCE.md)
 
-> Scope: committed V7.5 development checkpoint `6ac0204`. This is a geometric planning tool, not a production qualification. Historical results are not a fresh runtime test.
+> Scope: geometric planning and review, not production qualification.
 
-The filename is retained for existing links. The guide describes the retained animation workflow; V7.4 references below are historical context.
+The filename is retained for existing links. The guide describes the retained animation workflow; references below are historical context.
 
-**Version:** V7.4B.0-preview.8.3 · demonstration preview.
+**Version:** · demonstration preview.
 
-## Start a preview
-
-1. Generate a current path in Standard or Factory Mode.
+## Start a earlier implementation. Generate a current path in Standard or Factory Mode.
 2. Open the bottom chevron or choose Animation → Open Animation (Ctrl+Shift+A).
 3. In Factory, select All or Selected.
 4. Press Play or Space. Space pauses and resumes active playback.

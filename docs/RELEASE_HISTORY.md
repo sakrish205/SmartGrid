@@ -21,7 +21,7 @@ Source baseline `6ac0204`; previous commits `4030211` (path optimization), `512a
 
 The latest complete Windows regression count is not recorded here. Run the release regression before publishing. Earlier test counts below are historical.
 
-[Current animation guide](V74_ANIMATION_GUIDE.md).
+[Current animation guide](ANIMATION_GUIDE.md).
 
 [Mathematical reference](MATHEMATICAL_REFERENCE.md) — equations, symbols, units, tolerances and source functions.
 
@@ -232,7 +232,7 @@ B-50–B-60 are addressed within the conservative implementation scope: exact co
 
 Ambiguous sheet assignments, approximate seams, large missing surfaces and exhaustive self-intersection verification remain limitations. No claim of full watertight reconstruction or complete native visual acceptance is made.
 
-The documentation-only closeout retains Standard Mode behavior, all existing application code and dependencies. Phase C begins with independent workpiece paths and gun-off transfer planning, subject to explicit preview gates; see [Phase C handover](PHASE_C_HANDOVER.md). Publication requires separate approval.
+The documentation-only closeout retains Standard Mode behavior, all existing application code and dependencies. Phase C begins with independent workpiece paths and gun-off transfer planning, subject to explicit preview gates; see [Phase C handover](FACTORY_ROADMAP.md). Publication requires separate approval.
 
 ### Documentation organization
 
@@ -248,7 +248,7 @@ Factory import preserves indexed connectivity and signed shell orientation for e
 
 ## C2 functional closeout — 12 December 2026
 
-Accepted V7.2 C2.6.4 closes the Factory C2 functional stage. C2.6.3 passed 935 strict tests but the owner reported two Factory scaling failures (17/19 GUI checks passed). C2.6.4 corrected fixed-floor preview handling, batch/scene publication and persistent error reporting. Windows preflight checked 195 files; nine edits installed; dependency check clean; 445 targeted tests passed in 40.89 s and 944 full strict tests passed in 61.22 s, both exit 0. The new native async/real actor-bounds test passed. The owner confirmed all eight final scaling checks, including ABC bumper single/batch scaling and Fixed Floor behavior. No remaining reported C2 GUI defects; consolidated functional acceptance 19/19, not a fresh 19-case GUI rerun. The 500 MB benchmark, C3 full-cell validation and publication remain pending. See [C2 closeout](C2_CLOSEOUT.md).
+Accepted V7.2 C2.6.4 closes the Factory C2 functional stage. C2.6.3 passed 935 strict tests but the owner reported two Factory scaling failures (17/19 GUI checks passed). C2.6.4 corrected fixed-floor preview handling, batch/scene publication and persistent error reporting. Windows preflight checked 195 files; nine edits installed; dependency check clean; 445 targeted tests passed in 40.89 s and 944 full strict tests passed in 61.22 s, both exit 0. The new native async/real actor-bounds test passed. The owner confirmed all eight final scaling checks, including ABC bumper single/batch scaling and Fixed Floor behavior. No remaining reported C2 GUI defects; consolidated functional acceptance 19/19, not a fresh 19-case GUI rerun. The 500 MB benchmark, C3 full-cell validation and publication remain pending. See [C2 closeout](FACTORY_VALIDATION.md).
 
 This documentation patch changes Markdown only. It does not change runtime code, dependencies, generators or export gates and does not commit or push.
 

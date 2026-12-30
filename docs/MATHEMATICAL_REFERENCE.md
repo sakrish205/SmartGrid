@@ -2,9 +2,9 @@
 
 [Home](../README.md) · [User guide](USER_GUIDE.md) · [Factory guide](FACTORY_GUIDE.md) · [Algorithms](ALGORITHM_REFERENCE.md) · [Technical reference](TECHNICAL_REFERENCE.md)
 
-> Scope: committed V7.5 development checkpoint `6ac0204`. This is a geometric planning tool, not a production qualification. Historical results are not a fresh runtime test.
+> Scope: geometric planning and review, not production qualification.
 
-## V7.5 support search and cache identity
+## Support search and cache identity
 
 For face areas $A_i$, triangle centres $c_i$, rotation $R$, and source contact $a$, the rotated geometric surface centre relative to contact is
 
@@ -28,7 +28,7 @@ For duration $T$, FPS $F$ and speed factor $S$, video times are $t_i=\min(T,iS/F
 
 [README](../README.md) · [Technical reference](TECHNICAL_REFERENCE.md) · [Algorithms and pseudocode](ALGORITHM_REFERENCE.md) · [Factory guide](FACTORY_GUIDE.md) · [Release evidence](RELEASE_HISTORY.md)
 
-This is the equation index for the accepted Factory C2 baseline and existing Standard engine, retained unchanged in the Plan D UI/geometric-export preview.
+This is the equation index for the accepted Factory shared generation baseline and existing Standard engine, retained unchanged in the workspace integration UI/geometric-export preview.
 
 Use the algorithm reference for execution order, acceptance gates and historical development.
 
@@ -36,11 +36,17 @@ Code is authoritative; a formula is not a physical qualification.
 
 **Conventions.** Distances are in mm after normalization, areas in mm², volumes in mm³, angles in radians unless degrees are explicitly written. Vectors below are column vectors; NumPy row arrays multiply by the transpose of the rotation matrix. $Q$ is a surface target, $T$ is a TCP, $h$ is standoff, $P$ is nominal path pitch, $n$ is regional outward unit axis, $m$ is a local unit aim, and $s,d$ are cross-pass and sweep unit directions.
 
-## 1. Units and rigid transformations
+## Units and rigid transformations
 
 Source: [`units.normalize_mesh_mm`](../app/factory/units.py), [`workspace.rigid_matrix`](../app/factory/workspace.py), [`mounting._build_mount`](../app/factory/mounting.py).
 
-For STL/OBJ, $v_{mm}=k v_{source}$ with $k=0.001,1,10,1000,25.4,304.8$ for µm, mm, cm, m, in, ft respectively. STEP arrives in mm and uses $k=1$. Metadata is preferred; unknown units use a size heuristic, not measurement. For finite positive maximum raw extent $d$, the fallback suggestion is mm if $d>100$, cm if $1<d\le100$, otherwise m. Unresolved evidence falls back to mm; an explicit mesh unit overrides the estimate. Manual correction of normalized vertices uses $v_{new}=v_{old}(k_{new}/k_{old})$. Physical process parameters remain in mm. See [`rescale_normalized_mesh`](../app/factory/units.py) and [`unit_detector.py`](../app/factory/unit_detector.py).
+For STL/OBJ, $v_{mm}=k v_{source}$ with $k=0.001,1,10,1000,25.4,304.8$ for µm, mm, cm, m, in, ft respectively. STEP arrives in mm and uses $k=1$.
+
+Metadata is preferred; unknown units use a size heuristic, not measurement. For finite positive maximum raw extent $d$, the fallback suggestion is mm if $d>100$, cm if $1<d\le100$, otherwise m.
+
+Unresolved evidence falls back to mm; an explicit mesh unit overrides the estimate. Manual correction of normalized vertices uses $v_{new}=v_{old}(k_{new}/k_{old})$.
+
+Physical process parameters remain in mm. See [`rescale_normalized_mesh`](../app/factory/units.py) and [`unit_detector.py`](../app/factory/unit_detector.py).
 
 $$M=\begin{bmatrix}R&t\\0&1\end{bmatrix},\quad p_w=Rp_l+t,\quad n_w=Rn_l.$$
 
@@ -56,9 +62,9 @@ $$t=c-Rq,\qquad p_w=R(p_l-q)+c.$$
 
 Require $(Rn)_z\le-\cos75^\circ$ and reject floor penetration below $-10^{-7}$ mm. The limit is geometric, not a permitted industrial load angle.
 
-## 2. Standard route generation
+## Standard route generation
 
-### 2.1 Boundary Box
+### Boundary Box
 
 Source: [`bbox_generator.generate_bbox_route`](../app/path/bbox_generator.py).
 
@@ -66,9 +72,9 @@ $$\Delta=0.85P.$$
 
 Planar lanes use the nominal step and alternating direction. Standoff and coverage are not supported by this mode.
 
-### 2.2 Adaptive
+### Adaptive
 
-Sources: [`face_grid_generator.generate_adaptive_grid_route`](../app/path/face_grid_generator.py), [`adaptive_refinement.py`](../app/path/adaptive_refinement.py). The existing [algorithm description](ALGORITHM_REFERENCE.md#3-adaptive--regional-axis-surface-following) specifies eligibility and sampling.
+Sources: [`face_grid_generator.generate_adaptive_grid_route`](../app/path/face_grid_generator.py), [`adaptive_refinement.py`](../app/path/adaptive_refinement.py). The existing [algorithm description](ALGORITHM_REFERENCE.md) specifies eligibility and sampling.
 
 $$g=\min\left(2,\sqrt{1+\left(\frac{m\cdot s}{m\cdot n}\right)^2}\right),\qquad G(u)=\int_{u_0}^{u}g(t)\,dt.$$
 
@@ -78,7 +84,7 @@ $$T=Q+hn,\qquad \epsilon_z=\max(10^{-8},\min(0.5,0.05h))\ \mathrm{mm}.$$
 
 The offset is along the regional axis. The depth tolerance preserves critical profile knots; it is not a coating tolerance.
 
-### 2.3 Conform
+### Conform
 
 Sources: [`face_grid_generator.generate_conform_route`](../app/path/face_grid_generator.py), [`conform_refinement.py`](../app/path/conform_refinement.py), [`r5_math.average_source_aim`](../app/path/r5_math.py).
 
@@ -92,7 +98,7 @@ $$T_i=Q_i+h m_i,\qquad l_i=\sum_{j<i}\|Q_{j+1}-Q_j\|.$$
 
 Source-aim averaging integrates a piecewise-linear normal field over a clipped arc-length interval $[l_i-r,l_i+r]$ and normalizes the result. Here $r$ is the averaging radius. The aim correction is limited by $\min(\theta_{configured},15^\circ)$ and the original selected hemisphere. Candidate changes must pass existing visibility, standoff and continuity checks.
 
-### 2.4 Mesh Flow
+### Mesh Flow
 
 Sources: [`lane_planner.generate_lane_planes`](../app/meshflow/lane_planner.py), [`r5_math.corridor_knots`](../app/path/r5_math.py), `maximal_support_links` in the same file.
 
@@ -108,7 +114,7 @@ $$\max_{j>i}\frac{L_j-y_i}{x_j-x_i}\le a\le\min_{j>i}\frac{U_j-y_i}{x_j-x_i}.$$
 
 If explicitly calibrated footprint width $w$ and overlap fraction $o$ are supplied to the lane-pitch helper, $P=w(1-o)$, $0\le o<1$. This does not establish calibrated deposition or GUI exposure. Global Mesh Flow executable OLP remains preview-only under the existing gate.
 
-### 2.5 Geodesic helper (not a fifth current GUI mode)
+### Geodesic helper (not a fifth current GUI mode)
 
 Source: [`geodesic_generator.generate_geodesic_route`](../app/path/geodesic_generator.py). The helper uses the optional potpourri3d heat-method distance solver and iso-contours. It is documented for future investigation, not introduced as a dependency or new mode by this patch.
 
@@ -116,7 +122,7 @@ For spray width $w$ and overlap percentage $O$, the helper uses $\Delta=\max(1,0
 
 Regions above 200,000 faces use the existing slicer fallback (after dependency import).
 
-## 3. Motion and sampled coverage
+## Motion and sampled coverage
 
 Sources: [`r5_math.angle_stats`](../app/path/r5_math.py), `run_stats`; [`curvature_metrics.py`](../app/path/curvature_metrics.py); [`face_grid_coverage.py`](../app/path/face_grid_coverage.py).
 
@@ -138,7 +144,7 @@ $$A_{hit}=\sum_f A_f H_f/7,\qquad C=100\frac{A_{hit}}{\sum_f A_f}.$$
 
 $A_f$ is eligible triangle area, $H_f$ is its number of hit samples, and $C$ is coverage percent for a nonzero denominator. Targets are conceptually recovered by $Q=T-hm$ using the mode's applicable aim. Eligibility differs between modes. This is a geometric estimator, not film thickness.
 
-## 4. Factory arrangement and camera
+## Factory arrangement and camera
 
 Sources: [`layout.grid_plan`](../app/factory/layout.py), `group_bounds`; [`workspace.parallel_fit`](../app/factory/workspace.py).
 
@@ -158,7 +164,7 @@ $$S_{cam}=1.12\max(|u|\cdot e,|r|\cdot e/a,10^{-6}).$$
 
 This is display geometry only. It cannot change physical placement.
 
-## 5. Factory topology and reconstruction
+## Factory topology and reconstruction
 
 Sources: [`topology.analyze_mesh`](../app/factory/topology.py), `_small_caps`, `_split_vertex_fans`, `_separate_sheet_groups`; [`boundary_repair.repair_exact_seams`](../app/factory/boundary_repair.py), `diagnose_near_seams`.
 
@@ -184,7 +190,7 @@ For inferred caps, maximum loop diameter $D_{cap}=\min(1,0.001D)$ mm; permitted 
 
 Inferred caps use negative provenance IDs and cannot be used as contact/paint surfaces or definitive source solid proof.
 
-## 6. Contact and fixture mathematics
+## Contact and fixture mathematics
 
 Sources: [`mounting.py`](../app/factory/mounting.py), [`contact_geometry.ContactAnalysis`](../app/factory/contact_geometry.py), `adaptive_fixture`; [`mount_search.support_centre_offset`](../app/factory/mount_search.py).
 
@@ -196,7 +202,7 @@ Require nonvertical projection ($|[u_{xy},v_{xy}]|\ge10^{-14}$) and barycentric 
 
 For maximum source extent $D_s$, local geometry tolerance is $\tau=\max(10^{-6},\min(10^{-4},10^{-9}D_s))$ mm.
 
-### 6.1 Nominal fixture dimensions
+### Nominal fixture dimensions
 
 For rotated extents $w,d$ and $D=\max(1,\text{maximum mounted extent})$:
 
@@ -206,7 +212,7 @@ The nominal planar pad width is $P_p=\max(8,\min(1.3W,0.08D))$. Automatic planar
 
 The transition adapter uses initial height $h_a=\max(5,|W-P_p|/2)$, attempting $h_a,2h_a,4h_a$. Only complete clear assemblies are accepted. These dimensions are geometric defaults, not a strength or load calculation.
 
-### 6.2 Current adaptive support-set objective
+### Current adaptive support-set objective
 
 Let $x_i\in\mathbb R^2$ be the horizontal centre of pad $i$, $t$ the projected area-weighted source triangle centroid, $d=(d_x,d_y)$ the mounted XY spans floored at $10^{-6}$, $k$ the number of pads, and $p_*$ the preferred adaptive pad width. Division by $d$ is componentwise.
 
@@ -222,7 +228,7 @@ The weights are **heuristics**, not fitted or mechanically certified constants. 
 
 The outer anchor search compares normalized post-centre offset with thresholds 0.20 (explore alternatives) and 0.12 (may stop). This is a separate heuristic from $J$. It does not prove a global minimum or centre of mass.
 
-## 7. Clearance and eligibility
+## Clearance and eligibility
 
 Source: [`validation.validate_layout`](../app/factory/validation.py), `validate_model`, `preview_eligibility`.
 
@@ -232,11 +238,15 @@ Source-triangle contact, pad proof, convex-solid penetration and component conta
 
 VALID without findings permits normal eligibility; UNCERTAIN with only explicit TOP-001 findings permits restricted eligibility; all other states block it.
 
-## 8. Verification and future formulas
+## Verification and future formulas
 
 The frozen baseline passed 319 targeted and 711 full strict Windows tests. Read [release evidence](RELEASE_HISTORY.md#phase-b-scope-freeze--10-december-2026) for the exact test conditions and real-model limitations.
 
-C2 implements bounded geometric transfer planning and known polyline lengths, not globally optimal cell-wide routing. See [C2 mathematics](C2_MATHEMATICAL.md) and [transfer planning](C22_TRANSFERS.md). Trigger timing, robot kinematics, full tool swept volume and coating deposition are **not implemented Factory mathematics**. Keep proposed equations labelled as proposals until their implementation and regression evidence exist. See [Phase C handover](PHASE_C_HANDOVER.md).
+shared generation implements bounded geometric transfer planning and known polyline lengths, not globally optimal cell-wide routing. See [shared generation mathematics](FACTORY_PATH_MATHEMATICS.md) and [transfer planning](TRANSFER_PLANNING.md).
+
+Trigger timing, robot kinematics, full tool swept volume and coating deposition are **not implemented Factory mathematics**. Keep proposed equations labelled as proposals until their implementation and regression evidence exist.
+
+See [Factory planning handover](FACTORY_ROADMAP.md).
 
 
 ## Identity invariant

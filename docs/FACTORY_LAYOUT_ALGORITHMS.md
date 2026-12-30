@@ -1,8 +1,8 @@
-# Factory C1 — Algorithm reference
+# Factory layout — Algorithm reference
 
 [Home](../README.md) · [User guide](USER_GUIDE.md) · [Factory guide](FACTORY_GUIDE.md) · [Algorithms](ALGORITHM_REFERENCE.md) · [Technical reference](TECHNICAL_REFERENCE.md)
 
-> Scope: committed V7.5 development checkpoint `6ac0204`. This is a geometric planning tool, not a production qualification. Historical results are not a fresh runtime test.
+> Scope: geometric planning and review, not production qualification.
 
 ## Identity and mutation algorithm
 
@@ -19,4 +19,4 @@ flowchart LR
  C -->|No| E[Keep current state]
 ```
 
-The C1 layer does not generate paths or authorize executable output. C2 consumes the identity contract. See [source](../app/factory/c1_state.py) and [C2 algorithm](C2_ALGORITHM.md).
+The layout layer does not generate paths or authorize executable output. shared generation consumes the identity contract. See [source](../app/factory/c1_state.py) and [shared generation algorithm](FACTORY_PATH_ALGORITHMS.md).

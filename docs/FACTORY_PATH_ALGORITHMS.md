@@ -1,10 +1,10 @@
-# Factory C2 — shared generation algorithm
+# Factory shared generation — shared generation algorithm
 
 [Home](../README.md) · [User guide](USER_GUIDE.md) · [Factory guide](FACTORY_GUIDE.md) · [Algorithms](ALGORITHM_REFERENCE.md) · [Technical reference](TECHNICAL_REFERENCE.md)
 
-> Scope: committed V7.5 development checkpoint `6ac0204`. This is a geometric planning tool, not a production qualification. Historical results are not a fresh runtime test.
+> Scope: geometric planning and review, not production qualification.
 
-## V7.5 — planning improvements
+## Planning improvements
 
 The reference route remains the comparison baseline. Optimizations are bounded, not permission to accept unchecked geometry.
 
@@ -22,7 +22,11 @@ flowchart LR
  C -->|No| E[Reference or reported failure]
 ```
 
-Standard and Factory both call `app/path/generation_service.py`. Adaptive uses the existing refined raster and Standard merge/frame restoration, Conform uses the existing raster/R5 adaptation and guarded merge, and Mesh Flow uses the existing global planner once for the normalized set of paint regions. Standard's exclusion selection convention for Mesh Flow remains unchanged. Factory uses positive paint-region selection and Automatic selects all eligible named directions. No separate extracted meshes or Factory-specific lane mathematics are used. Unsupported Adaptive/Conform `both` direction must be changed to horizontal or vertical; Mesh Flow keeps its automatic direction and sweep.
+Standard and Factory both call `app/path/generation_service.py`. Adaptive uses the existing refined raster and Standard merge/frame restoration, Conform uses the existing raster/R5 adaptation and guarded merge, and Mesh Flow uses the existing global planner once for the normalized set of paint regions.
+
+Standard's exclusion selection convention for Mesh Flow remains unchanged. Factory uses positive paint-region selection and Automatic selects all eligible named directions.
+
+No separate extracted meshes or Factory-specific lane mathematics are used. Unsupported Adaptive/Conform `both` direction must be changed to horizontal or vertical; Mesh Flow keeps its automatic direction and sweep.
 
 ```mermaid
 flowchart LR
@@ -40,7 +44,7 @@ The original whole mesh remains available to existing first-surface logic.
 
 Nozzle radius and orientation limits are captured at operation start.
 
-Mesh Flow receives the captured profile through its existing C2 hook; Conform's optional R5 stage uses a thread-context profile rather than re-reading mutable configuration.
+Mesh Flow receives the captured profile through its existing shared generation hook; Conform's optional R5 stage uses a thread-context profile rather than re-reading mutable configuration.
 
 Adaptive/Conform positive-standoff connectors are checked using the existing Standard automatic segment clearance routine.
 
@@ -58,4 +62,4 @@ No continuous contact, coating, fixture, cell, robot, or execution certification
 
 ## Future updates
 
-Change the original algorithm module or the shared orchestration once, and both modes consume it. Keep Standard display and export separate from Factory workspace scheduling. C2 implements bounded gun-OFF inter-workpiece transfer previews (see [transfer planning](C22_TRANSFERS.md)); full cell-wide validation and robot execution qualification remain later tasks.
+Change the original algorithm module or the shared orchestration once, and both modes consume it. Keep Standard display and export separate from Factory workspace scheduling. shared generation implements bounded gun-OFF inter-workpiece transfer previews (see [transfer planning](TRANSFER_PLANNING.md)); full cell-wide validation and robot execution qualification remain later tasks.

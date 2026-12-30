@@ -1,13 +1,13 @@
-# V7.2B.1 maintenance — indexed OBJ preservation
+# Maintenance — indexed OBJ preservation
 
 [Home](../README.md) · [User guide](USER_GUIDE.md) · [Factory guide](FACTORY_GUIDE.md) · [Algorithms](ALGORITHM_REFERENCE.md) · [Technical reference](TECHNICAL_REFERENCE.md)
 
-> Scope: committed V7.5 development checkpoint `6ac0204`. This is a geometric planning tool, not a production qualification. Historical results are not a fresh runtime test.
+> Scope: geometric planning and review, not production qualification.
 
-> Historical maintenance record; current Factory baseline is documented in [C2 closeout](C2_CLOSEOUT.md).
+> Historical maintenance record; current Factory baseline is documented in [Factory validation](FACTORY_VALIDATION.md).
 
-Baseline: published `v7.2B`, commit `d86d4a09adefe6b1dbdd453b783d766d736c648e`.
-This maintenance release is not a Phase C implementation. The original v7.2B tag remains unchanged.
+Baseline: published ``, commit `d86d4a09adefe6b1dbdd453b783d766d736c648e`.
+This maintenance release is not a Factory planning implementation. The original tag remains unchanged.
 
 ## Confirmed failure and correction
 
@@ -29,7 +29,13 @@ Standard Mode, STL, STEP and open or damaged OBJ sources keep their previous pat
 
 ## Conservative containment contract
 
-Repeated coordinates within or between shells remain ambiguous, even if all local vertex links are valid. The existing `nonmanifold_vertices` report field includes unresolved geometric coincidence; it is not a pure indexed vertex-link count. Where local topology supports a signed volume, it is reported without reorienting the shell. A negative signed volume remains unresolved, not a certified positive solid. No nested cavity containment proof, global self-intersection proof, or automatic Boolean repair is added. Existing positive-component containment queries may conservatively report material inside a potential cavity. No export or preview gate has been relaxed.
+Repeated coordinates within or between shells remain ambiguous, even if all local vertex links are valid. The existing `nonmanifold_vertices` report field includes unresolved geometric coincidence; it is not a pure indexed vertex-link count.
+
+Where local topology supports a signed volume, it is reported without reorienting the shell. A negative signed volume remains unresolved, not a certified positive solid.
+
+No nested cavity containment proof, global self-intersection proof, or automatic Boolean repair is added. Existing positive-component containment queries may conservatively report material inside a potential cavity.
+
+No export or preview gate has been relaxed.
 
 ## Verification and handover
 
@@ -39,9 +45,9 @@ Audit the R5.7 OBJ through the actual Factory loader, normalization and topology
 
 A topology-only UNCERTAIN result is acceptable; VALID is not a required outcome.
 
-Keep the original v7.2B release immutable.
+Keep the original release immutable.
 
-Phase C can use the verified maintenance baseline and continue to distinguish topology, geometry, containment and executable authorization.
+Factory planning can use the verified maintenance baseline and continue to distinguish topology, geometry, containment and executable authorization.
 
 Windows verification: 327 targeted tests and 719 full strict tests passed; the actual R5.7 OBJ audit passed and a GUI review returned the expected UNCERTAIN classification.
 
