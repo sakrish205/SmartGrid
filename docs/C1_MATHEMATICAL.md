@@ -1,34 +1,13 @@
-# C1 MATHEMATICAL reference (historical foundation)
+# Factory C1 — Mathematical reference
 
-> Historical C1 foundation. Current implemented C2 behavior and evidence: [C2 closeout](C2_CLOSEOUT.md) and [state lifecycle](C2_STATE_MACHINE.md).
+[Home](../README.md) · [User guide](USER_GUIDE.md) · [Factory guide](FACTORY_GUIDE.md) · [Algorithms](ALGORITHM_REFERENCE.md) · [Technical reference](TECHNICAL_REFERENCE.md)
 
-StateManager is owned by Workspace.
+> Scope: committed V7.5 development checkpoint `6ac0204`. This is a geometric planning tool, not a production qualification. Historical results are not a fresh runtime test.
 
-Baseline mutation methods retain their legacy revisions; outer mutation boundaries compare content and advance independent instance counters and a workspace revision.
+## Fingerprints and invariants
 
-Controller uses sender checks and one-shot tickets for mounting and review, with cancellation and current content checks.
+Let $H$ denote the typed, length-framed SHA-256 encoding in `fingerprint`. Arrays encode dtype, shape and contiguous little-endian bytes; mappings sort string keys, while sequences retain order. Floating-point values must be finite. The geometry key includes indexed vertices and faces, up-axis, preservation metadata and topology report. Reordering triangles changes identity even when the visible shape is unchanged.
 
-Existing preview eligibility is retained; generation eligibility additionally requires a bound physical review and no pending drafts or busy operation.
+For instance $i$, use $P_i=H(G_i,T_i,F_i,U_i,I_i)$ for geometry, transform, fixture, unit and intent; $S_i=H(s_i,r_i,o_i)$ for path settings, regions and override. The cell key $C$ hashes physical keys, layout config, lock state and ordered IDs, plus visible IDs only when unlocked. The operation signature is $H(C,S,profile)$.
 
-Source indexing and signed winding are hashed without repair.
-
-Numeric snapshot arrays use immutable bytes-backed storage.
-
-Physical review hashes all physical members when locked, including hidden workpieces.
-
-Individual changes stale affected route states; combined state becomes stale.
-
-Ticket acceptance requires identity, revision, fingerprint and non-cancelled completion.
-
-No robot executable authority or actual generation is introduced.
-
-Limitations: full transition and result stores, full immutable worker payloads and native GUI verification remain outstanding; see INSTALL.md.
-
-
----
-
-## V7.5 documentation audit annotation — 24 December 2026
-
-Historical C1 formulas remain the mathematical baseline. Current Factory geometry uses normalized millimetres; do not infer physical stability from geometric support-centre calculations.
-
-**Evidence and limits:** Based on the uploaded local source snapshot, not a fresh Windows runtime execution. Historical version references elsewhere in this document are retained as history. The final hidden-bug audit, local working-tree comparison, commit and push remain pending.
+Acceptance requires matching signature and revision, the active ticket object, and absence of cancellation, closing or interruption. These are equality predicates, not geometric tolerances. Immutable bytes-backed snapshots prevent in-place mutation of captured numeric arrays. See [implementation](../app/factory/c1_state.py) and [geometric mathematics](MATHEMATICAL_REFERENCE.md).

@@ -1,34 +1,22 @@
-# C1 ALGORITHM reference (historical foundation)
+# Factory C1 — Algorithm reference
 
-> Historical C1 foundation. Current implemented C2 behavior and evidence: [C2 closeout](C2_CLOSEOUT.md) and [state lifecycle](C2_STATE_MACHINE.md).
+[Home](../README.md) · [User guide](USER_GUIDE.md) · [Factory guide](FACTORY_GUIDE.md) · [Algorithms](ALGORITHM_REFERENCE.md) · [Technical reference](TECHNICAL_REFERENCE.md)
 
-StateManager is owned by Workspace.
+> Scope: committed V7.5 development checkpoint `6ac0204`. This is a geometric planning tool, not a production qualification. Historical results are not a fresh runtime test.
 
-Baseline mutation methods retain their legacy revisions; outer mutation boundaries compare content and advance independent instance counters and a workspace revision.
+## Identity and mutation algorithm
 
-Controller uses sender checks and one-shot tickets for mounting and review, with cancellation and current content checks.
+1. Construct physical keys per instance from geometry identity, transform, fixture, source unit and surface intent.
+2. Construct independent path keys from settings, regions and individual path overrides.
+3. Build a cell fingerprint from physical keys, configuration, lock state and instance order; unlocked visibility contributes to identity, locked visibility does not.
+4. Synchronize at mutation boundaries. Advance revision on changes; stale affected routes and combined trajectory, clear physical review when the cell changes.
+5. Capture a one-shot operation ticket and immutable arrays before work; accept only the active current ticket.
 
-Existing preview eligibility is retained; generation eligibility additionally requires a bound physical review and no pending drafts or busy operation.
+```mermaid
+flowchart LR
+ A[Mutation] --> B[Recompute keys] --> C{Changed?}
+ C -->|Yes| D[Advance revision and invalidate]
+ C -->|No| E[Keep current state]
+```
 
-Source indexing and signed winding are hashed without repair.
-
-Numeric snapshot arrays use immutable bytes-backed storage.
-
-Physical review hashes all physical members when locked, including hidden workpieces.
-
-Individual changes stale affected route states; combined state becomes stale.
-
-Ticket acceptance requires identity, revision, fingerprint and non-cancelled completion.
-
-No robot executable authority or actual generation is introduced.
-
-Limitations: full transition and result stores, full immutable worker payloads and native GUI verification remain outstanding; see INSTALL.md.
-
-
----
-
-## V7.5 documentation audit annotation — 24 December 2026
-
-The C1 geometry and layout baseline is retained; V7.5 mounting optimization is additive and must not redefine the historical C1 algorithm contract.
-
-**Evidence and limits:** Based on the uploaded local source snapshot, not a fresh Windows runtime execution. Historical version references elsewhere in this document are retained as history. The final hidden-bug audit, local working-tree comparison, commit and push remain pending.
+The C1 layer does not generate paths or authorize executable output. C2 consumes the identity contract. See [source](../app/factory/c1_state.py) and [C2 algorithm](C2_ALGORITHM.md).

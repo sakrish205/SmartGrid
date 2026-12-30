@@ -1,5 +1,21 @@
 # SmartGrid — Mathematical reference
 
+[Home](../README.md) · [User guide](USER_GUIDE.md) · [Factory guide](FACTORY_GUIDE.md) · [Algorithms](ALGORITHM_REFERENCE.md) · [Technical reference](TECHNICAL_REFERENCE.md)
+
+> Scope: committed V7.5 development checkpoint `6ac0204`. This is a geometric planning tool, not a production qualification. Historical results are not a fresh runtime test.
+
+## V7.5 support search and cache identity
+
+For face areas $A_i$, triangle centres $c_i$, rotation $R$, and source contact $a$, the rotated geometric surface centre relative to contact is
+
+$$g=R\left(\frac{\sum_i A_i c_i}{\sum_i A_i}-a\right).$$
+
+Let $p$ be the mean horizontal post centre, and $s_x,s_y$ the horizontal spans clamped to at least $10^{-6}$ mm. The score in `mount_search.support_centre_offset` is
+
+$$J=\sqrt{((p_x-g_x)/s_x)^2+((p_y-g_y)/s_y)^2}.$$
+
+Lower is more central. The automatic search may compare alternatives above 0.20 or when no initial support fits; it may stop at 0.12 or below. This dimensionless score is a geometric heuristic, not static equilibrium, mass balance or a guarantee of globally optimal mounting.
+
 ## Animation timing and footprint
 
 For TCP $P$, inward unit spray direction $a$ and standoff $h$, the nominal target is $Q=P+ha$. The demonstration footprint uses radius $W/2$ for effective width $W$.
@@ -226,12 +242,3 @@ C2 implements bounded geometric transfer planning and known polyline lengths, no
 ## Identity invariant
 
 A route and its coverage context must refer to the same captured geometry and generation parameters. Changing these inputs invalidates export eligibility; no change to existing numerical formulas is intended.
-
-
----
-
-## V7.5 documentation audit annotation — 24 December 2026
-
-Retain formula provenance and units. Coverage estimates, geometric clearances and heuristic mounting scores are not physical process qualification.
-
-**Evidence and limits:** Based on the uploaded local source snapshot, not a fresh Windows runtime execution. Historical version references elsewhere in this document are retained as history. The final hidden-bug audit, local working-tree comparison, commit and push remain pending.

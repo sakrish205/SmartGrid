@@ -1,5 +1,11 @@
 # State audit register
 
+[Home](../README.md) · [User guide](USER_GUIDE.md) · [Factory guide](FACTORY_GUIDE.md) · [Algorithms](ALGORITHM_REFERENCE.md) · [Technical reference](TECHNICAL_REFERENCE.md)
+
+> Scope: committed V7.5 development checkpoint `6ac0204`. This is a geometric planning tool, not a production qualification. Historical results are not a fresh runtime test.
+
+Historical findings below are retained as an audit record, not a claim that each finding is still open or resolved. Reproduce against the current checkpoint before changing status.
+
 Baseline `f07bc693134127f484f6733f28d6625b82081ec5`. Stabilization test candidate; not approved for main. Implemented means source correction present, not Windows acceptance.
 
 | Issue | Disposition | Evidence / remaining work |
@@ -35,12 +41,3 @@ Baseline `f07bc693134127f484f6733f28d6625b82081ec5`. Stabilization test candidat
 | SG-029: Regression contracts | Partial | Keep original assertions, update fixtures for explicit callbacks and nonblocking close; broader behavioral migration incomplete. |
 | SG-030: Transition coverage | Partial | New targeted tests, no exhaustive 64-domain sequence coverage. |
 | SG-031: External CAD/OLP | External qualification required | Internal syntax/format regressions only; target applications and engineering approval required. |
-
-
----
-
-## V7.5 documentation audit annotation — 24 December 2026
-
-Open audit categories: stale UI state after mode/model changes, cancellation and revision races, cache invalidation, export/preview agreement, numerical edge cases and long-running planners. These are inspection targets, not confirmed defects.
-
-**Evidence and limits:** Based on the uploaded local source snapshot, not a fresh Windows runtime execution. Historical version references elsewhere in this document are retained as history. The final hidden-bug audit, local working-tree comparison, commit and push remain pending.

@@ -1,5 +1,9 @@
 # SmartGrid V7.5 — Preview.3.9 checkpoint and Preview.4 engineering review
 
+[Home](../README.md) · [User guide](USER_GUIDE.md) · [Factory guide](FACTORY_GUIDE.md) · [Algorithms](ALGORITHM_REFERENCE.md) · [Technical reference](TECHNICAL_REFERENCE.md)
+
+> Scope: committed V7.5 development checkpoint `6ac0204`. This is a geometric planning tool, not a production qualification. Historical results are not a fresh runtime test.
+
 ## Release boundary
 
 - Protected source checkpoint: `V7.5.0-preview.3.9` (not the stable V7.5 release).
@@ -69,12 +73,3 @@ Metrics must come from actual repeated runs on the same model, hardware, setting
 ## Publication notes
 
 The included `Publish-V7-Preview39.ps1` performs a strict preview.3.9 content check and runs local Python full pytest and pip check before committing. It stages only explicitly enumerated source/test files and this review document, not unrelated modifications or `.gitignore`. It pushes **only** `feature/v7`. On any failure it stops before commit/push, except a rejected remote push leaves the local commit in place. `-CheckOnly` makes no changes. Verify final GitHub commit manually. This package does not carry proprietary model/OLP files.
-
-
----
-
-## V7.5 documentation audit annotation — 24 December 2026
-
-This document describes an earlier Preview.4 planning checkpoint. The uploaded source contains later Preview.4, Preview.5 and Preview.6 tests; its original release-boundary statements must be read as historical, not current remote-branch status.
-
-**Evidence and limits:** Based on the uploaded local source snapshot, not a fresh Windows runtime execution. Historical version references elsewhere in this document are retained as history. The final hidden-bug audit, local working-tree comparison, commit and push remain pending.

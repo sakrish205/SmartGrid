@@ -1,5 +1,15 @@
 # Factory workspace guide
 
+[Home](../README.md) · [User guide](USER_GUIDE.md) · [Factory guide](FACTORY_GUIDE.md) · [Algorithms](ALGORITHM_REFERENCE.md) · [Technical reference](TECHNICAL_REFERENCE.md)
+
+> Scope: committed V7.5 development checkpoint `6ac0204`. This is a geometric planning tool, not a production qualification. Historical results are not a fresh runtime test.
+
+## V7.5 — mounting search and review
+
+Mount Selected accepts a common specification or one per selected instance. Geometry reuse is keyed by source identity **and** mounting specification. A manually picked triangle applies to one workpiece. Candidate contact and support volume are checked; an adaptive fixture may be attempted. If automatic dimensions are used and support is infeasible or markedly off-centre, bounded alternative anchors are examined. Named sides stay fixed; Automatic may examine eligible sides. The score compares the horizontal support-post centre with the area-weighted geometric surface centre, normalized by horizontal spans. It is not a mass-centre or load calculation.
+
+The selected proposal is placed at each instance's own anchor and arranged; cancellation or failure must not be interpreted as successful mounting. MNT-003 reports failure to establish a clear support configuration. Try another side, orientation, height or manual contact. Lock & Validate remains a separate review of the physical arrangement; hidden members are not removed from locked review by hiding them.
+
 ## Factory animation
 
 Generate current routes for the mounted workpieces. Open Animation, choose All or Selected, and press Play.
@@ -288,12 +298,3 @@ Review the complete assembly visually and obtain independent mechanical and robo
 ## Stabilization candidate behavior
 
 Bulk region edits preserve fields not explicitly changed. If the selection or its settings change during a dialog, reopen the dialog. Export requests are revalidated after destination selection. Existing geometric-only restrictions remain.
-
-
----
-
-## V7.5 documentation audit annotation — 24 December 2026
-
-Before Force Lock or Lock All, confirm eligible models and a current geometric review. Force Lock is position-only; it is not permission to bypass geometry or safety checks.
-
-**Evidence and limits:** Based on the uploaded local source snapshot, not a fresh Windows runtime execution. Historical version references elsewhere in this document are retained as history. The final hidden-bug audit, local working-tree comparison, commit and push remain pending.

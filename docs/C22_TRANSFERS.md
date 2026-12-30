@@ -1,5 +1,9 @@
 # Factory sequential generation and inter-workpiece transfers
 
+[Home](../README.md) · [User guide](USER_GUIDE.md) · [Factory guide](FACTORY_GUIDE.md) · [Algorithms](ALGORITHM_REFERENCE.md) · [Technical reference](TECHNICAL_REFERENCE.md)
+
+> Scope: committed V7.5 development checkpoint `6ac0204`. This is a geometric planning tool, not a production qualification. Historical results are not a fresh runtime test.
+
 ## V7.4 Mesh Flow transfer refinement
 
 Preferred upper and lateral exterior alternatives are compared by length after existing geometric validation. A checked fallback may be retained with a warning when no preferred candidate is available.
@@ -69,12 +73,3 @@ If a transfer is unresolved, check its report rather than treating it as a conne
 Do not commit until native and real-model acceptance are complete.
 
 C2.6.4 Windows full strict regression passed (944 tests). The owner accepted mixed-geometry generation, coverage and blue connectors on C2.6.3, and the final C2.6.4 scaling checks passed. These are functional preview results, not independent full-cell clearance proof.
-
-
----
-
-## V7.5 documentation audit annotation — 24 December 2026
-
-Factory transfer previews remain distinct from painting strokes; their visibility and playback do not establish robot-safe transfer execution.
-
-**Evidence and limits:** Based on the uploaded local source snapshot, not a fresh Windows runtime execution. Historical version references elsewhere in this document are retained as history. The final hidden-bug audit, local working-tree comparison, commit and push remain pending.

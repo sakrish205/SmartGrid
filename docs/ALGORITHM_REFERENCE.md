@@ -1,5 +1,27 @@
 # SmartGrid — Implemented algorithm reference
 
+[Home](../README.md) · [User guide](USER_GUIDE.md) · [Factory guide](FACTORY_GUIDE.md) · [Algorithms](ALGORITHM_REFERENCE.md) · [Technical reference](TECHNICAL_REFERENCE.md)
+
+> Scope: committed V7.5 development checkpoint `6ac0204`. This is a geometric planning tool, not a production qualification. Historical results are not a fresh runtime test.
+
+## V7.5 — planning improvements
+
+The reference route remains the comparison baseline. Optimizations are bounded, not permission to accept unchecked geometry.
+
+- **Transverse spacing:** `surface_hybrid.py` and `surface_spacing.py` estimate cross-lane surface distance from normals, with bounded compensation. Alternative positions can supplement or redistribute lanes. A candidate must pass the applicable quality and coverage checks; fallback retains the reference where allowed.
+- **Surface domains:** `surface_domains.py` groups compatible adjacent targets and evaluates a candidate against the named-region reference. `region_partition.py` separates eligible disconnected components. Neither is an unrestricted unified multi-region toggle.
+- **Coverage recovery:** Mesh Flow can try additional whole lanes or local clipped passes around missed samples. Local insertion uses checked connections; failure does not authorize a straight bridge. Region ordering compares verified transfers, not just Euclidean distance.
+- **Exact caching:** generation-local memoization reuses exact query results with bounded storage (32 MiB and 65,536 entries in the cache implementation). It does not relax geometry tolerances. Factory batch reuse is separate and preserves instance pose.
+- **Algorithm comparison:** the read-only comparison shows recorded Adaptive, Conform and Mesh Flow metrics, including time, coverage and route lengths. Compare equivalent geometry and settings; absent results are N/A. It is not an automatic algorithm selector.
+
+```mermaid
+flowchart LR
+ A[Reference route] --> B[Bounded candidate]
+ B --> C{Applicable checks pass?}
+ C -->|Yes| D[Candidate]
+ C -->|No| E[Reference or reported failure]
+```
+
 ## V7.4 animation-only approximation
 
 The demonstration uses eligible source triangle centres, spatial queries and up to nine representative visibility rays per sampled pose. Swept footprints and bounded adjacency improve continuity.
@@ -559,12 +581,3 @@ See [C2 generation algorithm](C2_ALGORITHM.md), [C2 mathematics](C2_MATHEMATICAL
 ## Stabilization integration
 
 Generation mathematics is unchanged. Coverage uses captured generation inputs; stale or superseded routes cannot authorize Standard export. Factory transfer publication rejects cancelled batches.
-
-
----
-
-## V7.5 documentation audit annotation — 24 December 2026
-
-V7.5 tests cover Face Grid and MeshFlow planning, bounded coverage recovery, region handling and Factory integration. Distinguish geometric coverage estimates from validated coating quality. MeshFlow style variations are still pending.
-
-**Evidence and limits:** Based on the uploaded local source snapshot, not a fresh Windows runtime execution. Historical version references elsewhere in this document are retained as history. The final hidden-bug audit, local working-tree comparison, commit and push remain pending.

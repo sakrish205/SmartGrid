@@ -1,5 +1,71 @@
 # SmartGrid — Technical Reference
 
+[Home](../README.md) · [User guide](USER_GUIDE.md) · [Factory guide](FACTORY_GUIDE.md) · [Algorithms](ALGORITHM_REFERENCE.md) · [Technical reference](TECHNICAL_REFERENCE.md)
+
+> Scope: committed V7.5 development checkpoint `6ac0204`. This is a geometric planning tool, not a production qualification. Historical results are not a fresh runtime test.
+
+## V7.5 — planning improvements
+
+The reference route remains the comparison baseline. Optimizations are bounded, not permission to accept unchecked geometry.
+
+- **Transverse spacing:** `surface_hybrid.py` and `surface_spacing.py` estimate cross-lane surface distance from normals, with bounded compensation. Alternative positions can supplement or redistribute lanes. A candidate must pass the applicable quality and coverage checks; fallback retains the reference where allowed.
+- **Surface domains:** `surface_domains.py` groups compatible adjacent targets and evaluates a candidate against the named-region reference. `region_partition.py` separates eligible disconnected components. Neither is an unrestricted unified multi-region toggle.
+- **Coverage recovery:** Mesh Flow can try additional whole lanes or local clipped passes around missed samples. Local insertion uses checked connections; failure does not authorize a straight bridge. Region ordering compares verified transfers, not just Euclidean distance.
+- **Exact caching:** generation-local memoization reuses exact query results with bounded storage (32 MiB and 65,536 entries in the cache implementation). It does not relax geometry tolerances. Factory batch reuse is separate and preserves instance pose.
+- **Algorithm comparison:** the read-only comparison shows recorded Adaptive, Conform and Mesh Flow metrics, including time, coverage and route lengths. Compare equivalent geometry and settings; absent results are N/A. It is not an automatic algorithm selector.
+
+```mermaid
+flowchart LR
+ A[Reference route] --> B[Bounded candidate]
+ B --> C{Applicable checks pass?}
+ C -->|Yes| D[Candidate]
+ C -->|No| E[Reference or reported failure]
+```
+
+## Source navigation by subsystem
+
+The following inventory lists the actual Python modules in the archived application. Internal helpers are not necessarily GUI features.
+
+### `animation`
+
+[`actors`](../app/animation/actors.py), [`adapters`](../app/animation/adapters.py), [`controller`](../app/animation/controller.py), [`coverage`](../app/animation/coverage.py), [`demo_surface`](../app/animation/demo_surface.py), [`occlusion`](../app/animation/occlusion.py), [`preparation`](../app/animation/preparation.py), [`surface`](../app/animation/surface.py), [`timeline`](../app/animation/timeline.py), [`video`](../app/animation/video.py), [`visibility`](../app/animation/visibility.py), [`worker`](../app/animation/worker.py)
+
+### `export`
+
+[`csv_export`](../app/export/csv_export.py), [`factory_adapter`](../app/export/factory_adapter.py), [`full_pack`](../app/export/full_pack.py), [`json_export`](../app/export/json_export.py), [`mesh_export`](../app/export/mesh_export.py), [`neutral_geometry`](../app/export/neutral_geometry.py), [`olp_export`](../app/export/olp_export.py), [`transactions`](../app/export/transactions.py)
+
+### `factory`
+
+[`boundary_repair`](../app/factory/boundary_repair.py), [`c1_state`](../app/factory/c1_state.py), [`c21_sidebars`](../app/factory/c21_sidebars.py), [`c22_transfers`](../app/factory/c22_transfers.py), [`c24_support`](../app/factory/c24_support.py), [`c2_gui`](../app/factory/c2_gui.py), [`c2_routes`](../app/factory/c2_routes.py), [`c2_snapshots`](../app/factory/c2_snapshots.py), [`contact_geometry`](../app/factory/contact_geometry.py), [`controller`](../app/factory/controller.py), [`d_export_ui`](../app/factory/d_export_ui.py), [`importer`](../app/factory/importer.py), [`layout`](../app/factory/layout.py), [`layout_ui`](../app/factory/layout_ui.py), [`manual_layout`](../app/factory/manual_layout.py), [`manual_scene`](../app/factory/manual_scene.py), [`mount_search`](../app/factory/mount_search.py), [`mounting`](../app/factory/mounting.py), [`region_edits`](../app/factory/region_edits.py), [`scene`](../app/factory/scene.py), [`topology`](../app/factory/topology.py), [`topology_report`](../app/factory/topology_report.py), [`unit_controls`](../app/factory/unit_controls.py), [`unit_detector`](../app/factory/unit_detector.py), [`unit_review`](../app/factory/unit_review.py), [`units`](../app/factory/units.py), [`v74_exterior`](../app/factory/v74_exterior.py), [`v74_transfer_efficiency`](../app/factory/v74_transfer_efficiency.py), [`validation`](../app/factory/validation.py), [`workspace`](../app/factory/workspace.py)
+
+### `mesh`
+
+[`loader`](../app/mesh/loader.py), [`preprocessor`](../app/mesh/preprocessor.py), [`regions`](../app/mesh/regions.py)
+
+### `meshflow`
+
+[`comparison`](../app/meshflow/comparison.py), [`core_generator`](../app/meshflow/core_generator.py), [`coverage_recovery`](../app/meshflow/coverage_recovery.py), [`curve_conditioner`](../app/meshflow/curve_conditioner.py), [`diagnostics`](../app/meshflow/diagnostics.py), [`direction_estimator`](../app/meshflow/direction_estimator.py), [`export_gate`](../app/meshflow/export_gate.py), [`geometry`](../app/meshflow/geometry.py), [`global_route_planner`](../app/meshflow/global_route_planner.py), [`lane_planner`](../app/meshflow/lane_planner.py), [`legacy_aliases`](../app/meshflow/legacy_aliases.py), [`local_recovery`](../app/meshflow/local_recovery.py), [`open_decisions`](../app/meshflow/open_decisions.py), [`overlap_resolver`](../app/meshflow/overlap_resolver.py), [`process_state_planner`](../app/meshflow/process_state_planner.py), [`r5_support`](../app/meshflow/r5_support.py), [`recovery_stations`](../app/meshflow/recovery_stations.py), [`recovery_topology`](../app/meshflow/recovery_topology.py), [`region_manager`](../app/meshflow/region_manager.py), [`safety_validator`](../app/meshflow/safety_validator.py), [`sequence_optimizer`](../app/meshflow/sequence_optimizer.py), [`spatial_index`](../app/meshflow/spatial_index.py), [`surface_intersector`](../app/meshflow/surface_intersector.py), [`transition_planner`](../app/meshflow/transition_planner.py), [`verified_region_order`](../app/meshflow/verified_region_order.py)
+
+### `path`
+
+[`adaptive_refinement`](../app/path/adaptive_refinement.py), [`algorithm_comparison`](../app/path/algorithm_comparison.py), [`automatic_clearance`](../app/path/automatic_clearance.py), [`bbox_generator`](../app/path/bbox_generator.py), [`collision`](../app/path/collision.py), [`conform_queries`](../app/path/conform_queries.py), [`conform_refinement`](../app/path/conform_refinement.py), [`connector`](../app/path/connector.py), [`coverage_candidates`](../app/path/coverage_candidates.py), [`curvature_metrics`](../app/path/curvature_metrics.py), [`face_grid_coverage`](../app/path/face_grid_coverage.py), [`face_grid_generator`](../app/path/face_grid_generator.py), [`generation_cache`](../app/path/generation_cache.py), [`generation_service`](../app/path/generation_service.py), [`generator`](../app/path/generator.py), [`geodesic_generator`](../app/path/geodesic_generator.py), [`local_normals`](../app/path/local_normals.py), [`mesh_quality`](../app/path/mesh_quality.py), [`orientation_frames`](../app/path/orientation_frames.py), [`path_model`](../app/path/path_model.py), [`r5_conform`](../app/path/r5_conform.py), [`r5_conform_planner`](../app/path/r5_conform_planner.py), [`r5_coverage`](../app/path/r5_coverage.py), [`r5_math`](../app/path/r5_math.py), [`r5_pattern`](../app/path/r5_pattern.py), [`r5_witness`](../app/path/r5_witness.py), [`r5_zones`](../app/path/r5_zones.py), [`region_partition`](../app/path/region_partition.py), [`resampler`](../app/path/resampler.py), [`segment_runs`](../app/path/segment_runs.py), [`slicer`](../app/path/slicer.py), [`standoff_pass`](../app/path/standoff_pass.py), [`stitcher`](../app/path/stitcher.py), [`surface_domains`](../app/path/surface_domains.py), [`surface_hybrid`](../app/path/surface_hybrid.py), [`surface_quality`](../app/path/surface_quality.py), [`surface_safety`](../app/path/surface_safety.py), [`surface_spacing`](../app/path/surface_spacing.py), [`validator`](../app/path/validator.py)
+
+### `project`
+
+[`actions`](../app/project/actions.py), [`store`](../app/project/store.py)
+
+### `reference`
+
+[`reference_metrics`](../app/reference/reference_metrics.py), [`reference_model`](../app/reference/reference_model.py)
+
+### `robot`
+
+[`robot_manager_dialog`](../app/robot/robot_manager_dialog.py), [`robot_profile`](../app/robot/robot_profile.py)
+
+### `ui`
+
+[`algorithm_compare_dialog`](../app/ui/algorithm_compare_dialog.py), [`coverage_display`](../app/ui/coverage_display.py), [`mesh_display_helpers`](../app/ui/mesh_display_helpers.py), [`recent_models_menu`](../app/ui/recent_models_menu.py), [`ribbon`](../app/ui/ribbon.py), [`stl_export_dialog`](../app/ui/stl_export_dialog.py), [`view_cube`](../app/ui/view_cube.py), [`view_cube_geometry`](../app/ui/view_cube_geometry.py), [`view_cube_overlay`](../app/ui/view_cube_overlay.py), [`view_settings_dialog`](../app/ui/view_settings_dialog.py), [`viewer`](../app/ui/viewer.py)
+
 ## V7.4 animation integration
 
 - `app/animation/adapters.py`: capture current routes and checked transfers.
@@ -536,12 +602,3 @@ See the [Phase C handover](PHASE_C_HANDOVER.md) for planned integration interfac
 ## Stabilization candidate
 
 `app.standard_state` owns shared Standard route-key, worker-retirement and export predicates. `app.factory.region_edits` checks selection identity and applies explicit fields. `app.export.transactions` stages standalone files beside their destination and rolls back companion replacements on failure. Existing Factory C1/C2 authority is retained. See the state audit register for remaining architectural work.
-
-
----
-
-## V7.5 documentation audit annotation — 24 December 2026
-
-V7.5 implementation includes app/factory/mount_search.py, app/factory/validation.py and app/meshflow/coverage_recovery.py. Their documented roles are preview preparation, geometric review and bounded additive coverage recovery respectively.
-
-**Evidence and limits:** Based on the uploaded local source snapshot, not a fresh Windows runtime execution. Historical version references elsewhere in this document are retained as history. The final hidden-bug audit, local working-tree comparison, commit and push remain pending.

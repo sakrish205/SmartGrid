@@ -1,34 +1,25 @@
-# C1 STATE_MACHINE reference (historical foundation)
+# Factory C1 — State Machine reference
 
-> Historical C1 foundation. Current implemented C2 behavior and evidence: [C2 closeout](C2_CLOSEOUT.md) and [state lifecycle](C2_STATE_MACHINE.md).
+[Home](../README.md) · [User guide](USER_GUIDE.md) · [Factory guide](FACTORY_GUIDE.md) · [Algorithms](ALGORITHM_REFERENCE.md) · [Technical reference](TECHNICAL_REFERENCE.md)
 
-StateManager is owned by Workspace.
+> Scope: committed V7.5 development checkpoint `6ac0204`. This is a geometric planning tool, not a production qualification. Historical results are not a fresh runtime test.
 
-Baseline mutation methods retain their legacy revisions; outer mutation boundaries compare content and advance independent instance counters and a workspace revision.
+## Route state lifecycle
 
-Controller uses sender checks and one-shot tickets for mounting and review, with cancellation and current content checks.
+```mermaid
+stateDiagram-v2
+ [*] --> EMPTY
+ EMPTY --> GENERATING: eligible request
+ GENERATING --> READY: current successful result
+ GENERATING --> FAILED: current failed result
+ GENERATING --> CANCELLED: cancelled or interrupted
+ GENERATING --> STALE: changed identity
+ READY --> STALE: input change
+ STALE --> GENERATING: eligible request
+ FAILED --> GENERATING: retry
+ CANCELLED --> GENERATING: retry
+```
 
-Existing preview eligibility is retained; generation eligibility additionally requires a bound physical review and no pending drafts or busy operation.
+`StateManager` owns the active ticket and review identity. `begin_route` first checks workspace generation eligibility. `finish_route` rejects a foreign ticket; the active completion consumes the ticket and marks the combined trajectory stale if it exists. Profile changes stale nonempty routes. Removing an instance removes its route state. Nonfinite or unsupported fingerprint inputs invalidate review and stale routes.
 
-Source indexing and signed winding are hashed without repair.
-
-Numeric snapshot arrays use immutable bytes-backed storage.
-
-Physical review hashes all physical members when locked, including hidden workpieces.
-
-Individual changes stale affected route states; combined state becomes stale.
-
-Ticket acceptance requires identity, revision, fingerprint and non-cancelled completion.
-
-No robot executable authority or actual generation is introduced.
-
-Limitations: full transition and result stores, full immutable worker payloads and native GUI verification remain outstanding; see INSTALL.md.
-
-
----
-
-## V7.5 documentation audit annotation — 24 December 2026
-
-C1 state transitions remain historical reference. Current Factory readiness, review freshness and locking are additional gates.
-
-**Evidence and limits:** Based on the uploaded local source snapshot, not a fresh Windows runtime execution. Historical version references elsewhere in this document are retained as history. The final hidden-bug audit, local working-tree comparison, commit and push remain pending.
+The trajectory enum includes EMPTY, PLANNING, VERIFYING, READY, RESTRICTED, STALE, FAILED and CANCELLED; C1 defines identity rather than implementing every later trajectory transition. See [source](../app/factory/c1_state.py), [C2 lifecycle](C2_STATE_MACHINE.md).

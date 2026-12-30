@@ -1,5 +1,13 @@
 # Phase C — Factory path planning and next-stage handover
 
+[Home](../README.md) · [User guide](USER_GUIDE.md) · [Factory guide](FACTORY_GUIDE.md) · [Algorithms](ALGORITHM_REFERENCE.md) · [Technical reference](TECHNICAL_REFERENCE.md)
+
+> Scope: committed V7.5 development checkpoint `6ac0204`. This is a geometric planning tool, not a production qualification. Historical results are not a fresh runtime test.
+
+## Current checkpoint boundary
+
+V7.5 adds bounded mounting, path and coverage optimization. The removed Preview 8 toggle is not delivered. C3 full-cell qualification, native Factory robot execution and integrated project persistence remain outside this checkpoint. Re-audit before release.
+
 [README](../README.md) · [Factory guide](FACTORY_GUIDE.md) · [C2 closeout](C2_CLOSEOUT.md) · [Release history](RELEASE_HISTORY.md) · [State machine](STATE_MACHINE_REFERENCE.md)
 
 **C2 accepted baseline:** V7.2 C2.6.4, 12 December 2026. Windows 445/445 targeted, 944/944 full strict; owner functional acceptance completed. The retained Plan D preview adds geometric export and simplified scoped path editing, not C3 qualification. See [Plan D release evidence](RELEASE_HISTORY.md#plan-d-retained-preview). The 500 MB import benchmark remains open.
@@ -55,12 +63,3 @@ C2 is a functional geometric preview baseline, not a mechanically engineered cel
 ## Stabilization handover
 
 The candidate adds route/worker/export guards without restoring discontinued full project integration. Native GUI, external format qualification and remaining architecture work are recorded in STATE_AUDIT_REGISTER.md.
-
-
----
-
-## V7.5 documentation audit annotation — 24 December 2026
-
-Historical Phase C milestones remain preserved; V7.5 is a later development checkpoint and MeshFlow style variants remain outside the completed scope.
-
-**Evidence and limits:** Based on the uploaded local source snapshot, not a fresh Windows runtime execution. Historical version references elsewhere in this document are retained as history. The final hidden-bug audit, local working-tree comparison, commit and push remain pending.

@@ -1,34 +1,13 @@
-# C1 TECHNICAL reference (historical foundation)
+# Factory C1 — Technical reference
 
-> Historical C1 foundation. Current implemented C2 behavior and evidence: [C2 closeout](C2_CLOSEOUT.md) and [state lifecycle](C2_STATE_MACHINE.md).
+[Home](../README.md) · [User guide](USER_GUIDE.md) · [Factory guide](FACTORY_GUIDE.md) · [Algorithms](ALGORITHM_REFERENCE.md) · [Technical reference](TECHNICAL_REFERENCE.md)
 
-StateManager is owned by Workspace.
+> Scope: committed V7.5 development checkpoint `6ac0204`. This is a geometric planning tool, not a production qualification. Historical results are not a fresh runtime test.
 
-Baseline mutation methods retain their legacy revisions; outer mutation boundaries compare content and advance independent instance counters and a workspace revision.
+## Ownership and interfaces
 
-Controller uses sender checks and one-shot tickets for mounting and review, with cancellation and current content checks.
+`Workspace` owns a GUI-thread `StateManager`. `geometry_key` preserves vertex and face order. `keys` caches geometry hashing within a single key calculation but keeps separate instance physical and path identities. `immutable_array` constructs a bytes-backed ndarray; `Snapshot` captures instance identity, vertices, faces, transform and settings key.
 
-Existing preview eligibility is retained; generation eligibility additionally requires a bound physical review and no pending drafts or busy operation.
+`Ticket` is frozen and carries workspace ID, operation ID, revision, signature, kind and optional model ID. `begin` disallows concurrent active operations; `finish` checks identity and always clears the consumed active ticket. `bind_review` binds only a report with matching input fingerprint and workspace revision; `review_current` additionally checks report object identity. Controller sender checks complement this authority.
 
-Source indexing and signed winding are hashed without repair.
-
-Numeric snapshot arrays use immutable bytes-backed storage.
-
-Physical review hashes all physical members when locked, including hidden workpieces.
-
-Individual changes stale affected route states; combined state becomes stale.
-
-Ticket acceptance requires identity, revision, fingerprint and non-cancelled completion.
-
-No robot executable authority or actual generation is introduced.
-
-Limitations: full transition and result stores, full immutable worker payloads and native GUI verification remain outstanding; see INSTALL.md.
-
-
----
-
-## V7.5 documentation audit annotation — 24 December 2026
-
-Current Factory mounting preparation includes app/factory/mount_search.py; review and final workspace mutation must remain separate.
-
-**Evidence and limits:** Based on the uploaded local source snapshot, not a fresh Windows runtime execution. Historical version references elsewhere in this document are retained as history. The final hidden-bug audit, local working-tree comparison, commit and push remain pending.
+Relevant sources: [state manager](../app/factory/c1_state.py), [workspace](../app/factory/workspace.py), [controller](../app/factory/controller.py), [snapshots](../app/factory/c2_snapshots.py). C1 is not a standalone planner or robot exporter. Historical C2 acceptance is recorded in [closeout](C2_CLOSEOUT.md).

@@ -1,5 +1,9 @@
 # Factory C2 — operation lifecycle
 
+[Home](../README.md) · [User guide](USER_GUIDE.md) · [Factory guide](FACTORY_GUIDE.md) · [Algorithms](ALGORITHM_REFERENCE.md) · [Technical reference](TECHNICAL_REFERENCE.md)
+
+> Scope: committed V7.5 development checkpoint `6ac0204`. This is a geometric planning tool, not a production qualification. Historical results are not a fresh runtime test.
+
 C1 is the authority for workspace, physical review, profile, operation and per-model revisions.
 
 Capture immutable source snapshots on the GUI thread.
@@ -55,12 +59,3 @@ Locked or mounted geometry must be unlocked/unmounted before rescaling.
 No unit-confidence confirmation state is required.
 
 Arrangement settings commit on edit; mount drafts are explicitly executed once. Inter-workpiece transfer results publish incrementally for adjacent ready routes, with identity checks; unresolved pairs remain gaps. See [C2 closeout](C2_CLOSEOUT.md).
-
-
----
-
-## V7.5 documentation audit annotation — 24 December 2026
-
-V7.5 adds readiness and review-freshness checks beyond the historical C2 state machine.
-
-**Evidence and limits:** Based on the uploaded local source snapshot, not a fresh Windows runtime execution. Historical version references elsewhere in this document are retained as history. The final hidden-bug audit, local working-tree comparison, commit and push remain pending.

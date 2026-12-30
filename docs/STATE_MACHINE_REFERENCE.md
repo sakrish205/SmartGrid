@@ -1,5 +1,9 @@
 # State Machine Reference
 
+[Home](../README.md) · [User guide](USER_GUIDE.md) · [Factory guide](FACTORY_GUIDE.md) · [Algorithms](ALGORITHM_REFERENCE.md) · [Technical reference](TECHNICAL_REFERENCE.md)
+
+> Scope: committed V7.5 development checkpoint `6ac0204`. This is a geometric planning tool, not a production qualification. Historical results are not a fresh runtime test.
+
 ## Animation lifecycle
 
 ```mermaid
@@ -202,12 +206,3 @@ Shutdown requests cancel work and defer teardown until all known workers stop.
 Factory edit and export dialogs check captured identity before applying changes.
 
 These guards are not an exhaustive formal state machine.
-
-
----
-
-## V7.5 documentation audit annotation — 24 December 2026
-
-Current readiness and review-freshness requirements supplement historical state-machine diagrams; failure paths must not silently mutate committed Factory workspace state.
-
-**Evidence and limits:** Based on the uploaded local source snapshot, not a fresh Windows runtime execution. Historical version references elsewhere in this document are retained as history. The final hidden-bug audit, local working-tree comparison, commit and push remain pending.

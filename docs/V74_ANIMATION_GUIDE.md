@@ -1,4 +1,10 @@
-# SmartGrid — Animation and MP4 guide
+# Animation and video — operating guide
+
+[Home](../README.md) · [User guide](USER_GUIDE.md) · [Factory guide](FACTORY_GUIDE.md) · [Algorithms](ALGORITHM_REFERENCE.md) · [Technical reference](TECHNICAL_REFERENCE.md)
+
+> Scope: committed V7.5 development checkpoint `6ac0204`. This is a geometric planning tool, not a production qualification. Historical results are not a fresh runtime test.
+
+The filename is retained for existing links. The guide describes the retained animation workflow; V7.4 references below are historical context.
 
 **Version:** V7.4B.0-preview.8.3 · demonstration preview.
 
@@ -61,12 +67,3 @@ FFmpeg with libx264 on PATH, or a compatible existing imageio-ffmpeg installatio
 The video is a geometric demonstration, not a robot program. Full gun-body swept clearance, robot reachability and deposition are not certified.
 
 [User guide](USER_GUIDE.md) · [Factory guide](FACTORY_GUIDE.md) · [Release history](RELEASE_HISTORY.md)
-
-
----
-
-## V7.5 documentation audit annotation — 24 December 2026
-
-V7.4 animation documentation is retained as a historical feature guide; painted-surface visualization is approximate and does not certify coverage, collision clearance or executable robot safety.
-
-**Evidence and limits:** Based on the uploaded local source snapshot, not a fresh Windows runtime execution. Historical version references elsewhere in this document are retained as history. The final hidden-bug audit, local working-tree comparison, commit and push remain pending.

@@ -23,105 +23,9 @@
 
 ---
 
-Programming a paint path by hand takes time. SmartGrid helps turn a 3D workpiece into a geometric spray trajectory that you can inspect, refine and take into your offline programming workflow.
+SmartGrid turns imported surface geometry into inspectable spray trajectories for offline programming. It is designed for engineers who need to compare path strategies, prepare virtual fixtures and review geometric coverage before transferring data to a downstream OLP tool.
 
-- Import **STL, OBJ or STEP** models.
-- Choose a path strategy, pitch and standoff.
-- Inspect spray passes, waypoints, orientation and estimated coverage in 3D.
-- Export reference geometry or robot program templates.
-
-Everything runs locally after setup. No cloud service is required.
-
-## Animation and video demonstration
-
-**Current development version:** V7.4B.0-preview.8.3.
-
-Watch the spray gun follow the generated path and progressively colour the original surface green. Open the bottom animation chevron or press Ctrl+Shift+A; Space toggles active playback.
-
-```mermaid
-flowchart LR
- A[Import] --> B[Configure] --> C[Generate] --> D[Animate] --> E[Export]
-```
-
-Standard previews a single workpiece. Factory previews selected or all ready workpieces, local connectors and checked blue inter-workpiece transfers.
-
-Export MP4 from Current View with live painting, visible mounts and platforms. Choose resolution, FPS and playback speed. FFmpeg is required; higher output resolutions may be upscaled.
-
-[Animation and MP4 guide](docs/V74_ANIMATION_GUIDE.md) · [Release history](docs/RELEASE_HISTORY.md)
-
-Animation is a geometric illustration, independent of official coverage and robot export qualification.
-
-**Two workspaces, one planning engine.** Standard handles a single workpiece; Factory handles independent models, virtual mounting, multi-workpiece path previews and geometric transfers. Factory executable output remains unavailable.
-
-## Table of Contents
-
-[Architecture](#architecture) · [Repository Structure](#repository-structure) · [Get started](#get-started) · [Factory](#factory-mode--from-multiple-parts-to-a-cell-preview) · [Path modes](#four-ways-to-follow-a-surface) · [Exports](#take-your-path-further) · [Development Notes](#development-notes) · [Known Issues and Limitations](#known-issues-and-limitations)
-
-## Architecture
-
-The Windows desktop application uses PySide6 for controls and PyVista/VTK for visualization.
-
-NumPy, SciPy, Trimesh and Gmsh provide numerical geometry and CAD import.
-
-Standard and Factory own independent workspace state; both reuse the existing planning service.
-
-Qt workers perform expensive operations and publish results to the GUI.
-
-Factory uses revision-based route and transfer identities; Standard export guards compare generation inputs and reject conflicting operations.
-
-```mermaid
-flowchart LR
-    UI[Qt main window] -->|owns| S[Standard workspace]
-    UI -->|owns| F[Factory workspace]
-    S -->|requests| G[Shared generation service]
-    F -->|requests| G
-    G -->|returns| R[Routes and coverage]
-    R -->|renders| V[VTK viewer]
-    R -->|checks| E[Export guards and writers]
-```
-
-```mermaid
-flowchart LR
-    I[Geometry and settings] -->|capture| J[Generation job]
-    J -->|publish| R[Route results]
-    R -->|validate| E[Eligible export]
-    I -->|changes invalidate| E
-```
-
-## Repository Structure
-
-```text
-app/
-  mesh/        Import, units and preprocessing
-  path/        Shared generators, route models and coverage
-  meshflow/    Global planning and export gates
-  factory/     Workpieces, fixtures, scheduling and transfers
-  export/      Neutral, geometry and OLP writers
-  project/     Experimental storage and action core
-  robot/       Local robot settings
-  reference/   Reference-program parsing
-  ui/          Ribbon, dialogs and viewers
-  main_window.py
-  standard_state.py
- tests/        Automated regression suite
- docs/         User and engineering references
-```
-
-## Dependencies and Integration
-
-No external service, API server, message broker or cloud account is required at runtime. Input files and export destinations are local. CAD and OLP applications are independent consumers of exported files; SmartGrid does not control a physical robot.
-
-## API Documentation
-
-There are no HTTP endpoints. The primary internal interfaces are Python functions and Qt signals, not a supported public SDK.
-
-| Interface | Role |
-|---|---|
-| `app/path/generation_service.py` | Shared Adaptive, Conform and Mesh Flow orchestration |
-| `app/factory/workspace.py` | Workpiece identity, settings and placement |
-| `app/meshflow/export_gate.py` | Motion export authorization |
-| `app/export/full_pack.py` | Transactional Standard archive publication |
-| `app/export/factory_adapter.py` | Factory geometric export adapter |
+**Development checkpoint:** V7.5 (`6ac0204` source baseline). This is not a certified release. Standard and Factory are separate workspaces with shared geometric planning.
 
 ## Get started
 
@@ -245,6 +149,14 @@ Layout settings and independent workpiece overrides are retained where applicabl
 
 [Factory operating guide](docs/FACTORY_GUIDE.md) · [Generation algorithms](docs/C2_ALGORITHM.md) · [Transfer planning](docs/C22_TRANSFERS.md) · [C2 closeout and acceptance](docs/C2_CLOSEOUT.md)
 
+## V7.5 — mounting search and review
+
+Mount Selected accepts a common specification or one per selected instance. Geometry reuse is keyed by source identity **and** mounting specification. A manually picked triangle applies to one workpiece. Candidate contact and support volume are checked; an adaptive fixture may be attempted. If automatic dimensions are used and support is infeasible or markedly off-centre, bounded alternative anchors are examined. Named sides stay fixed; Automatic may examine eligible sides. The score compares the horizontal support-post centre with the area-weighted geometric surface centre, normalized by horizontal spans. It is not a mass-centre or load calculation.
+
+The selected proposal is placed at each instance's own anchor and arranged; cancellation or failure must not be interpreted as successful mounting. MNT-003 reports failure to establish a clear support configuration. Try another side, orientation, height or manual contact. Lock & Validate remains a separate review of the physical arrangement; hidden members are not removed from locked review by hiding them.
+
+
+
 ## How it works
 
 ### 01 · Prepare the part
@@ -361,6 +273,26 @@ Grid OFF hides Conform reference/standoff planes and Adaptive reference/grid ove
 
 Narrow projected face labels may be omitted; hover for identification.
 
+## V7.5 — planning improvements
+
+The reference route remains the comparison baseline. Optimizations are bounded, not permission to accept unchecked geometry.
+
+- **Transverse spacing:** `surface_hybrid.py` and `surface_spacing.py` estimate cross-lane surface distance from normals, with bounded compensation. Alternative positions can supplement or redistribute lanes. A candidate must pass the applicable quality and coverage checks; fallback retains the reference where allowed.
+- **Surface domains:** `surface_domains.py` groups compatible adjacent targets and evaluates a candidate against the named-region reference. `region_partition.py` separates eligible disconnected components. Neither is an unrestricted unified multi-region toggle.
+- **Coverage recovery:** Mesh Flow can try additional whole lanes or local clipped passes around missed samples. Local insertion uses checked connections; failure does not authorize a straight bridge. Region ordering compares verified transfers, not just Euclidean distance.
+- **Exact caching:** generation-local memoization reuses exact query results with bounded storage (32 MiB and 65,536 entries in the cache implementation). It does not relax geometry tolerances. Factory batch reuse is separate and preserves instance pose.
+- **Algorithm comparison:** the read-only comparison shows recorded Adaptive, Conform and Mesh Flow metrics, including time, coverage and route lengths. Compare equivalent geometry and settings; absent results are N/A. It is not an automatic algorithm selector.
+
+```mermaid
+flowchart LR
+ A[Reference route] --> B[Bounded candidate]
+ B --> C{Applicable checks pass?}
+ C -->|Yes| D[Candidate]
+ C -->|No| E[Reference or reported failure]
+```
+
+
+
 ## Make it yours
 
 - **Robot Settings:** spray speed, orientation threshold, standoff and nozzle radius. Approach speed is saved but not yet consumed by exporters.
@@ -404,30 +336,91 @@ Auto is a geometric estimate, not a validated motion limit.
 
 Neutral exports preserve generation-time metadata; OLP overrides are separate.
 
-## Development Notes
+## Animation and video demonstration
 
-### Built with care, tested in stages
 
-The retained Plan D preview passed **959/959 strict Windows tests** after rollback (47.39 s). The owner accepted all ten subsequent UI checks. The published UI baseline passed 960 strict Windows tests in 65.28 seconds. The state-audit candidate requires a new native regression run. See [release history](docs/RELEASE_HISTORY.md#plan-d-retained-preview) for the evidence and publication gate. The 500 MB import benchmark remains outstanding.
+Watch the spray gun follow the generated path and progressively colour the original surface green. Open the bottom animation chevron or press Ctrl+Shift+A; Space toggles active playback.
 
-These are geometric development results, not a safety certification. See the [release history](docs/RELEASE_HISTORY.md) for evidence and limitations. The counts below are historical.
+```mermaid
+flowchart LR
+ A[Import] --> B[Configure] --> C[Generate] --> D[Animate] --> E[Export]
+```
+
+Standard previews a single workpiece. Factory previews selected or all ready workpieces, local connectors and checked blue inter-workpiece transfers.
+
+Export MP4 from Current View with live painting, visible mounts and platforms. Choose resolution, FPS and playback speed. FFmpeg is required; higher output resolutions may be upscaled.
+
+[Animation and MP4 guide](docs/V74_ANIMATION_GUIDE.md) · [Release history](docs/RELEASE_HISTORY.md)
+
+Animation is a geometric illustration, independent of official coverage and robot export qualification.
+
+**Two workspaces, one planning engine.** Standard handles a single workpiece; Factory handles independent models, virtual mounting, multi-workpiece path previews and geometric transfers. Factory executable output remains unavailable.
+
+## Architecture
+
+The Windows desktop application uses PySide6 for controls and PyVista/VTK for visualization.
+
+NumPy, SciPy, Trimesh and Gmsh provide numerical geometry and CAD import.
+
+Standard and Factory own independent workspace state; both reuse the existing planning service.
+
+Qt workers perform expensive operations and publish results to the GUI.
+
+Factory uses revision-based route and transfer identities; Standard export guards compare generation inputs and reject conflicting operations.
+
+```mermaid
+flowchart LR
+    UI[Qt main window] -->|owns| S[Standard workspace]
+    UI -->|owns| F[Factory workspace]
+    S -->|requests| G[Shared generation service]
+    F -->|requests| G
+    G -->|returns| R[Routes and coverage]
+    R -->|renders| V[VTK viewer]
+    R -->|checks| E[Export guards and writers]
+```
+
+```mermaid
+flowchart LR
+    I[Geometry and settings] -->|capture| J[Generation job]
+    J -->|publish| R[Route results]
+    R -->|validate| E[Eligible export]
+    I -->|changes invalidate| E
+```
+
+## Repository Structure
 
 ```text
-V6 recorded regression checkpoints
-Combined exports  ██████████████████████████████  331
-Spray speed       ███████████████████████████████ 341
-STL refinement    ████████████████████████████████ 349
-V6 final          █████████████████████████████████ 357
+app/
+  mesh/        Import, units and preprocessing
+  path/        Shared generators, route models and coverage
+  meshflow/    Global planning and export gates
+  factory/     Workpieces, fixtures, scheduling and transfers
+  export/      Neutral, geometry and OLP writers
+  project/     Experimental storage and action core
+  robot/       Local robot settings
+  reference/   Reference-program parsing
+  ui/          Ribbon, dialogs and viewers
+  main_window.py
+  standard_state.py
+ tests/        Automated regression suite
+ docs/         User and engineering references
 ```
 
-**V6 final baseline: 357 passed · 0 failures · 0 reported test warnings.** Recorded on commit `edf6fae` with `tests/ -W error` in 27.67 s. Earlier checkpoints show test counts, not speed. This is historical evidence, not a test result for this documentation patch.
+## Dependencies and Integration
 
-```powershell
-.\.venv\smartgrid\Scripts\python.exe -m pip check
-.\.venv\smartgrid\Scripts\python.exe -B -m pytest tests -q -rs --strict-markers --strict-config -p no:cacheprovider
-```
+No external service, API server, message broker or cloud account is required at runtime. Input files and export destinations are local. CAD and OLP applications are independent consumers of exported files; SmartGrid does not control a physical robot.
 
-Use `tests/` explicitly to avoid collecting archived backup tests. Optional private reference data is not needed to run SmartGrid and must not be committed.
+## API Documentation
+
+There are no HTTP endpoints. The primary internal interfaces are Python functions and Qt signals, not a supported public SDK.
+
+| Interface | Role |
+|---|---|
+| `app/path/generation_service.py` | Shared Adaptive, Conform and Mesh Flow orchestration |
+| `app/factory/workspace.py` | Workpiece identity, settings and placement |
+| `app/meshflow/export_gate.py` | Motion export authorization |
+| `app/export/full_pack.py` | Transactional Standard archive publication |
+| `app/export/factory_adapter.py` | Factory geometric export adapter |
 
 ## Known Issues and Limitations
 

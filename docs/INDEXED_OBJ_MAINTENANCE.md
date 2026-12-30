@@ -1,5 +1,9 @@
 # V7.2B.1 maintenance — indexed OBJ preservation
 
+[Home](../README.md) · [User guide](USER_GUIDE.md) · [Factory guide](FACTORY_GUIDE.md) · [Algorithms](ALGORITHM_REFERENCE.md) · [Technical reference](TECHNICAL_REFERENCE.md)
+
+> Scope: committed V7.5 development checkpoint `6ac0204`. This is a geometric planning tool, not a production qualification. Historical results are not a fresh runtime test.
+
 > Historical maintenance record; current Factory baseline is documented in [C2 closeout](C2_CLOSEOUT.md).
 
 Baseline: published `v7.2B`, commit `d86d4a09adefe6b1dbdd453b783d766d736c648e`.
@@ -44,12 +48,3 @@ Windows verification: 327 targeted tests and 719 full strict tests passed; the a
 Remaining manual mounting configurations and Standard Mode smoke testing were not separately confirmed.
 
 No complete cavity or global self-intersection qualification is claimed.
-
-
----
-
-## V7.5 documentation audit annotation — 24 December 2026
-
-Indexed OBJ maintenance remains a compatibility task; any geometry preprocessing change requires import, normals, units and path-regression verification.
-
-**Evidence and limits:** Based on the uploaded local source snapshot, not a fresh Windows runtime execution. Historical version references elsewhere in this document are retained as history. The final hidden-bug audit, local working-tree comparison, commit and push remain pending.

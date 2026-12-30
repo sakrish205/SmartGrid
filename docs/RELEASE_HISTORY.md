@@ -1,5 +1,13 @@
 # SmartGrid V7.1 closeout — V7.1.3 R6
 
+[Home](../README.md) · [User guide](USER_GUIDE.md) · [Factory guide](FACTORY_GUIDE.md) · [Algorithms](ALGORITHM_REFERENCE.md) · [Technical reference](TECHNICAL_REFERENCE.md)
+
+> Scope: committed V7.5 development checkpoint `6ac0204`. This is a geometric planning tool, not a production qualification. Historical results are not a fresh runtime test.
+
+## V7.5 checkpoint — 24 December 2026
+
+Source baseline `6ac0204`; previous commits `4030211` (path optimization), `512affb` (locking and validation), `6f4d597` (Factory optimization), `bcf5bad` (Preview 3.9). This documentation revision does not change the application or declare a stable release.
+
 ## V7.4B.0-preview.8.3 — animation development
 
 **Baseline:** V7.2 Stabilization, commit `1a61eee7424ec0a59735fc162c770f77b0accd04`.
@@ -261,12 +269,3 @@ This documentation patch changes Markdown only. It does not change runtime code,
 ## Stabilization test candidate
 
 Based on published commit `f07bc693`; 333 local targeted tests passed, one skipped, four deselected. Full suite collection could not complete without native dependencies. Not published or accepted. See STATE_AUDIT_REGISTER.md.
-
-
----
-
-## V7.5 documentation audit annotation — 24 December 2026
-
-V7.5 implementation snapshot contains tests through preview.6d_cpu and preview.5_integrated. The user reported 1,216 local tests passed in 85.58 s after removing a Preview.8 toggle; that result was not reproduced during this documentation-only review.
-
-**Evidence and limits:** Based on the uploaded local source snapshot, not a fresh Windows runtime execution. Historical version references elsewhere in this document are retained as history. The final hidden-bug audit, local working-tree comparison, commit and push remain pending.
