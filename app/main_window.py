@@ -1052,8 +1052,10 @@ class MainWindow(QMainWindow):
             for key in colors:
                 if key in saved:
                     colors[key] = str(saved[key])
+        except FileNotFoundError:
+            return colors
         except Exception:
-            pass
+            logging.getLogger(__name__).warning("View settings could not be read", exc_info=True)
         return colors
 
     def _save_view_settings(self) -> None:
@@ -1061,7 +1063,7 @@ class MainWindow(QMainWindow):
             self._SETTINGS_FILE.write_text(
                 json.dumps(self._current_colors, indent=2), encoding='utf-8')
         except Exception:
-            pass
+            logging.getLogger(__name__).warning("View settings could not be saved", exc_info=True)
 
     def closeEvent(self, event) -> None:
         from app.animation.controller import close_preview

@@ -458,7 +458,9 @@ class FactoryController(QObject):
             self._failed(request.path,str(exc))
         else:
             try: self.window._recent_models_menu.record(request.path)
-            except Exception: pass
+            except Exception:
+                import logging
+                logging.getLogger(__name__).warning("Recent model recording failed", exc_info=True)
         self.refresh()
 
     def _failed(self,path,message):

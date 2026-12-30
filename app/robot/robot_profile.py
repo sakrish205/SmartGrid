@@ -64,8 +64,11 @@ def save_profiles(profiles: list[RobotProfile], active_name: str | None | object
     existing_active = None
     try:
         existing_active = json.loads(PROFILES_PATH.read_text(encoding='utf-8')).get('active')
+    except FileNotFoundError:
+        existing_active = None
     except Exception:
-        pass
+        import logging
+        logging.getLogger(__name__).warning("Existing robot profile could not be read", exc_info=True)
     selected = existing_active if active_name is _KEEP_ACTIVE else active_name
     if not any(p.name == selected for p in profiles):
         selected = None

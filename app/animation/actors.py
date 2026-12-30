@@ -141,5 +141,7 @@ class Actors:
     def close(self):
         for name in reversed(self.names):
             try: self.plot.remove_actor(name,render=False)
-            except Exception: pass
+            except Exception:
+                import logging
+                logging.getLogger(__name__).debug("Animation actor removal failed", exc_info=True)
         self.names.clear()

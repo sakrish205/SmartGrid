@@ -259,7 +259,8 @@ class MeshViewer(QWidget):
                 try:
                     raw.RemoveObserver(oid)
                 except Exception:
-                    pass
+                    import logging
+                    logging.getLogger(__name__).debug("VTK observer removal failed", exc_info=True)
         self._obs_press = None
         self._obs_release = None
 

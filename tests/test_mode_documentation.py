@@ -16,6 +16,8 @@ def test_mode_guide_assets_and_help():
         assert (ROOT / "docs/images" / filename).is_file()
         assert "images/" + filename in guide
         assert "docs/images/" + filename in readme
-    assert "Path Modes Guide..." in source
+    assert "Algorithms & Planning..." in source
+    assert "Compare Algorithms..." in source
     assert "preview-only" in text
-    assert "357" in readme
+    assert "Full Pack ZIP" in readme
+    assert "preview-only" in readme

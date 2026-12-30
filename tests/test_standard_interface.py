@@ -20,17 +20,18 @@ def test_standard_dispatch_uses_refined_generators_and_automatic_waypoints():
     assert '_change_comparison' not in source
 
 
-def test_standard_help_has_no_release_or_temporary_comparison_instructions():
+def test_standard_help_has_no_release_or_legacy_mode_instructions():
     import re
     source = (ROOT / 'app/main_window.py').read_text(encoding='utf-8')
     help_text = source[source.index('    def _show_help(self)'):source.index('    def _export_json(self)')]
     readme = (ROOT / 'README.md').read_text(encoding='utf-8')
     for text in (help_text, readme):
         assert not re.search(r'\bV\d+(?:\.\d+)+\b', text, re.I)
-        assert 'comparison' not in text.lower()
         assert 'Improved Adaptive' not in text
         assert 'Improved Conform' not in text
-    assert 'Show Coverage' in help_text
+    assert 'Compare Algorithms' in help_text
+    assert 'Comparison is read-only' in help_text
+    assert 'coverage' in help_text.lower()
     assert 'preview-only' in help_text
 
 
