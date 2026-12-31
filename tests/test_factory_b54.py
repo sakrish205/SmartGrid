@@ -1,20 +1,33 @@
 """Auxiliary topology, local review scope and directional compatibility regression."""
+import hashlib
 from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace as NS
 from unittest.mock import Mock
-import hashlib
+
 import numpy as np
 import pytest
 import trimesh
+
+from app.factory.contact_geometry import ContactAnalysis
+from app.factory.mount_search import prepare_preview_mounts
+from app.factory.mounting import (
+    MountSpec,
+    _candidate_seeds,
+    box_part,
+    propose_mount,
+    side_vector,
+)
 from app.factory.topology import analyze_mesh
 from app.factory.topology_report import finding_details
-from app.factory.validation import Finding, Status, validate_model, topology_fixture_scope
-from app.factory.mounting import MountSpec, box_part, side_vector, propose_mount, _candidate_seeds
-from app.factory.mount_search import prepare_preview_mounts
-from app.factory.contact_geometry import ContactAnalysis
-from tests.test_factory_layout import workspace, configure
+from app.factory.validation import (
+    Finding,
+    Status,
+    topology_fixture_scope,
+    validate_model,
+)
 from tests.test_factory_b3_shutdown import method
+from tests.test_factory_layout import configure, workspace
 
 
 def mount(mesh, side='BOTTOM', stand='Pedestal', angles=(0.,0.,0.)):
@@ -185,7 +198,7 @@ def test_structured_diagnostics_include_code_impact_and_action():
 
 def test_import_worker_reuses_topology_and_respects_repair_setting(tmp_path):
     # Execute the actual worker body without importing Qt in headless tests.
-    from app.factory.units import source_unit_for,normalize_mesh_mm
+    from app.factory.units import normalize_mesh_mm, source_unit_for
     path=tmp_path/'part.stl'; path.write_bytes(b'unchanged source'); original=hashlib.sha256(path.read_bytes()).hexdigest()
     mesh=trimesh.creation.box(); loader=Mock(return_value=mesh)
     pre=Mock(side_effect=lambda mesh,*a,**k:NS(trimesh_mesh=mesh))

@@ -1,7 +1,8 @@
 import numpy as np
 import trimesh
-from app.meshflow.recovery_topology import missed_components, topology_windows
+
 from app.meshflow.local_recovery import patch_windows
+from app.meshflow.recovery_topology import missed_components, topology_windows
 
 
 def test_disconnected_projected_patches_are_separate():

@@ -3,8 +3,11 @@ All triangles occlude, even if not paintable. Sweep active slice segments
 rather than scanning every segment for every interval.
 """
 from __future__ import annotations
+
 import numpy as np
+
 from .geometry import EPS
+
 
 class LaneSlicer:
     def __init__(self,mesh,region,spacing,direction,outward,geom=None):

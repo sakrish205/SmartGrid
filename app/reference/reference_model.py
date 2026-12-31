@@ -5,9 +5,11 @@ SmartGrid_Mesh_Flow_Engineering_Specification_v4.md, R2/R9). Read-only: this mod
 and its parsers do not touch app/path/ or the live Mesh Surface generator.
 """
 from __future__ import annotations
+
 from dataclasses import dataclass, field
 from enum import Enum
 from typing import Literal
+
 import numpy as np
 
 
@@ -24,7 +26,7 @@ class ProcessState:
     digital_outputs: dict[int, bool] = field(default_factory=dict)
     modal_notes: list[str] = field(default_factory=list)  # Preset[n], VEL/ACC labels — provenance only
 
-    def copy(self) -> 'ProcessState':
+    def copy(self) -> ProcessState:
         return ProcessState(
             gun_on=self.gun_on,
             setbrush_index=self.setbrush_index,

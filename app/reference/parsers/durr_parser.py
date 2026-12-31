@@ -17,12 +17,16 @@ RDESELECT). An unrecognized directive is recorded as a parse_warning rather
 than silently ignored or guessed at.
 """
 from __future__ import annotations
+
 import re
 
 import numpy as np
 
 from app.reference.reference_model import (
-    ProcessState, ReferenceFrameType, ReferenceProgram, ReferenceWaypoint,
+    ProcessState,
+    ReferenceFrameType,
+    ReferenceProgram,
+    ReferenceWaypoint,
 )
 
 _POINT_RE = re.compile(
@@ -38,7 +42,7 @@ _SKIP_RE = re.compile(r'^\s*(SETTOOL|SETOBJECT|OVERLAP|RSELECT|RDESELECT)\(')
 _COMMENT_RE = re.compile(r'^\s*//')
 
 
-def _parse_points(tid_text: str) -> dict[str, tuple[np.ndarray, np.ndarray, 'ReferenceFrameType']]:
+def _parse_points(tid_text: str) -> dict[str, tuple[np.ndarray, np.ndarray, ReferenceFrameType]]:
     points: dict[str, tuple[np.ndarray, np.ndarray, ReferenceFrameType]] = {}
     for line in tid_text.splitlines():
         m = _POINT_RE.match(line)

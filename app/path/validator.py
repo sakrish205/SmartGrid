@@ -15,6 +15,7 @@ Boundary detection concept from BF detectBoundary.m:
   edges shared by exactly 1 face = open boundary.
 """
 from __future__ import annotations
+
 import numpy as np
 import trimesh
 import trimesh.proximity as _prox

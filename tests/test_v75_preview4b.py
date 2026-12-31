@@ -1,10 +1,15 @@
 """Preview.4B exact layout equivalence and safe cache tests."""
 from dataclasses import replace
+
 import numpy as np
 import pytest
+
 from app.factory.layout import (
-    LayoutConfig, _grid_plan_uncached, _grid_plan_cached, grid_plan,
+    LayoutConfig,
+    _grid_plan_cached,
+    _grid_plan_uncached,
     clearance_violations,
+    grid_plan,
 )
 
 

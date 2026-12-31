@@ -1,6 +1,8 @@
 import numpy as np
 from scipy.sparse import csr_matrix
+
 from app.animation.demo_surface import fill_swept_gaps
+
 
 def test_swept_gap_is_bounded_and_blocked():
     graph=csr_matrix(np.eye(7,k=1)+np.eye(7,k=-1))

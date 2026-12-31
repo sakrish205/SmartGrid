@@ -6,12 +6,13 @@ robot safety or export authorization is performed here.
 """
 from __future__ import annotations
 
-from hashlib import sha256
-from pathlib import Path
-from typing import Mapping
 import csv
 import io
 import math
+from hashlib import sha256
+from pathlib import Path
+from collections.abc import Mapping
+
 import numpy as np
 
 MODES = ('Adaptive', 'Conform', 'Mesh Flow')

@@ -1,5 +1,6 @@
 """Temporary, sampled geometric footprint comparison; not paint simulation."""
 from __future__ import annotations
+
 import numpy as np
 from scipy.spatial import cKDTree
 
@@ -87,11 +88,15 @@ def estimate_visible_adaptive_coverage(mesh, original_ids, regions, up_axis, rou
     and the conservative open-shell side rule; this is not a full area visibility
     analysis. Excluded area is reported explicitly, never credited as covered.
     """
-    from app.path.adaptive_refinement import classify_adaptive_regions, visible_coverage_faces, exterior_normals
+    from app.path.adaptive_refinement import (
+        classify_adaptive_regions,
+        exterior_normals,
+        visible_coverage_faces,
+    )
     classified = classify_adaptive_regions(mesh, up_axis)
     pairs = [(name, classified[name]) for name in regions]
     # Accepted domain metadata extends the reference scope without rewriting ownership.
-    from app.path.surface_domains import accepted_pairs,accepted_frames,frame_scope
+    from app.path.surface_domains import accepted_frames, accepted_pairs, frame_scope
     pairs += accepted_pairs(routes)
     visible_pairs=[(name,np.setdiff1d(ids,excluded_faces)) for name,ids in pairs] if len(excluded_faces) else pairs
     with frame_scope(mesh,accepted_frames(routes)):

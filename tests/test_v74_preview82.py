@@ -1,7 +1,10 @@
 import re
 from pathlib import Path
+
 import pytest
+
 from app.animation.video import compatible_video_filter
+
 
 @pytest.mark.parametrize('source,target', [((1279,719),(1920,1080)),((1001,1301),(1280,720)),((1600,900),(3840,2160)),((1919,1079),(1920,1080))])
 def test_compatible_scale(source,target):

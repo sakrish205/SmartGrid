@@ -6,10 +6,12 @@ returns. Existing generators keep their named-side, standoff and visibility
 predicates; a failed candidate cannot replace the reference route.
 """
 from __future__ import annotations
-from dataclasses import dataclass
-from copy import copy
-from contextvars import ContextVar
+
 from contextlib import contextmanager
+from contextvars import ContextVar
+from copy import copy
+from dataclasses import dataclass
+
 import numpy as np
 from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import connected_components
@@ -134,8 +136,13 @@ def group_domains(pairs,n,edges,compatible):
 
 
 def plan_named_domains(mesh,pairs,up,excluded=(),*,allow_returns=True,cancel=lambda:False):
-    from app.path.adaptive_refinement import (exterior_normals,exterior_side_candidates,
-        adaptive_surface_basis,visible_coverage_faces,FirstSurface)
+    from app.path.adaptive_refinement import (
+        FirstSurface,
+        adaptive_surface_basis,
+        exterior_normals,
+        exterior_side_candidates,
+        visible_coverage_faces,
+    )
     from app.path.face_grid_generator import _resolve_face_map
     nfaces=len(mesh.faces)
     pairs=[(name,ids_array(ids,nfaces)) for name,ids in pairs]
@@ -238,9 +245,9 @@ def _report_choice(mode,groups,accepted,reason):
 def guarded_named_candidate(mesh,pairs,up,mode,pitch,h,excluded,reference,generate,extract,*,allow_returns=True,cancel=lambda:False):
     """One alternative domain plan; all original eligible witnesses retained."""
     if h<=0 or len(mesh.faces)>MAX_FACES:return reference
-    from app.path.adaptive_refinement import visible_coverage_faces,exterior_normals
+    from app.path.adaptive_refinement import exterior_normals, visible_coverage_faces
     from app.path.face_grid_coverage import estimate_coverage
-    from app.path.surface_hybrid import compare_reports,lane_policy
+    from app.path.surface_hybrid import compare_reports, lane_policy
     try:
         groups=plan_named_domains(mesh,pairs,up,excluded,allow_returns=allow_returns,cancel=cancel)
         if not changed(groups,pairs):return reference
@@ -280,9 +287,10 @@ def guarded_named_candidate(mesh,pairs,up,mode,pitch,h,excluded,reference,genera
         # Independently check changed TCP edges against the complete source
         # geometry, using the existing nozzle clearance and motion guard.
         # Existing connector publication checks remain authoritative.
-        from app.path.r5_conform_planner import NewMotionGuard
-        from app.path.generation_service import active_generation_profile
         from types import SimpleNamespace
+
+        from app.path.generation_service import active_generation_profile
+        from app.path.r5_conform_planner import NewMotionGuard
         profile=active_generation_profile();clearance=profile.nozzle_radius_mm if profile else 0.
         guard=NewMotionGuard(SimpleNamespace(passes=[p for r in old for p in r.passes],
             connections=[c for r in old for c in r.connections]),mesh,clearance)
@@ -331,8 +339,8 @@ def plan_meshflow_groups(data,regions):
 
 def guarded_meshflow_candidate(data,regions,reference,pitch,h,generate,cancel=lambda:False):
     from app.path.face_grid_coverage import estimate_meshflow_coverage
-    from app.path.surface_hybrid import compare_reports
     from app.path.region_partition import split_disconnected_regions
+    from app.path.surface_hybrid import compare_reports
     if h<=0 or len(data.trimesh_mesh.faces)>MAX_FACES:return reference
     try:
         groups=plan_meshflow_groups(data,regions)

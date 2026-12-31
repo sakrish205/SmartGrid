@@ -1,7 +1,16 @@
 from types import SimpleNamespace
+
 import numpy as np
 import pytest
-from app.factory.workspace import Workspace, PaintSettings, Workpiece, rigid_matrix, world_bounds
+
+from app.factory.workspace import (
+    PaintSettings,
+    Workpiece,
+    Workspace,
+    rigid_matrix,
+    world_bounds,
+)
+
 
 def geometry(up=2):
     return SimpleNamespace(bbox_min=np.array([-2.,-3.,-4.]),bbox_max=np.array([3.,5.,7.]),up_axis=up)

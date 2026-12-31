@@ -1,11 +1,11 @@
 """Custom arrangement, position-lock separation and non-modal unit integration."""
+import os
+import subprocess
+import sys
 from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace as NS
 from unittest.mock import Mock
-import os
-import subprocess
-import sys
 
 import numpy as np
 import pytest
@@ -14,9 +14,9 @@ import trimesh
 from app.factory.layout import group_bounds
 from app.factory.manual_layout import layout_problems
 from app.factory.unit_detector import UnitDetection, resolve_import_unit
+from tests.test_factory_b3_shutdown import method
 from tests.test_factory_c26 import cell
 from tests.test_factory_layout import geometry
-from tests.test_factory_b3_shutdown import method
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -83,16 +83,18 @@ def test_factory_callback_same_assumed_unit_confirms_locked_selection():
 def _native_unit_callbacks_and_geometry_commit_child():
     # Called in a separate native subprocess, never during headless collection.
     import gc
+
     from PySide6.QtCore import QCoreApplication, QEvent
-    from PySide6.QtWidgets import QApplication, QWidget, QVBoxLayout
+    from PySide6.QtWidgets import QApplication, QVBoxLayout, QWidget
     from shiboken6 import delete, isValid
-    from app.factory.unit_controls import SourceUnitControl
+
+    import app.main_window as main
     from app.factory.controller import FactoryController
     from app.factory.importer import ImportWorker
-    from app.ui.ribbon import SmartRibbon
-    import app.main_window as main
+    from app.factory.unit_controls import SourceUnitControl
     from app.mesh.preprocessor import preprocess
     from app.mesh.regions import classify_regions
+    from app.ui.ribbon import SmartRibbon
 
     app = QApplication([])
     app.setQuitOnLastWindowClosed(False)
@@ -265,13 +267,15 @@ def test_large_source_scale_rebases_automatic_custom_lattice():
 
 def _native_setup_custom_palette_child():
     import gc
+
     from PySide6.QtCore import QCoreApplication, QEvent
     from PySide6.QtGui import QColor, QPalette
-    from PySide6.QtWidgets import QApplication, QWidget, QVBoxLayout
+    from PySide6.QtWidgets import QApplication, QVBoxLayout, QWidget
     from shiboken6 import delete, isValid
+
+    from app.factory.c21_sidebars import _Pane
     from app.factory.controller import FACTORY_STYLE
     from app.factory.layout_ui import FactorySetupPanel
-    from app.factory.c21_sidebars import _Pane
     app = QApplication([])
     app.setQuitOnLastWindowClosed(False)
     dark = app.palette()

@@ -5,7 +5,9 @@ geometry and requested MountSpec per operation. The live workspace is updated
 only by a revision-checked UI-thread commit. Review remains authoritative.
 """
 from dataclasses import replace
+
 import numpy as np
+
 from .layout import propose_transforms
 from .mounting import propose_mount
 from .workspace import rigid_matrix
@@ -49,10 +51,14 @@ def prepare_preview_mounts(models, ids, spec, config, cancelled=lambda:False):
         key=(id(model.geometry),current_spec)
         if key not in cache:
             T,fixture=propose_mount(model,current_spec,cancelled=cancelled,allow_adaptive_preview=True)
-            from .contact_geometry import ContactAnalysis,adaptive_fixture,planar_fixture_clear
+            from .contact_geometry import (
+                ContactAnalysis,
+                adaptive_fixture,
+                planar_fixture_clear,
+            )
             from .mounting import alternative_mounts
             mesh=model.geometry.trimesh_mesh
-            def fit(T,fixture):
+            def fit(T,fixture, mesh=mesh, current_spec=current_spec, model=model):
                 check()
                 analysis=ContactAnalysis(mesh,T[:3,:3],fixture.contact,current_spec.height)
                 if planar_fixture_clear(model,T,fixture,cancelled,analysis): return fixture

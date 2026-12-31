@@ -2,10 +2,14 @@
 import numpy as np
 import pytest
 import trimesh
-from app.path.adaptive_refinement import classify_adaptive_regions, FirstSurface
-from app.path.conform_refinement import generate_improved_conform_route, merge_improved_conform_routes
-from app.path.face_grid_generator import generate_conform_route as original
+
+from app.path.adaptive_refinement import FirstSurface, classify_adaptive_regions
+from app.path.conform_refinement import (
+    generate_improved_conform_route,
+    merge_improved_conform_routes,
+)
 from app.path.face_grid_coverage import estimate_visible_adaptive_coverage
+from app.path.face_grid_generator import generate_conform_route as original
 
 
 def make(mesh, region='FRONT', pitch=100, spacing=50, h=20, direction='horizontal', offset=0, up=2):
@@ -121,8 +125,13 @@ def test_empty_and_invalid_settings():
 
 def test_offset_recovery_retains_target_and_bounds_aim():
     from collections import Counter
-    from app.path.conform_refinement import _recover_offset_normals, _distance, _local_target_visible
+
     from app.path.adaptive_refinement import FirstSurface
+    from app.path.conform_refinement import (
+        _distance,
+        _local_target_visible,
+        _recover_offset_normals,
+    )
     target=plate(0,-50,50,-50,50)
     obstacle=trimesh.Trimesh(vertices=[[15,18.5,-5],[25,18.5,-5],[25,18.5,5],[15,18.5,5]],faces=[[0,1,2],[0,2,3]],process=False)
     locator=FirstSurface(trimesh.util.concatenate([target,obstacle]))
@@ -153,7 +162,12 @@ def test_offset_recovery_never_trades_existing_intervals_for_more_length():
 
 def test_alternate_azimuth_recovers_where_away_direction_fails():
     from collections import Counter
-    from app.path.conform_refinement import _recover_offset_normals, _distance, _local_target_visible
+
+    from app.path.conform_refinement import (
+        _distance,
+        _local_target_visible,
+        _recover_offset_normals,
+    )
     target=plate(0,-50,50,-50,50)
     def strip(y):
         return trimesh.Trimesh(vertices=[[15,y,-.1],[25,y,-.1],[25,y,.1],[15,y,.1]],
@@ -172,6 +186,7 @@ def test_alternate_azimuth_recovers_where_away_direction_fails():
 
 def test_conform_summary_distinguishes_empty_region_and_candidate_rejection():
     from types import SimpleNamespace
+
     from app.path.conform_refinement import conform_generation_summary
     a=SimpleNamespace(region_id='RIGHT',passes=[object()],_conform_rejected_chains=2,
         _conform_diagnostics={'partially_recovered_chains':3,'unrecovered_slice_length_mm':8.1,
@@ -191,6 +206,7 @@ def test_conform_summary_distinguishes_empty_region_and_candidate_rejection():
 
 def test_regional_visibility_exclusion_length_is_not_a_chain_count():
     from collections import Counter
+
     from app.path.conform_refinement import _sample_chains
     mesh=trimesh.util.concatenate([plate(0,-50,50,-50,50),plate(10,-50,50,-50,50)])
     diag=Counter()

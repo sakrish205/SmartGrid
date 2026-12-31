@@ -1,4 +1,4 @@
-from app.recent_models import clean_paths, remember, ordered_paths, toggle_pin
+from app.recent_models import clean_paths, ordered_paths, remember, toggle_pin
 
 
 def test_recent_order_and_duplicate(tmp_path):

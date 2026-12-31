@@ -1,14 +1,26 @@
 """View Settings dialog — colour pickers for all viewer elements."""
 from __future__ import annotations
 
-from PySide6.QtWidgets import (
-    QDialog, QVBoxLayout, QHBoxLayout, QLabel,
-    QPushButton, QDialogButtonBox, QGroupBox, QGridLayout, QFrame,
-    QDoubleSpinBox, QComboBox, QCheckBox, QWidget, QScrollArea, QToolButton, QSizePolicy,
-)
+from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QColor
-from PySide6.QtCore import Signal, Qt
-
+from PySide6.QtWidgets import (
+    QCheckBox,
+    QComboBox,
+    QDialog,
+    QDialogButtonBox,
+    QDoubleSpinBox,
+    QFrame,
+    QGridLayout,
+    QGroupBox,
+    QHBoxLayout,
+    QLabel,
+    QPushButton,
+    QScrollArea,
+    QSizePolicy,
+    QToolButton,
+    QVBoxLayout,
+    QWidget,
+)
 
 # All settings in one dict — colour keys are hex strings, numeric keys are
 # stored as float-formatted strings so the dict stays homogeneous.

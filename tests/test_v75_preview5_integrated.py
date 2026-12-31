@@ -1,12 +1,15 @@
 """V7.5 Preview.5: position-only force lock, strict readiness, stale review and safety gates."""
 from dataclasses import replace
 from types import SimpleNamespace
+
 import numpy as np
 import pytest
-from app.factory.workspace import Workspace
+
 from app.factory.layout import LayoutConfig
-from app.factory.validation import Report,Status,Finding
-from tests.test_factory_layout import workspace as make_workspace, configure
+from app.factory.validation import Finding, Report, Status
+from app.factory.workspace import Workspace
+from tests.test_factory_layout import configure
+from tests.test_factory_layout import workspace as make_workspace
 
 
 def ready_workspace(n=3):
@@ -109,9 +112,10 @@ def test_5d_force_flag_rejected_for_unlock():
 def test_5d_legacy_review_without_checkbox_locks_for_review():
     from types import SimpleNamespace as NS
     from unittest.mock import Mock
-    from tests.test_factory_c26 import cell
-    from tests.test_factory_b3_shutdown import method
+
     from app.factory.unit_detector import UnitDetection, resolve_import_unit
+    from tests.test_factory_b3_shutdown import method
+    from tests.test_factory_c26 import cell
     w=cell(positions=((0.,0.),))
     w.active.unit_resolution=resolve_import_unit(UnitDetection(None,'UNKNOWN','Missing',None))
     controller=NS(apply_arrangement=w.configure_layout,start_validation=Mock())
@@ -124,8 +128,9 @@ def test_5d_legacy_review_without_checkbox_locks_for_review():
 def test_5d_normal_review_with_checkbox_unmounted_works():
     from types import SimpleNamespace as NS
     from unittest.mock import Mock
-    from tests.test_factory_c26 import cell
+
     from tests.test_factory_b3_shutdown import method
+    from tests.test_factory_c26 import cell
     w=cell(positions=((0.,0.),))
     controller=NS(apply_arrangement=w.configure_layout,start_validation=Mock())
     panel=NS(workspace=w,controller=controller,force_positions=NS(isChecked=lambda:False),
@@ -138,6 +143,7 @@ def test_5d_normal_review_with_checkbox_unmounted_works():
 def test_5d_normal_review_preserves_current_positions():
     from types import SimpleNamespace as NS
     from unittest.mock import Mock
+
     from tests.test_factory_b3_shutdown import method
     w=ready_workspace(3)
     before=[m.transform.copy() for m in w.ordered_models()]

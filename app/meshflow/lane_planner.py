@@ -5,6 +5,7 @@ Formulas (quoted exactly from the spec, per the plan's formula-review gate):
   F12. Number of planes: N = floor((s_max - s_min)/Delta) + 1
 """
 from __future__ import annotations
+
 import numpy as np
 import trimesh
 

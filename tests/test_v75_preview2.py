@@ -1,7 +1,8 @@
 import numpy as np
 from scipy.spatial import cKDTree
-from app.path.surface_spacing import supplement_lanes
+
 from app.path.coverage_candidates import compatible_hits
+from app.path.surface_spacing import supplement_lanes
 
 
 def test_flat_spacing_is_unchanged():

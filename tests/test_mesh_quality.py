@@ -2,6 +2,7 @@
 focused on validating the F50 guaranteed-bound claim (not just the estimate).
 """
 from __future__ import annotations
+
 import numpy as np
 import pytest
 import trimesh

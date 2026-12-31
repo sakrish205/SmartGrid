@@ -1,25 +1,27 @@
 """PyVista QtInteractor wrapper. Owns ALL VTK actors — never let them go out of scope."""
 from __future__ import annotations
-from typing import Callable, Optional, TYPE_CHECKING
+
+from typing import TYPE_CHECKING, Optional
+from collections.abc import Callable
 
 import numpy as np
 import pyvista as pv
-from pyvistaqt import QtInteractor
-from PySide6.QtWidgets import QWidget, QVBoxLayout, QHBoxLayout, QMenu
-from PySide6.QtGui import QAction
 from PySide6.QtCore import Qt
+from PySide6.QtGui import QAction
+from PySide6.QtWidgets import QHBoxLayout, QMenu, QVBoxLayout, QWidget
+from pyvistaqt import QtInteractor
 from shiboken6 import isValid
 
 try:
     from vtkmodules.vtkRenderingCore import vtkCellPicker
 except ImportError:
-    from vtk import vtkCellPicker   # older installs
+    from vtk import vtkCellPicker  # older installs
 
 if TYPE_CHECKING:
     from app.mesh.preprocessor import MeshData
     from app.path.path_model import PaintRoute
+from app.ui.mesh_display_helpers import adaptive_marker_points, apply_mesh_style
 from app.ui.view_settings_dialog import DEFAULTS as _COLOR_DEFAULTS
-from app.ui.mesh_display_helpers import apply_mesh_style, adaptive_marker_points
 
 
 def make_viewport_menu(parent):
@@ -64,7 +66,7 @@ def _render_plane_quad(plotter, corners, color, fill_opacity, line_width):
 class MeshViewer(QWidget):
     """3D viewer: bbox clicking, manual face picking, route display."""
 
-    def __init__(self, parent: Optional[QWidget] = None) -> None:
+    def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
@@ -82,8 +84,8 @@ class MeshViewer(QWidget):
 
         self._actors: dict[str, object] = {}
         self._show_connectors = True
-        self._mesh_data: Optional[MeshData] = None
-        self._bbox_solid_mesh: Optional[pv.PolyData] = None
+        self._mesh_data: MeshData | None = None
+        self._bbox_solid_mesh: pv.PolyData | None = None
         self._picking_mode: str = 'none'
         self._select_mode: bool = False
         self._saved_interactor_style = None
@@ -94,9 +96,9 @@ class MeshViewer(QWidget):
         self._view_cube.attach_to_viewport(self.plotter)
 
         # VTK observer handles (two per mode: press + release)
-        self._obs_press:   Optional[int] = None
-        self._obs_release: Optional[int] = None
-        self._press_pos:   Optional[tuple] = None
+        self._obs_press:   int | None = None
+        self._obs_release: int | None = None
+        self._press_pos:   tuple | None = None
 
         self.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self.customContextMenuRequested.connect(self._show_view_menu)
@@ -578,7 +580,7 @@ class MeshViewer(QWidget):
         self._actors[key] = actor
         self.plotter.render()
 
-    def clear_bbox_grid(self, region: Optional[str] = None) -> None:
+    def clear_bbox_grid(self, region: str | None = None) -> None:
         """Remove grid for one region (or all if region is None)."""
         if region is not None:
             key = f'bbox_grid_{region}'
@@ -897,7 +899,7 @@ class MeshViewer(QWidget):
 # Module-level geometry helpers
 # ------------------------------------------------------------------
 
-def _centroid_to_region(pt, bounds, up_axis: int) -> Optional[str]:
+def _centroid_to_region(pt, bounds, up_axis: int) -> str | None:
     xmin, xmax, ymin, ymax, zmin, zmax = bounds
     mins = [xmin, ymin, zmin]
     maxs = [xmax, ymax, zmax]
@@ -916,7 +918,7 @@ def _centroid_to_region(pt, bounds, up_axis: int) -> Optional[str]:
 
 def _make_grid_lines(
     region: str, bounds, up_axis: int, h_mm: float, v_mm: float
-) -> Optional[pv.PolyData]:
+) -> pv.PolyData | None:
     """Return a PolyData of grid lines on the bbox face at h_mm × v_mm spacing."""
     xmin, xmax, ymin, ymax, zmin, zmax = bounds
     mins = [xmin, ymin, zmin]
@@ -987,7 +989,7 @@ def _make_grid_lines(
 def _make_plane_grid(
     corners: np.ndarray,
     spacing: float,
-) -> Optional[pv.PolyData]:
+) -> pv.PolyData | None:
     """Grid lines that denote actual spray pass positions on a face plane.
 
     Pass centerlines run along edge_a (pass direction) at spacing/2,
@@ -1225,7 +1227,7 @@ def _add_pass_chevrons(
         actors[f'{key_prefix}_chev_dots'] = dot_actor
 
 
-def _make_bbox_face(region: str, bounds, up_axis: int) -> Optional[pv.PolyData]:
+def _make_bbox_face(region: str, bounds, up_axis: int) -> pv.PolyData | None:
     xmin, xmax, ymin, ymax, zmin, zmax = bounds
     mins = [xmin, ymin, zmin]
     maxs = [xmax, ymax, zmax]

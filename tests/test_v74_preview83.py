@@ -1,5 +1,7 @@
-import numpy as np
 from types import SimpleNamespace as NS
+
+import numpy as np
+
 from app.factory.v74_transfer_efficiency import candidate_key
 
 BOUNDS=np.array([[0.,0.,0.],[10.,10.,10.]])

@@ -1,9 +1,12 @@
 """Qt regression checks; run with the application's installed dependencies."""
 import os
+
 os.environ.setdefault('QT_QPA_PLATFORM','offscreen')
 import pytest
 from PySide6.QtWidgets import QApplication
-from app.ui.view_settings_dialog import ViewSettingsDialog, DEFAULTS
+
+from app.ui.view_settings_dialog import DEFAULTS, ViewSettingsDialog
+
 
 @pytest.fixture(scope='module')
 def qapp():

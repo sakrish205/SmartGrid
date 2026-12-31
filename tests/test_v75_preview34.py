@@ -1,8 +1,11 @@
-import numpy as np
+from dataclasses import dataclass, replace
 from types import SimpleNamespace
-from dataclasses import dataclass,replace
+
+import numpy as np
+
 from app.meshflow.local_recovery import insertion_connections
 from app.meshflow.transition_planner import plan_transitions
+
 
 @dataclass
 class Stroke:

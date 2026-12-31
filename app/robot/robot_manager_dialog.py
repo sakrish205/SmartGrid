@@ -1,13 +1,25 @@
 """Single Robot Settings dialog; legacy profiles are migrated only on Save."""
 from __future__ import annotations
-from PySide6.QtWidgets import (
-    QDialog, QVBoxLayout, QGroupBox,
-    QDialogButtonBox, QFormLayout, QDoubleSpinBox, QSpinBox,
-    QMessageBox, QPushButton,
-)
 
 from dataclasses import replace
-from app.robot.robot_profile import RobotProfile, get_active_profile, save_single_settings
+
+from PySide6.QtWidgets import (
+    QDialog,
+    QDialogButtonBox,
+    QDoubleSpinBox,
+    QFormLayout,
+    QGroupBox,
+    QMessageBox,
+    QPushButton,
+    QSpinBox,
+    QVBoxLayout,
+)
+
+from app.robot.robot_profile import (
+    RobotProfile,
+    get_active_profile,
+    save_single_settings,
+)
 
 _DIALOG_CSS = (
     'QDialog{background:#ffffff;}'

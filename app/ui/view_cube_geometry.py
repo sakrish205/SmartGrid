@@ -1,6 +1,7 @@
 """Pure geometry for the camera-only orientation cube."""
 import numpy as np
 
+
 def region_labels(up_axis=2):
     fwd, right = (up_axis+1)%3, (up_axis+2)%3
     return {(up_axis,1): 'TOP', (up_axis,-1): 'BOTTOM',

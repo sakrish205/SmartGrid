@@ -1,11 +1,16 @@
 """Mesh Flow Phase 4 exit-gate tests: F25/F32-F35 orientation utilities."""
 from __future__ import annotations
+
 import numpy as np
 import pytest
 from scipy.spatial.transform import Rotation
 
 from app.export.olp_export import _get_tcp_orientation
-from app.path.orientation_frames import angular_difference, area_weighted_normal, build_rotation_matrix
+from app.path.orientation_frames import (
+    angular_difference,
+    area_weighted_normal,
+    build_rotation_matrix,
+)
 
 
 class _FakePass:

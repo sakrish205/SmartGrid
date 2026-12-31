@@ -15,12 +15,16 @@ non-L/J move types (circular/C moves). Upgrade path: extend _MOTION_RE if a
 future sample uses them.
 """
 from __future__ import annotations
+
 import re
 
 import numpy as np
 
 from app.reference.reference_model import (
-    ProcessState, ReferenceFrameType, ReferenceProgram, ReferenceWaypoint,
+    ProcessState,
+    ReferenceFrameType,
+    ReferenceProgram,
+    ReferenceWaypoint,
 )
 
 _POS_BLOCK_RE = re.compile(

@@ -1,7 +1,9 @@
-import numpy as np
-import pytest
 from dataclasses import replace
 from types import SimpleNamespace
+
+import numpy as np
+import pytest
+
 from app.animation.demo_surface import demo_first_hits, sample_poses
 from app.animation.timeline import Segment, Timeline, frame
 

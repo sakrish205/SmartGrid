@@ -1,27 +1,30 @@
 """Single source of truth: wraps MeshData and the current region classification."""
 from __future__ import annotations
+
 from typing import Optional
+
 import numpy as np
+
 from app.mesh.loader import load_mesh
-from app.mesh.preprocessor import preprocess, MeshData
+from app.mesh.preprocessor import MeshData, preprocess
 from app.mesh.regions import classify_regions
 
 
 class MeshModel:
     def __init__(self) -> None:
-        self._data: Optional[MeshData] = None
-        self._regions: Optional[dict[str, np.ndarray]] = None
+        self._data: MeshData | None = None
+        self._regions: dict[str, np.ndarray] | None = None
 
     @property
     def is_loaded(self) -> bool:
         return self._data is not None
 
     @property
-    def data(self) -> Optional[MeshData]:
+    def data(self) -> MeshData | None:
         return self._data
 
     @property
-    def regions(self) -> Optional[dict[str, np.ndarray]]:
+    def regions(self) -> dict[str, np.ndarray] | None:
         return self._regions
 
     def load(self, filepath: str, up_axis: int = 2) -> MeshData:

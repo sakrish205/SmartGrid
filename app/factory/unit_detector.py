@@ -3,11 +3,13 @@
 STEP source evidence is advisory; the existing OCC kernel is the conversion
  authority. Only explicitly assigned, supported length units are reported.
 """
-from dataclasses import dataclass
-from pathlib import Path
 import re
 import struct
+from dataclasses import dataclass
+from pathlib import Path
+
 import numpy as np
+
 from .units import SOURCE_UNITS
 
 
@@ -28,8 +30,8 @@ ALIASES={
     'in':'in','inch':'in','inches':'in','ft':'ft','foot':'ft','feet':'ft',
 }
 # Require an explicit metadata key; never interpret arbitrary filenames/comments.
-_DECL=re.compile(r'(?<![\w])(?:source[ _-]+units?|length[ _-]+units?|scale[ _-]+units?|units?)\s*[:=]\s*([a-zµμ]+)(?![\w])',re.I)
-_STEP_ENTITY=re.compile(rb'^\s*#(\d+)\s*=\s*(.*?)\s*$',re.S)
+_DECL=re.compile(r'(?<![\w])(?:source[ _-]+units?|length[ _-]+units?|scale[ _-]+units?|units?)\s*[:=]\s*([a-zµμ]+)(?![\w])',re.IGNORECASE)
+_STEP_ENTITY=re.compile(rb'^\s*#(\d+)\s*=\s*(.*?)\s*$',re.DOTALL)
 _STEP_TOKEN=re.compile(rb"'|/\*|\*/|;")
 _SI=re.compile(rb'SI_UNIT\s*\(\s*(\$|\.[A-Z]+\.)\s*,\s*\.METRE\.\s*\)')
 _CONVERSION=re.compile(rb"CONVERSION_BASED_UNIT\s*\(\s*'([^']+)'\s*,\s*#(\d+)\s*\)")
@@ -119,7 +121,7 @@ def _step_metadata(path,cancelled):
     for statement in _step_statements(path,cancelled):
         if statement is None:incomplete=True;continue
         # Comments are legal between tokens; remove them only after splitting.
-        statement=re.sub(rb'/\*.*?\*/',b' ',statement,flags=re.S)
+        statement=re.sub(rb'/\*.*?\*/',b' ',statement,flags=re.DOTALL)
         match=_STEP_ENTITY.fullmatch(statement)
         if match is None:continue
         key=int(match[1]);entity=match[2].upper()

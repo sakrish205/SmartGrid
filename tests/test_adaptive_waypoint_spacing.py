@@ -2,7 +2,12 @@
 import numpy as np
 import pytest
 import trimesh
-from app.path.adaptive_refinement import resample_adaptive_pass, generate_improved_adaptive_route, classify_adaptive_regions
+
+from app.path.adaptive_refinement import (
+    classify_adaptive_regions,
+    generate_improved_adaptive_route,
+    resample_adaptive_pass,
+)
 
 
 @pytest.mark.parametrize('spacing',[25,50,100,200])

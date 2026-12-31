@@ -1,11 +1,20 @@
 """Qt tests; run in the application's existing PySide6/PyVista environment."""
 import os
+
 os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
 import pytest
-from PySide6.QtWidgets import QApplication, QDialogButtonBox, QDoubleSpinBox, QSpinBox, QListWidget
+from PySide6.QtWidgets import (
+    QApplication,
+    QDialogButtonBox,
+    QDoubleSpinBox,
+    QListWidget,
+    QSpinBox,
+)
+
 from app.robot import robot_profile as rp
 from app.robot.robot_manager_dialog import RobotSettingsDialog
-from app.ui.view_settings_dialog import ViewSettingsDialog, DEFAULTS
+from app.ui.view_settings_dialog import DEFAULTS, ViewSettingsDialog
+
 
 @pytest.fixture(scope='module')
 def qapp():
@@ -55,6 +64,7 @@ def test_view_settings_adds_marker_defaults_to_old_settings_and_restores_cancel(
 
 def test_marker_colours_update_existing_actors_without_recolouring_path(qapp):
     from types import SimpleNamespace
+
     from app.ui.viewer import MeshViewer
     class Prop:
         def __init__(self, color): self.color=color
@@ -112,6 +122,7 @@ def test_view_categories_preserve_all_controls_and_expand(qapp):
 
 def test_standoff_remains_and_no_fixed_waypoint_controls(qapp):
     from PySide6.QtWidgets import QGridLayout
+
     from app.ui.ribbon import SmartRibbon
     ribbon=SmartRibbon()
     grid=ribbon._waypoints_group.findChild(QGridLayout)
@@ -205,6 +216,7 @@ def test_olp_dialog_preserves_saved_speed_choice(qapp):
 def test_stl_export_dialog_defaults_persistence_and_cancel(qapp, tmp_path):
     from PySide6.QtCore import QSettings
     from PySide6.QtWidgets import QComboBox
+
     from app.ui.stl_export_dialog import StlExportDialog, load_stl_export_options
     settings = QSettings(str(tmp_path / 'stl.ini'), QSettings.Format.IniFormat)
     # Legacy settings must not override the newly requested defaults.
@@ -238,6 +250,7 @@ def test_stl_export_dialog_defaults_persistence_and_cancel(qapp, tmp_path):
 
 def test_stl_export_options_invalid_settings_fallback(qapp, tmp_path):
     from PySide6.QtCore import QSettings
+
     from app.ui.stl_export_dialog import load_stl_export_options
     settings = QSettings(str(tmp_path / 'stl.ini'), QSettings.Format.IniFormat)
     for invalid in ('bad', 'nan', 'inf', -1, 0, 1001):

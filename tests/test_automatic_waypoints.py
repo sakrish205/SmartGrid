@@ -1,20 +1,30 @@
 """Automatic trajectories, chain salvage, region assembly and neutral export."""
-from collections import Counter
-from itertools import permutations, product
 import csv
 import json
+from collections import Counter
+from itertools import permutations, product
+
 import numpy as np
 import pytest
 import trimesh
-from app.path.adaptive_refinement import (FirstSurface, classify_adaptive_regions,
-    generate_improved_adaptive_route, resample_adaptive_pass)
-from app.path.conform_refinement import (generate_improved_conform_route,
-    merge_improved_conform_routes, _validated_runs, _region_sequence)
-from app.path.bbox_generator import generate_bbox_route
-from app.path.automatic_clearance import detect_automatic_clearance
-from app.path.path_model import PaintPass, PaintRoute, Connection, GenerationParams
+
 from app.export.csv_export import export_route_csv
 from app.export.json_export import export_route_json
+from app.path.adaptive_refinement import (
+    FirstSurface,
+    classify_adaptive_regions,
+    generate_improved_adaptive_route,
+    resample_adaptive_pass,
+)
+from app.path.automatic_clearance import detect_automatic_clearance
+from app.path.bbox_generator import generate_bbox_route
+from app.path.conform_refinement import (
+    _region_sequence,
+    _validated_runs,
+    generate_improved_conform_route,
+    merge_improved_conform_routes,
+)
+from app.path.path_model import Connection, GenerationParams, PaintPass, PaintRoute
 
 
 @pytest.mark.parametrize('pitch',[50,100,200])

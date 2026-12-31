@@ -1,8 +1,10 @@
 """Detach review/mount workers from live geometry and renderer objects."""
 from dataclasses import fields, is_dataclass, replace
 from types import SimpleNamespace
+
 import numpy as np
-from .c1_state import immutable_array, geometry_key
+
+from .c1_state import geometry_key, immutable_array
 
 
 def detached(value):

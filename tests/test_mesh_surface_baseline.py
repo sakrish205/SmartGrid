@@ -5,6 +5,7 @@ rename/rewrite touches anything. Phase 8 of the plan must reproduce these exact
 values after the rename to prove it introduced no behavior change.
 """
 from __future__ import annotations
+
 import json
 import os
 

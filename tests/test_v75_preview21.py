@@ -1,5 +1,7 @@
 import numpy as np
+
 from app.path.surface_spacing import redistribute_lanes, supplement_lanes
+
 
 def test_redistribution_flat():
     b=np.array([50.,150.,250.]);n=np.array([0.,0.,1.]);s=np.array([1.,0.,0.])
@@ -27,8 +29,10 @@ def test_meshflow_uniform_candidate_pitch():
     assert meshflow_candidate_pitch([n],n,s,100.)==100.
 
 
-import pytest
 from types import SimpleNamespace
+
+import pytest
+
 
 @pytest.mark.parametrize('excluded', [(), [], np.array([], dtype=int), [2]])
 def test_exclusion_summary_indices_and_area(monkeypatch, excluded):

@@ -1,7 +1,8 @@
 """C2.4 display identity and opt-in computation progress."""
 import re
-from contextvars import ContextVar
 from contextlib import contextmanager
+from contextvars import ContextVar
+
 _progress=ContextVar("c24_progress",default=None)
 
 def display_name(workspace,model):

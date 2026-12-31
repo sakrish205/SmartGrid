@@ -7,8 +7,9 @@ The pad is a watertight extrusion of this exact piecewise-linear surface.
 Every source triangle crossing the column is screened against the cap.
 This is virtual geometry, not a structural design or a load rating.
 """
-from dataclasses import dataclass
 from collections import OrderedDict
+from dataclasses import dataclass
+
 import numpy as np
 
 
@@ -299,8 +300,9 @@ def adaptive_fixture(model,T,fixture,cancelled=lambda:False,analysis=None):
     interpret the unchanged original fixture as successful adaptation.
     """
     from dataclasses import replace
-    from .mounting import Part,box_part,side_vector,tapered_adapter
     from itertools import combinations
+
+    from .mounting import Part, box_part, side_vector, tapered_adapter
     spec=fixture.spec; mesh=model.geometry.trimesh_mesh
     # Manual triangle or dimensions retain their existing semantics. The
     # worker rejects unsafe conventional proposals instead of overriding them.
@@ -527,7 +529,7 @@ def adaptive_assembly_issues(fixture,tolerance=1e-6):
                 or phi[2]<=plo[2] or np.any(plo[:2]<lo[:2]-tol) or np.any(phi[:2]>hi[:2]+tol)):
             issues.append('Adaptive post dimensions or base connection changed')
         # Check the full box rather than relying only on the bounding width.
-        from .mounting import box_part,tapered_adapter
+        from .mounting import box_part, tapered_adapter
         try:
             box=box_part('post',(plo+phi)/2,phi-plo)
             if (post.vertices.shape!=box.vertices.shape or

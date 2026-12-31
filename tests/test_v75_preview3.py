@@ -1,5 +1,7 @@
 import numpy as np
+
 from app.meshflow.coverage_recovery import recovery_positions
+
 
 def test_recovery_preserves_original_stations_and_budget():
     base=np.array([25.,75.,125.,175.]); low=np.array([0.,100.]); high=np.array([100.,200.]); n=np.array([[0.,0.,1.],[0.,0.,1.]])

@@ -3,11 +3,14 @@ No home positions or robot configuration are invented. Transfers are certified
 relative to at least one outward direction along each complete segment.
 """
 from dataclasses import replace
+
 import numpy as np
-from app.path.path_model import PaintRoute, Connection, MotionSegmentKind, ProcessState
+
+from app.path.path_model import Connection, MotionSegmentKind, PaintRoute, ProcessState
+
+from .core_generator import _arc_length, _generate
 from .geometry import Geometry, unit
-from .core_generator import _generate, _arc_length
-from .overlap_resolver import unique_strokes, find_conflict
+from .overlap_resolver import find_conflict, unique_strokes
 
 
 def _transfer(a,b,n,m,g,c):
@@ -109,11 +112,12 @@ def generate_global_route(mesh_data,regions,lane_pitch_strategy,explicit_pitch_m
     if all(a is b for a,b in zip(references,routes)):
         return _assemble(routes.copy(),geom,seen,standoff_mm,start)
     baseline=_assemble(references.copy(),geom,seen,standoff_mm,start)
-    from app.path.r5_pattern import better_route
-    from app.path.r5_conform_planner import NewMotionGuard
-    from app.robot.robot_profile import get_active_profile
     from app.path.face_grid_coverage import estimate_meshflow_coverage
+    from app.path.r5_conform_planner import NewMotionGuard
+    from app.path.r5_pattern import better_route
     from app.path.surface_hybrid import compare_reports
+    from app.robot.robot_profile import get_active_profile
+
     from .lane_planner import resolve_lane_pitch
     profile=mesh_data._factory_profile if hasattr(mesh_data,"_factory_profile") else get_active_profile()
     clearance=profile.nozzle_radius_mm if profile else 0.
@@ -154,7 +158,7 @@ def _assemble(routes,geom,seen,standoff_mm,start):
         # bounded additional *verified* transfer is strictly shorter.
         from .verified_region_order import choose_verified_transfer
         endpoints=[r.passes[0].points[0] for r in routes]
-        def certified_transfer(k):
+        def certified_transfer(k, last=last, prev=prev):
             entry=routes[k].passes[0]
             t0=perf_counter()
             geom.checkpoint(f"transfer {order[-1].region_id} -> {routes[k].region_id}")

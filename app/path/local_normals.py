@@ -8,6 +8,7 @@ Adapted from:
     (https://github.com/Woomessi/Boundary-Fitting-Approach)
 """
 from __future__ import annotations
+
 import numpy as np
 import trimesh
 import trimesh.proximity as _prox

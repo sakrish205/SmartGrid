@@ -1,11 +1,23 @@
 from dataclasses import dataclass, replace
 from types import SimpleNamespace as NS
+
 import numpy as np
 import pytest
 import trimesh
-from app.factory.c1_state import StateManager, RouteState, fingerprint, immutable_array
-from app.factory.c2_routes import REGIONS, Repository, Job, Segment, Result, world_segments, freeze_routes, capture
+
+from app.factory.c1_state import RouteState, StateManager, fingerprint, immutable_array
+from app.factory.c2_routes import (
+    REGIONS,
+    Job,
+    Repository,
+    Result,
+    Segment,
+    capture,
+    freeze_routes,
+    world_segments,
+)
 from app.factory.c2_snapshots import copy_models, detached, rebind_mount
+
 
 @dataclass
 class Settings:
@@ -235,7 +247,7 @@ def test_c21_progressive_stale_after_mutation(repo):
 
 
 def test_c21_batch_cache_key_and_reinstance(repo):
-    from app.factory.c2_routes import local_cache_key,reinstance,validate_result
+    from app.factory.c2_routes import local_cache_key, reinstance, validate_result
     t,j=repo.begin(repo.state.workspace.models,None)
     first,second=j
     T=np.eye(4); T[:3,3]=[100.,0.,0.]

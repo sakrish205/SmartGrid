@@ -3,6 +3,7 @@ import ast
 from pathlib import Path
 from types import SimpleNamespace as NS
 from unittest.mock import Mock
+
 import pytest
 
 ROOT = Path(__file__).resolve().parents[1]

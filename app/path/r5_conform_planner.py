@@ -7,14 +7,22 @@ are independently checked against the actual GUI coverage mask. This is an
 experimental geometric planner, not robot certification.
 """
 from __future__ import annotations
+
 from collections import Counter
 from copy import copy
 from dataclasses import replace
+
 import numpy as np
-from app.path.path_model import Connection
+
 from app.path.local_normals import build_tcp_frames
-from app.path.r5_pattern import choose_positions, placement_valid, better_route, RouteScorer
+from app.path.path_model import Connection
 from app.path.r5_coverage import FootprintWitness, keeps_gui_samples
+from app.path.r5_pattern import (
+    RouteScorer,
+    better_route,
+    choose_positions,
+    placement_valid,
+)
 
 
 def _length(p):return float(np.linalg.norm(np.diff(p.points,axis=0),axis=1).sum())
@@ -80,10 +88,18 @@ def _same_ends(a,b):
 
 def adapt_conform(base,args,locator,max_angle):
     from app.path import conform_refinement as conform
-    from app.path.adaptive_refinement import exterior_side_candidates,exterior_normals,adaptive_surface_basis,visible_coverage_faces,classify_adaptive_regions
+    from app.path.adaptive_refinement import (
+        adaptive_surface_basis,
+        classify_adaptive_regions,
+        exterior_normals,
+        exterior_side_candidates,
+        visible_coverage_faces,
+    )
     from app.path.face_grid_coverage import estimate_coverage
-    from app.path.r5_zones import _locally_supported,fixed_end_zone_order
-    from app.path.generation_service import active_generation_profile as get_active_profile
+    from app.path.generation_service import (
+        active_generation_profile as get_active_profile,
+    )
+    from app.path.r5_zones import _locally_supported, fixed_end_zone_order
     region,faces,mesh,up,width,offset,spacing,h,direction=args
     records=getattr(base,'_r5_lane_records',[])
     if not 2<=len(records)<=32 or not 2<=len(base.passes)<=128:return base

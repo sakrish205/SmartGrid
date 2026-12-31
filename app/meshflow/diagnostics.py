@@ -1,6 +1,8 @@
 """Viewer diagnostics. Sampled geometric reach is NOT coating coverage."""
-from dataclasses import dataclass,field,asdict
+from dataclasses import asdict, dataclass, field
+
 import numpy as np
+
 
 @dataclass
 class GenerationDiagnostics:

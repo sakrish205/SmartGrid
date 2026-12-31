@@ -3,17 +3,21 @@ The host PaintPass, Connection, PaintRoute and entry signature are unchanged.
 All geometry operates in the host's already-normalized millimetre coordinates.
 """
 from __future__ import annotations
+
 import logging
 from time import perf_counter
+
 import numpy as np
+
 from app.mesh.preprocessor import MeshData
-from app.path.path_model import MeshFlowRegion, PaintPass, PaintRoute, ProcessState
 from app.meshflow.open_decisions import LanePitchStrategy
 from app.path import local_normals as _local_normals
-from . import direction_estimator,lane_planner,surface_intersector,transition_planner
-from .geometry import Geometry,unit
+from app.path.path_model import MeshFlowRegion, PaintPass, PaintRoute, ProcessState
+
+from . import direction_estimator, lane_planner, surface_intersector, transition_planner
 from .curve_conditioner import fit_external_linear_path
-from .diagnostics import GenerationDiagnostics,estimate_sampled_reach
+from .diagnostics import GenerationDiagnostics, estimate_sampled_reach
+from .geometry import Geometry, unit
 from .sequence_optimizer import order_lane_groups
 
 log=logging.getLogger(__name__)
@@ -86,10 +90,11 @@ def _generate_raster(mesh_data,region,lane_pitch_strategy,explicit_pitch_mm,wayp
 def _generate_reference(mesh_data,region,lane_pitch_strategy,explicit_pitch_mm,waypoint_spacing_mm=0.,user_direction=None,standoff_mm=0.,geometry=None):
     """V6 first; one bounded alternative on the same frame if geometry needs it."""
     from copy import copy
-    from app.path.r5_pattern import better_route
-    from app.path.r5_coverage import keeps_gui_samples
+
     from app.path.face_grid_coverage import estimate_coverage
     from app.path.r5_conform_planner import NewMotionGuard
+    from app.path.r5_coverage import keeps_gui_samples
+    from app.path.r5_pattern import better_route
     from app.robot.robot_profile import get_active_profile
     mesh=mesh_data.trimesh_mesh
     geom=geometry if geometry is not None else Geometry(mesh)
@@ -271,7 +276,7 @@ def _generate_once(mesh_data,region,lane_pitch_strategy,explicit_pitch_mm,waypoi
     diag.direct_air_distance_selected=travel(ordered)
     # Try a bounded set of raster-consistent traversal orders when a connector
     # fails. All accepted strokes are preserved; no unsafe fallback.
-    from .overlap_resolver import unique_strokes, find_conflict
+    from .overlap_resolver import find_conflict, unique_strokes
     alternatives=[ordered, simple]
     if user_direction is None:
         alternatives.extend([serpentine(True),serpentine(False)])

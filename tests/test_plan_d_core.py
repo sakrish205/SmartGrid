@@ -1,16 +1,18 @@
-from contextlib import closing
 import json
 import sqlite3
+from contextlib import closing
 from dataclasses import replace
-from uuid import uuid4
 from pathlib import Path
+from uuid import uuid4
 from zipfile import ZipFile
+
 import numpy as np
 import pytest
-from app.project import store
-from app.project.actions import ActionState
+
 from app.export import factory_adapter as ex
 from app.factory.c22_transfers import Transfer
+from app.project import store
+from app.project.actions import ActionState
 from tests.test_factory_c2_routes import repo, result
 
 

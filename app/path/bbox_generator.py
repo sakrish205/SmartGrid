@@ -4,9 +4,11 @@ One call = one direction (horizontal OR vertical).
 For crosshatch, the caller makes two calls and gets two separate routes.
 """
 from __future__ import annotations
+
 import numpy as np
-from app.path.path_model import PaintPass, Connection, PaintRoute
-from app.path.resampler import resample_arc, prune_collinear
+
+from app.path.path_model import Connection, PaintPass, PaintRoute
+from app.path.resampler import prune_collinear, resample_arc
 
 
 def generate_bbox_route(

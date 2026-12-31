@@ -1,13 +1,14 @@
 """C2.1 lifecycle and existing clearance integration contracts."""
-from types import SimpleNamespace as NS
 from pathlib import Path
+from types import SimpleNamespace as NS
+
 import numpy as np
 import pytest
 
 
 def test_c21_last_remove_unlocks_and_preserves_settings():
-    from app.factory.workspace import Workspace,Workpiece
     from app.factory.validation import Status
+    from app.factory.workspace import Workpiece, Workspace
     w=Workspace(); w.global_settings.pitch_mm=73.
     geometry=NS(bbox_min=np.zeros(3),bbox_max=np.ones(3),up_axis=2)
     a=Workpiece('a','a',geometry); b=Workpiece('b','b',geometry)
@@ -21,9 +22,9 @@ def test_c21_last_remove_unlocks_and_preserves_settings():
 
 
 def test_c21_existing_clearance_blocks_connector(monkeypatch):
-    from app.path.generation_service import checked_preview_routes
-    from app.path.path_model import PaintRoute,Connection
     import app.path.automatic_clearance as clearance
+    from app.path.generation_service import checked_preview_routes
+    from app.path.path_model import Connection, PaintRoute
     points=np.array([[0.,0.,0.],[1.,0.,0.]])
     c=Connection(0,0,1,points,True)
     route=PaintRoute('TOP',[],[c],'mm',100.,0,1.)
@@ -53,7 +54,8 @@ def test_c21_native_sidebar_collapse_resize_and_restore(tmp_path,monkeypatch):
     global _QAPP
     monkeypatch.setenv('QT_QPA_PLATFORM','offscreen')
     from PySide6.QtCore import QSettings
-    from PySide6.QtWidgets import QApplication,QWidget,QHBoxLayout,QPushButton
+    from PySide6.QtWidgets import QApplication, QHBoxLayout, QPushButton, QWidget
+
     from app.factory.c21_sidebars import SidebarLayout
     _QAPP=QApplication.instance() or QApplication([])
     host=QWidget(); host.resize(1200,650)

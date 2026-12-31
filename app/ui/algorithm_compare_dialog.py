@@ -3,10 +3,20 @@ from __future__ import annotations
 
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QColor
-from PySide6.QtWidgets import (QDialog, QVBoxLayout, QLabel, QTableWidget,
-    QTableWidgetItem, QPushButton, QHBoxLayout, QFileDialog, QMessageBox, QApplication)
+from PySide6.QtWidgets import (
+    QApplication,
+    QDialog,
+    QFileDialog,
+    QHBoxLayout,
+    QLabel,
+    QMessageBox,
+    QPushButton,
+    QTableWidget,
+    QTableWidgetItem,
+    QVBoxLayout,
+)
 
-from app.path.algorithm_comparison import MODES, FIELDS, assess, csv_text, format_value
+from app.path.algorithm_comparison import FIELDS, MODES, assess, csv_text, format_value
 
 
 def show_comparison_dialog(parent, stored):
@@ -57,7 +67,8 @@ def show_comparison_dialog(parent, stored):
     layout.addWidget(warnings)
     buttons = QHBoxLayout()
     def copy_table():
-        import csv, io
+        import csv
+        import io
         text = csv_text(records)
         src = csv.reader(io.StringIO(text))
         QApplication.clipboard().setText('\n'.join('\t'.join(row) for row in src))

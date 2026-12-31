@@ -1,10 +1,11 @@
 """Robot profile data model and JSON persistence."""
 from __future__ import annotations
-import json
 
-from dataclasses import dataclass, asdict, field
+import json
+from dataclasses import asdict, dataclass, field
 from pathlib import Path
-from app.spray_speed import DEFAULT_SPRAY_SPEED_MMPS, DEFAULT_SPRAY_SPEED_MMPM
+
+from app.spray_speed import DEFAULT_SPRAY_SPEED_MMPM, DEFAULT_SPRAY_SPEED_MMPS
 
 
 @dataclass
@@ -98,8 +99,8 @@ def save_single_settings(profile: RobotProfile) -> None:
     import math
     import os
     import tempfile
-    from datetime import datetime
     from dataclasses import replace
+    from datetime import datetime
     profile = replace(profile, name='Robot Settings')
     values = (profile.tcp_spray_speed_mmps, profile.approach_speed_mmps, profile.max_orientation_change_deg,
               profile.standoff_min_mm, profile.standoff_optimal_mm,

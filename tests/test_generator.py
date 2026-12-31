@@ -1,16 +1,22 @@
 """End-to-end: region → route → verify points lie on mesh surface."""
+import os
+import sys
+
 import numpy as np
 import pytest
-import sys, os
+
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..'))
 
 import trimesh
 import trimesh.proximity
+
 from app.mesh.preprocessor import preprocess
 from app.mesh.regions import classify_regions
+from app.path.conform_refinement import (
+    generate_improved_conform_route as generate_conform_route,
+)
 from app.path.generator import generate_route
-from app.path.conform_refinement import generate_improved_conform_route as generate_conform_route
-from app.path.local_normals import interpolate_normals, build_tcp_frames
+from app.path.local_normals import build_tcp_frames, interpolate_normals
 
 
 def test_generate_returns_paint_route(unit_box_mesh):

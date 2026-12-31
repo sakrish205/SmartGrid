@@ -3,11 +3,12 @@ import numpy as np
 import pytest
 import trimesh
 from scipy.spatial.transform import Rotation
+
 from app.factory.contact_geometry import ContactAnalysis
-from app.factory.mounting import MountSpec
 from app.factory.mount_search import prepare_preview_mounts
+from app.factory.mounting import MountSpec
 from app.factory.validation import validate_model
-from tests.test_factory_layout import workspace,configure
+from tests.test_factory_layout import configure, workspace
 
 
 def test_index_matches_brute_force():

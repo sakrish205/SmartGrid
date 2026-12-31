@@ -6,6 +6,7 @@ separate diagnostic/display geometry in topology.py.
 """
 from collections import defaultdict
 from fractions import Fraction
+
 import numpy as np
 
 

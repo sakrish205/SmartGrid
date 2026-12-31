@@ -7,17 +7,24 @@ from dataclasses import replace
 import numpy as np
 import pytest
 
-from app.spray_speed import (
-    DEFAULT_SPRAY_SPEED_MMPS, DEFAULT_SPRAY_SPEED_MMPM,
-    compute_dynamic_speeds, spray_speed_mmpm,
-)
-from app.robot import robot_profile as rp
-from app.path.path_model import GenerationParams
 from app.export.csv_export import export_route_csv
 from app.export.json_export import export_route_json
 from app.export.olp_export import (
-    export_abb_rapid, export_fanuc_ls, export_durr,
-    export_vc, export_delmia_apt, export_gcode, export_robodk,
+    export_abb_rapid,
+    export_delmia_apt,
+    export_durr,
+    export_fanuc_ls,
+    export_gcode,
+    export_robodk,
+    export_vc,
+)
+from app.path.path_model import GenerationParams
+from app.robot import robot_profile as rp
+from app.spray_speed import (
+    DEFAULT_SPRAY_SPEED_MMPM,
+    DEFAULT_SPRAY_SPEED_MMPS,
+    compute_dynamic_speeds,
+    spray_speed_mmpm,
 )
 from tests.test_olp_export import sample_route
 

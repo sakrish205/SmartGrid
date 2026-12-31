@@ -8,8 +8,9 @@ import numpy as np
 import trimesh
 from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import connected_components
+
+from .boundary_repair import diagnose_near_seams, repair_exact_seams
 from .topology_report import ComponentTopology, TopologyReport
-from .boundary_repair import repair_exact_seams, diagnose_near_seams
 
 
 def _check(cancelled):

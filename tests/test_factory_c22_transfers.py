@@ -1,11 +1,18 @@
 """C2.2 physical snapshot, transfer and queued-publication regressions."""
 from pathlib import Path
 from types import SimpleNamespace as NS
+
 import numpy as np
 import pytest
 import trimesh
-from app.factory.c22_transfers import capture_cell, CellGeometry, plan_transfers, route_identity
+
 from app.factory.c1_state import immutable_array
+from app.factory.c22_transfers import (
+    CellGeometry,
+    capture_cell,
+    plan_transfers,
+    route_identity,
+)
 
 
 def body(mid, x=0., visible=True, mesh=None):
@@ -137,8 +144,9 @@ _QAPP=None
 def test_qt_worker_waits_for_gui_publication(monkeypatch):
     global _QAPP
     monkeypatch.setenv('QT_QPA_PLATFORM','offscreen')
-    from PySide6.QtCore import QObject,QEventLoop,QTimer,Qt
-    from PySide6.QtWidgets import QApplication,QWidget,QVBoxLayout
+    from PySide6.QtCore import QEventLoop, QObject, Qt, QTimer
+    from PySide6.QtWidgets import QApplication, QVBoxLayout, QWidget
+
     from app.factory import c2_gui
     from app.robot import robot_profile
     _QAPP=QApplication.instance() or QApplication([])

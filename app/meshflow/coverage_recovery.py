@@ -1,6 +1,8 @@
 """Bounded additive station recovery; existing raster and motion gates remain authoritative."""
-import numpy as np
 from copy import copy
+
+import numpy as np
+
 
 def recovery_positions(base, low, high, normals, axis, cross, pitch, missed, weights):
     from app.path.surface_hybrid import transverse_lanes
@@ -25,9 +27,10 @@ def recovery_positions(base, low, high, normals, axis, cross, pitch, missed, wei
 
 def improve_whole_lanes(base,data,region,strategy,explicit,spacing,direction,h,geom,generate):
     from app.path.face_grid_coverage import estimate_coverage
-    from app.path.surface_hybrid import compare_reports
     from app.path.r5_conform_planner import NewMotionGuard
+    from app.path.surface_hybrid import compare_reports
     from app.robot.robot_profile import get_active_profile
+
     from .lane_planner import resolve_lane_pitch
     mesh=data.trimesh_mesh
     if spacing!=0 or direction is not None or not getattr(region,'_meshflow_named_region',False) or len(mesh.faces)>500000:return base

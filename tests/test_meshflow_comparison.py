@@ -5,6 +5,7 @@ confirmed) and traversal-direction consistency (auto-checked) are both
 established — never asserted by construction.
 """
 from __future__ import annotations
+
 import os
 
 import numpy as np
@@ -12,7 +13,12 @@ import pytest
 
 from app.meshflow.comparison import CorrespondenceConfidence, compare_to_reference
 from app.path.path_model import PaintPass, PaintRoute
-from app.reference.reference_model import ProcessState, ReferenceFrameType, ReferenceProgram, ReferenceWaypoint
+from app.reference.reference_model import (
+    ProcessState,
+    ReferenceFrameType,
+    ReferenceProgram,
+    ReferenceWaypoint,
+)
 
 _ABB_PATH = os.path.join(os.path.dirname(__file__), '..', 'olp review details', 'Exercise_2.mod')
 

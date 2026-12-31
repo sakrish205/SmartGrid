@@ -9,6 +9,7 @@ fast and isolated from viewer/mesh-loading machinery; _MeshFlowWorker itself
 is stubbed so no real region/route generation runs.
 """
 from __future__ import annotations
+
 import os
 import types
 
@@ -18,7 +19,7 @@ import pytest
 from PySide6.QtWidgets import QApplication, QMessageBox, QWidget
 
 import app.main_window as main_window_module
-from app.main_window import MainWindow, _ALL_REGIONS
+from app.main_window import _ALL_REGIONS, MainWindow
 
 
 @pytest.fixture(scope='module')
@@ -48,7 +49,7 @@ class _FakeViewer:
 
 class _FakeWorker:
     """Stand-in for _MeshFlowWorker: captures constructor args, never runs."""
-    instances: list['_FakeWorker'] = []
+    instances: list[_FakeWorker] = []
 
     def __init__(self, mesh_data, selected_region_ids, spray_mm, waypoint_spacing_mm=0.0, standoff_mm=0.0):
         self.selected_region_ids = selected_region_ids

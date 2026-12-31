@@ -1,12 +1,29 @@
 """V7.5.0-preview.2.2 numerical, topology and acceptance contracts."""
 from types import SimpleNamespace as NS
+
 import numpy as np
 import pytest
 import trimesh
-from app.path.surface_hybrid import (transverse_metric,metric_arc,transverse_lanes,
-    meshflow_transverse_pitch,bounded_repair_positions,compare_reports,hybrid_guard,choose_lanes)
-from app.path.surface_domains import (closed_outward_faces,connected_allowed,group_domains,
-    ids_array,propagate_domains,accepted_pairs,plan_named_domains)
+
+from app.path.surface_domains import (
+    accepted_pairs,
+    closed_outward_faces,
+    connected_allowed,
+    group_domains,
+    ids_array,
+    plan_named_domains,
+    propagate_domains,
+)
+from app.path.surface_hybrid import (
+    bounded_repair_positions,
+    choose_lanes,
+    compare_reports,
+    hybrid_guard,
+    meshflow_transverse_pitch,
+    metric_arc,
+    transverse_lanes,
+    transverse_metric,
+)
 
 
 def test_compound_slope_transverse_metric():
@@ -115,7 +132,8 @@ def test_domain_metadata_preserves_canonical_anchor():
 
 @pytest.mark.parametrize('loss',[True,False])
 def test_hybrid_public_guard_preserves_reference(monkeypatch,loss):
-    from app.path import adaptive_refinement as a,face_grid_coverage as c
+    from app.path import adaptive_refinement as a
+    from app.path import face_grid_coverage as c
     monkeypatch.setattr(a,'visible_coverage_faces',lambda mesh,pairs,up:np.array([0]))
     monkeypatch.setattr(a,'exterior_normals',lambda mesh:np.array([[0.,0.,1.]]))
     # Real lane-family math, controlled independent coverage witness outcomes.
@@ -141,7 +159,8 @@ def test_hybrid_public_guard_preserves_reference(monkeypatch,loss):
 
 
 def test_named_plan_preserves_mounting_exclusion(monkeypatch):
-    from app.path import adaptive_refinement as a,face_grid_generator as f
+    from app.path import adaptive_refinement as a
+    from app.path import face_grid_generator as f
     mesh=trimesh.creation.box()
     monkeypatch.setattr(a,'exterior_normals',lambda mesh:mesh.face_normals)
     monkeypatch.setattr(a,'exterior_side_candidates',lambda mesh,name,ids,up:np.asarray(ids,dtype=int))
@@ -152,7 +171,7 @@ def test_named_plan_preserves_mounting_exclusion(monkeypatch):
 
 
 def test_frozen_frame_matches_exact_domain_and_resets():
-    from app.path.surface_domains import frame_scope,planning_frame
+    from app.path.surface_domains import frame_scope, planning_frame
     mesh=object();ids=np.array([0,2,5]);frame=(np.eye(3)[2],np.eye(3)[0],np.eye(3)[1])
     assert planning_frame(mesh,'LEFT',ids) is None
     with frame_scope(mesh,[('LEFT',ids,frame)]):
@@ -183,8 +202,12 @@ def test_target_pitch_proxy_flat_and_gun_off():
 
 @pytest.mark.parametrize('mode',['Adaptive','Conform'])
 def test_real_generator_preserves_compound_slope_reference(mode):
-    from app.path.adaptive_refinement import (classify_adaptive_regions,visible_coverage_faces,
-        exterior_normals,generate_improved_adaptive_route)
+    from app.path.adaptive_refinement import (
+        classify_adaptive_regions,
+        exterior_normals,
+        generate_improved_adaptive_route,
+        visible_coverage_faces,
+    )
     from app.path.conform_refinement import generate_improved_conform_route
     from app.path.face_grid_coverage import estimate_coverage
     from app.path.surface_hybrid import lane_policy

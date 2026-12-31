@@ -1,7 +1,10 @@
+from types import SimpleNamespace as NS
+
 import numpy as np
 import trimesh
-from types import SimpleNamespace as NS
+
 from app.path.face_grid_coverage import estimate_coverage
+
 
 def test_masked_candidate_matches_full_hits():
     mesh=trimesh.creation.box(extents=[100,100,100]).subdivide().subdivide()

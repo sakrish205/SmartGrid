@@ -1,5 +1,6 @@
 """Pure screen-space helpers for the compact ViewCube overlay."""
 from __future__ import annotations
+
 import math
 
 

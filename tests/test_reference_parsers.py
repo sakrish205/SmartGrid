@@ -5,6 +5,7 @@ committed) — these tests skip gracefully wherever it isn't present locally,
 rather than depending on it being checked in.
 """
 from __future__ import annotations
+
 import os
 
 import pytest

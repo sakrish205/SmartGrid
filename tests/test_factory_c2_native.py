@@ -1,9 +1,11 @@
 """Real existing engines: mandatory Windows acceptance, no mocked generators."""
 from dataclasses import replace
 from types import SimpleNamespace as NS
+
 import numpy as np
 import pytest
 import trimesh
+
 from app.factory.c2_routes import capture, generate, validate_result
 from app.factory.workspace import PaintSettings
 from app.robot.robot_profile import RobotProfile
@@ -39,8 +41,8 @@ def test_native_cancel_before_generation():
 
 @pytest.mark.parametrize('excluded_top',[False,True])
 def test_native_contact_ray(excluded_top):
-    from app.factory.c2_routes import Segment, contact_check
     from app.factory.c1_state import immutable_array
+    from app.factory.c2_routes import Segment, contact_check
     mesh=trimesh.creation.box(extents=[300.,400.,500.]); ids=tuple(np.flatnonzero(mesh.face_normals[:,2]>(.9))) if excluded_top else tuple(np.flatnonzero(mesh.face_normals[:,2]<(-.9)))
     j=job('Adaptive',['TOP'],ids)
     points=immutable_array(np.array([[-50.,0.,400.],[50.,0.,400.]])); n=immutable_array(np.tile([0.,0.,1.],(2,1))); t=immutable_array(np.tile([1.,0.,0.],(2,1)))
@@ -78,8 +80,8 @@ def test_c21_standard_factory_single_region_equivalence(mode):
 
 
 def test_c21_unresolved_ray_is_diagnostic_not_contact_proof():
-    from app.factory.c2_routes import Segment,contact_check
     from app.factory.c1_state import immutable_array
+    from app.factory.c2_routes import Segment, contact_check
     mesh=trimesh.creation.box(extents=[300.,400.,500.]); j=job('Adaptive',['TOP'],(0,))
     points=immutable_array(np.array([[5000.,0.,400.],[5010.,0.,400.]]))
     n=immutable_array(np.tile([0.,0.,1.],(2,1))); t=immutable_array(np.tile([1.,0.,0.],(2,1)))

@@ -1,12 +1,15 @@
 """Tests for trimesh plane intersection + region filtering."""
+import os
+import sys
+
 import numpy as np
 import pytest
-import sys, os
+
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..'))
 
 from app.mesh.preprocessor import preprocess
 from app.mesh.regions import classify_regions
-from app.path.slicer import slice_region, compute_slice_config
+from app.path.slicer import compute_slice_config, slice_region
 
 
 def test_slice_returns_none_when_plane_misses(unit_box_mesh):

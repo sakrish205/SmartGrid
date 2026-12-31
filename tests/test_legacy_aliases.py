@@ -1,10 +1,15 @@
 """Mesh Flow Phase 8 exit-gate tests: the rename mechanism's safe default,
 and that it never breaks loading an existing project."""
 from __future__ import annotations
+
 import pytest
 
-import app.meshflow.legacy_aliases as legacy_aliases
-from app.meshflow.legacy_aliases import RenamePolicy, display_label_for, resolve_path_mode_for_load
+from app.meshflow import legacy_aliases
+from app.meshflow.legacy_aliases import (
+    RenamePolicy,
+    display_label_for,
+    resolve_path_mode_for_load,
+)
 from app.meshflow.open_decisions import OpenDecisionBlocked
 
 

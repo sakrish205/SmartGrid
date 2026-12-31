@@ -6,6 +6,7 @@ validated path is strictly shorter. No path geometry or safety decision is
 created here; this only selects between safe routes.
 """
 from __future__ import annotations
+
 import numpy as np
 
 

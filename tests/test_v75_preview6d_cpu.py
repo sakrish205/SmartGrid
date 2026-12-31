@@ -1,11 +1,12 @@
 """Preview.6D: exact coverage witness equivalence, plus CPU scheduling guards."""
 import importlib.util
 from pathlib import Path
+
 import numpy as np
 import pytest
 from scipy.spatial import cKDTree
 
-from app.path.coverage_candidates import compatible_hits, _workers
+from app.path.coverage_candidates import _workers, compatible_hits
 
 
 def exact_reference(tree, ns, pts, normals, radius, unsigned):

@@ -6,7 +6,9 @@ no coarsening of the mesh. Mesh Flow keeps a uniform pitch; Conform may move
 individual slots within the original maximum pitch.
 """
 from __future__ import annotations
+
 import numpy as np
+
 from app.path.adaptive_refinement import projected_lane_support
 
 

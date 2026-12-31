@@ -1,9 +1,9 @@
 """Bundle existing exporters without changing their formats or Mesh Flow gates."""
-from pathlib import Path
-from tempfile import TemporaryDirectory
-from zipfile import ZipFile, ZIP_DEFLATED
 import json
 import os
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from zipfile import ZIP_DEFLATED, ZipFile
 
 OLP_FORMATS = {
     'abb_rapid': ('ABB_RAPID', '.mod', 'export_abb_rapid'),
@@ -20,9 +20,16 @@ OLP_FORMATS = {
 def blocked_reason(routes, mesh, key):
     if not any(getattr(r, '_meshflow_diagnostics', None) is not None for r in routes):
         return None
-    from app.meshflow.export_gate import ExportBlocked, _FORMAT_EXPORT_KIND, enforce_export_gate
+    from app.meshflow.export_gate import (
+        _FORMAT_EXPORT_KIND,
+        ExportBlocked,
+        enforce_export_gate,
+    )
     from app.meshflow.open_decisions import (
-        AcceptanceTolerances, OpenDecisionBlocked, ToolAxisConvention, tool_axis_convention_for,
+        AcceptanceTolerances,
+        OpenDecisionBlocked,
+        ToolAxisConvention,
+        tool_axis_convention_for,
     )
     if key != 'cad_dxf' and any(getattr(r, '_meshflow_pass_faces', None) is not None for r in routes):
         return 'Global Mesh Flow is preview-only until mixed-region tool and robot validation are certified.'
@@ -42,10 +49,10 @@ def blocked_reason(routes, mesh, key):
 def export_full_pack(routes, filepath, *, params=None, olp_params=None,
                      speeds_map=None, mesh=None, stl_options=None):
     """Write ZIP atomically; omit explicitly gated formats and report their reasons."""
+    from app.export import olp_export
     from app.export.csv_export import export_route_csv
     from app.export.json_export import export_route_json
     from app.export.mesh_export import export_route_mesh
-    from app.export import olp_export
     if not routes:
         raise ValueError('Generate a path first.')
     target = Path(filepath).absolute()

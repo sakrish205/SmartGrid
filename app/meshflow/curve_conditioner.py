@@ -1,7 +1,9 @@
 """Sparse piecewise-linear support fits with exact profile standoff bounds."""
 from __future__ import annotations
+
 import numpy as np
-from .geometry import Geometry,EPS,unit
+
+from .geometry import EPS, Geometry, unit
 
 
 def fit_external_linear_path(surface,outward,standoff,tolerance,geom):

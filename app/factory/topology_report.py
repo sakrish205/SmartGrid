@@ -1,5 +1,6 @@
 """Structured Factory topology results; original paint/contact triangles stay intact."""
 from dataclasses import dataclass, field
+
 import numpy as np
 
 

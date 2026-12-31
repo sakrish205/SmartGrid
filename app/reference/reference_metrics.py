@@ -7,6 +7,7 @@ arc-length utility, per F17's own implementation note ("resample by arc
 length before interpreting magnitude").
 """
 from __future__ import annotations
+
 from dataclasses import dataclass, field
 
 import numpy as np
@@ -14,8 +15,8 @@ from scipy.spatial.transform import Rotation
 
 from app.path.curvature_metrics import (
     approximate_curvature,
-    segment_directions,
     second_differences,
+    segment_directions,
     smoothness_penalty,
 )
 from app.path.segment_runs import (

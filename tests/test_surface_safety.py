@@ -1,5 +1,6 @@
 """Mesh Flow Phase 6 exit-gate tests: F57/F58 surface_safety utilities."""
 from __future__ import annotations
+
 import numpy as np
 import trimesh
 

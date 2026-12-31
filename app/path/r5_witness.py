@@ -5,12 +5,14 @@ fixed. A failed window is retained; holes are never spanned by new paint motion.
 This is sampled geometric validation, not robot certification.
 """
 from __future__ import annotations
+
 from copy import copy
 from dataclasses import replace
-import numpy as np
-from app.path.r5_math import run_stats
-from app.path.local_normals import build_tcp_frames
 
+import numpy as np
+
+from app.path.local_normals import build_tcp_frames
+from app.path.r5_math import run_stats
 
 
 def _unit(v):

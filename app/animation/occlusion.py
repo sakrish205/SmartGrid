@@ -1,11 +1,17 @@
 """Finite first-hit queries against all original triangles, including excluded faces."""
 import numpy as np
 
+
 class SurfaceLocator:
     def __init__(self, mesh):
-        from vtkmodules.vtkCommonCore import vtkPoints, mutable
-        from vtkmodules.vtkCommonDataModel import vtkPolyData, vtkCellArray, vtkStaticCellLocator, vtkGenericCell
         from vtkmodules.util.numpy_support import numpy_to_vtk, numpy_to_vtkIdTypeArray
+        from vtkmodules.vtkCommonCore import mutable, vtkPoints
+        from vtkmodules.vtkCommonDataModel import (
+            vtkCellArray,
+            vtkGenericCell,
+            vtkPolyData,
+            vtkStaticCellLocator,
+        )
         if hasattr(mesh, 'vertices') and hasattr(mesh, 'faces'):
             vertices=np.asarray(mesh.vertices,float); faces=np.asarray(mesh.faces,np.int64)
         else:

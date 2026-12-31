@@ -1,9 +1,11 @@
 from types import SimpleNamespace as NS
-import pytest
-from app.standard_state import generation_key, export_problem, export_token
-from app.factory.region_edits import selection_token, apply_region_edits
-from app.factory.workspace import Workspace, PaintSettings
+
 import numpy as np
+import pytest
+
+from app.factory.region_edits import apply_region_edits, selection_token
+from app.factory.workspace import PaintSettings, Workspace
+from app.standard_state import export_problem, export_token, generation_key
 
 
 def window():

@@ -3,17 +3,25 @@
 UI must supply current transfer records only, with existing RouteUI identity
 checks. This module never generates, optimizes or changes a path.
 """
-from dataclasses import dataclass, replace
-from pathlib import Path
-from tempfile import TemporaryDirectory
-from zipfile import ZipFile, ZIP_DEFLATED
 import csv
 import json
 import os
+from dataclasses import dataclass, replace
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from zipfile import ZIP_DEFLATED, ZipFile
+
 import numpy as np
-from app.factory.c2_routes import capture, validate_result, length
-from app.path.path_model import PaintPass, PaintRoute, Connection, MotionSegmentKind, ProcessState
+
 from app.export.full_pack import OLP_FORMATS
+from app.factory.c2_routes import capture, length, validate_result
+from app.path.path_model import (
+    Connection,
+    MotionSegmentKind,
+    PaintPass,
+    PaintRoute,
+    ProcessState,
+)
 
 ALLOWED = frozenset(('json','csv','stl','cad_dxf','full_pack'))
 BLOCK_REASON = 'Factory C2 geometric preview: robot execution / simulation format validation unavailable.'

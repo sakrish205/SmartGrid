@@ -26,7 +26,7 @@ def test_standard_help_has_no_release_or_legacy_mode_instructions():
     help_text = source[source.index('    def _show_help(self)'):source.index('    def _export_json(self)')]
     readme = (ROOT / 'README.md').read_text(encoding='utf-8')
     for text in (help_text, readme):
-        assert not re.search(r'\bV\d+(?:\.\d+)+\b', text, re.I)
+        assert not re.search(r'\bV\d+(?:\.\d+)+\b', text, re.IGNORECASE)
         assert 'Improved Adaptive' not in text
         assert 'Improved Conform' not in text
     assert 'Compare Algorithms' in help_text

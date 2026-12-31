@@ -5,6 +5,7 @@ No changes to eligibility, orientation, clearance or original mesh resolution.
 The cap limits candidate density, not a guarantee of geodesic pitch or coverage.
 """
 from __future__ import annotations
+
 import numpy as np
 
 

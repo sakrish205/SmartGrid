@@ -2,6 +2,7 @@
 import ast
 from pathlib import Path
 from types import SimpleNamespace
+
 import pytest
 
 REGIONS = {"TOP", "BOTTOM", "LEFT", "RIGHT", "FRONT", "REAR"}

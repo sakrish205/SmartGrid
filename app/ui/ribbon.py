@@ -1,5 +1,6 @@
 """SmartGrid — single-strip professional Ribbon bar."""
 from __future__ import annotations
+
 import os
 from typing import Optional
 
@@ -7,14 +8,25 @@ from typing import Optional
 # Mesh Flow implementation plan. Fully testable headlessly regardless of visibility.
 MESH_FLOW_UI_ENABLED = os.environ.get('SMARTGRID_MESH_FLOW_UI', '1') == '1'
 
-from PySide6.QtWidgets import (
-    QWidget, QHBoxLayout, QVBoxLayout, QGridLayout,
-    QLabel, QPushButton, QToolButton, QComboBox, QDoubleSpinBox,
-    QCheckBox, QRadioButton, QButtonGroup, QSizePolicy, QFrame,
-)
-from PySide6.QtCore import Signal, Qt, QSize, QByteArray
-from PySide6.QtGui import QIcon, QPixmap, QPainter, QFont
+from PySide6.QtCore import QByteArray, QSize, Qt, Signal
+from PySide6.QtGui import QFont, QIcon, QPainter, QPixmap
 from PySide6.QtSvg import QSvgRenderer
+from PySide6.QtWidgets import (
+    QButtonGroup,
+    QCheckBox,
+    QComboBox,
+    QDoubleSpinBox,
+    QFrame,
+    QGridLayout,
+    QHBoxLayout,
+    QLabel,
+    QPushButton,
+    QRadioButton,
+    QSizePolicy,
+    QToolButton,
+    QVBoxLayout,
+    QWidget,
+)
 
 from app.path.path_model import UNIT_TO_MM, PaintRoute
 
@@ -196,7 +208,7 @@ _STAT_VALUE_CSS = 'font-size:11px;font-family:"Segoe UI",Arial;color:#1f1f1f;fon
 # ---------------------------------------------------------------------------
 
 class _Group(QWidget):
-    def __init__(self, title: str, parent: Optional[QWidget] = None) -> None:
+    def __init__(self, title: str, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Preferred)
 
@@ -240,7 +252,7 @@ class _Group(QWidget):
 
 class _VSep(QFrame):
     """Vertical separator between groups."""
-    def __init__(self, parent: Optional[QWidget] = None) -> None:
+    def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self.setFrameShape(QFrame.Shape.VLine)
         self.setFixedWidth(1)
@@ -285,7 +297,7 @@ def _danger_btn(label: str, icon: QIcon) -> QToolButton:
     return b
 
 
-def _small_btn(label: str, icon: Optional[QIcon] = None) -> QToolButton:
+def _small_btn(label: str, icon: QIcon | None = None) -> QToolButton:
     b = QToolButton()
     if icon:
         b.setIcon(icon)
@@ -335,7 +347,7 @@ class SmartRibbon(QWidget):
     path_mode_changed   = Signal()
     generation_inputs_changed = Signal()
 
-    def __init__(self, parent: Optional[QWidget] = None) -> None:
+    def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self.setMinimumHeight(RIBBON_H)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Minimum)
@@ -822,7 +834,7 @@ class SmartRibbon(QWidget):
     def get_spray_width_mm(self) -> float:
         return self._pitch_spin.value() * UNIT_TO_MM.get(self._current_unit, 1.0)
 
-    def get_v_width_mm(self) -> Optional[float]:
+    def get_v_width_mm(self) -> float | None:
         return None   # vertical direction not exposed
 
     def get_direction(self) -> str:

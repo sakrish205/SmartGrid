@@ -1,5 +1,6 @@
 """Deterministic Factory layout. Pure numeric; no Qt or renderer dependencies."""
 from dataclasses import dataclass
+
 import numpy as np
 
 
@@ -122,6 +123,7 @@ def _grid_plan_uncached(sizes, config=LayoutConfig()):
 # Full unrounded float64 footprint bytes and every relevant layout parameter
 # are part of the key; cached mutable arrays are NEVER returned by reference.
 from functools import lru_cache
+
 
 @lru_cache(maxsize=12)
 def _grid_plan_cached(raw_sizes, n, layout_key):

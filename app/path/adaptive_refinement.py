@@ -1,10 +1,17 @@
 """Opt-in Adaptive H/V grid refinement; original generators remain untouched."""
 from __future__ import annotations
+
 import numpy as np
 import trimesh
-from app.path.face_grid_generator import _resolve_face_map, _get_basis_faces, _compute_surface_basis
-from app.path.path_model import PaintPass, Connection, PaintRoute
-from app.path.resampler import resample_arc, rdp_simplify
+
+from app.path.face_grid_generator import (
+    _compute_surface_basis,
+    _get_basis_faces,
+    _resolve_face_map,
+)
+from app.path.path_model import Connection, PaintPass, PaintRoute
+from app.path.resampler import rdp_simplify, resample_arc
+
 
 def classify_adaptive_regions(mesh, up_axis):
     """Original normal/position score, with forward-only eligibility and no discarded valid faces."""
@@ -27,10 +34,15 @@ def classify_adaptive_regions(mesh, up_axis):
 class FirstSurface:
     """Reuse one VTK spatial index for all named sides in a generation."""
     def __init__(self, mesh):
-        from vtkmodules.vtkCommonCore import vtkPoints
-        from vtkmodules.vtkCommonDataModel import vtkPolyData, vtkCellArray, vtkStaticCellLocator, vtkGenericCell
-        from vtkmodules.util.numpy_support import numpy_to_vtk, numpy_to_vtkIdTypeArray
         import vtkmodules.vtkCommonCore as core
+        from vtkmodules.util.numpy_support import numpy_to_vtk, numpy_to_vtkIdTypeArray
+        from vtkmodules.vtkCommonCore import vtkPoints
+        from vtkmodules.vtkCommonDataModel import (
+            vtkCellArray,
+            vtkGenericCell,
+            vtkPolyData,
+            vtkStaticCellLocator,
+        )
         pts = vtkPoints(); pts.SetData(numpy_to_vtk(np.ascontiguousarray(mesh.vertices, dtype=float),deep=True))
         cells=vtkCellArray(); cells.SetData(numpy_to_vtkIdTypeArray(np.arange(0,3*(len(mesh.faces)+1),3,dtype=np.int64),deep=True), numpy_to_vtkIdTypeArray(np.ascontiguousarray(mesh.faces.ravel(),dtype=np.int64),deep=True))
         self.poly=vtkPolyData(); self.poly.SetPoints(pts); self.poly.SetPolys(cells)
@@ -118,6 +130,7 @@ def _side_hit_allowed(axis, sign, point, open_shell, midpoint):
 
 
 from app.path.generation_cache import cached_visible_faces, scoped_first_surface
+
 
 @cached_visible_faces
 def visible_coverage_faces(mesh, regions, up_axis):
@@ -265,6 +278,7 @@ def compensated_lane_positions(lo, hi, pitch, along_lo, along_hi, sample_normal,
 
 from app.path.surface_hybrid import hybrid_guard
 
+
 @hybrid_guard('Adaptive')
 def generate_improved_adaptive_route(
     region: str,
@@ -277,7 +291,7 @@ def generate_improved_adaptive_route(
     standoff_mm: float = 0.0,
     direction: str = 'horizontal',
     *, _locator=None,
-) -> tuple['PaintRoute', np.ndarray]:
+) -> tuple[PaintRoute, np.ndarray]:
     """Refine the original H×V grid with first-hit standoff and visible anchors.
 
     Returns a rectangular H/V grid with NaN at invalid targets. Existing straight

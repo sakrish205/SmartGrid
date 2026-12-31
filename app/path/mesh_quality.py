@@ -12,6 +12,7 @@ path_model.MeshQualityReport.planning_time_budget_mm uses; it is never the sole
 safety authority — Phase 6's check against the true original mesh always is.
 """
 from __future__ import annotations
+
 from dataclasses import dataclass
 
 import numpy as np

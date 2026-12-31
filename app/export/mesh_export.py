@@ -5,11 +5,11 @@ markers. These are visualization meshes, not a Boolean-unioned solid or a robot
 program. The original workpiece and all connector geometry are excluded.
 """
 from __future__ import annotations
-from app.export.transactions import transactional_export
 
 import numpy as np
 import trimesh
 
+from app.export.transactions import transactional_export
 from app.path.path_model import PaintRoute
 
 DEFAULT_PATH_DIAMETER_MM = 3.0

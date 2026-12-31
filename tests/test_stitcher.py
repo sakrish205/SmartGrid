@@ -1,7 +1,10 @@
 """Unit tests for segment stitching — must all pass before any other path work."""
+import os
+import sys
+
 import numpy as np
 import pytest
-import sys, os
+
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..'))
 
 from app.path.stitcher import stitch_segments

@@ -1,7 +1,8 @@
 import numpy as np
 from scipy.sparse import csr_matrix
+
 from app.animation.demo_surface import fill_local_gaps
-from app.factory.v74_exterior import upper_transfer, exterior_rank
+from app.factory.v74_exterior import exterior_rank, upper_transfer
 
 
 def test_gap_fill_requires_two_same_side_neighbours():
@@ -33,6 +34,7 @@ def test_upper_candidate_checks_every_segment():
 def test_preferred_transfer_keeps_existing_upper_route_and_refines_low():
     from dataclasses import dataclass
     from types import SimpleNamespace as NS
+
     from app.factory.v74_exterior import prefer_exterior
     @dataclass(frozen=True)
     class Transfer:

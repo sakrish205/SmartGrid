@@ -1,6 +1,7 @@
 """Pure guards for Standard generation and export lifecycle."""
-from app.factory.c1_state import fingerprint
 from enum import Enum
+
+from app.factory.c1_state import fingerprint
 
 
 class CheckStatus(str, Enum):

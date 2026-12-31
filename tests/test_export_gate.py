@@ -6,14 +6,24 @@ import numpy as np
 import pytest
 import trimesh
 
-from app.meshflow.export_gate import ExportBlocked, ExportKind, _FORMAT_EXPORT_KIND, enforce_export_gate
+from app.meshflow.export_gate import (
+    _FORMAT_EXPORT_KIND,
+    ExportBlocked,
+    ExportKind,
+    enforce_export_gate,
+)
 from app.meshflow.open_decisions import (
     ABB_TOOL_AXIS_CONVENTION,
     AcceptanceTolerances,
     ProcessConstraints,
     ToolAxisConvention,
 )
-from app.path.path_model import PaintPass, PaintRoute, RouteValidationReport, ValidationStatus
+from app.path.path_model import (
+    PaintPass,
+    PaintRoute,
+    RouteValidationReport,
+    ValidationStatus,
+)
 
 
 def _simple_route() -> PaintRoute:
@@ -85,7 +95,7 @@ def test_robot_executable_gate_accepts_verified_passed_report_only(monkeypatch):
 
 
 def test_geometric_preview_cannot_be_exported_as_executable():
-    from tests.test_safety_validator import _fixture, _configured
+    from tests.test_safety_validator import _configured, _fixture
     route, mesh = _fixture()
     tolerances, constraints = _configured()
     with pytest.raises(ExportBlocked) as exc:

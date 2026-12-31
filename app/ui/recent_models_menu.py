@@ -1,9 +1,18 @@
 """Windows-style side submenu for successfully imported models."""
 import os
 from collections import Counter
+
 from PySide6.QtCore import QSettings
 from PySide6.QtWidgets import QMenu
-from app.recent_models import clean_paths, ordered_paths, remember, toggle_pin, PIN_LIMIT, path_status
+
+from app.recent_models import (
+    PIN_LIMIT,
+    clean_paths,
+    ordered_paths,
+    path_status,
+    remember,
+    toggle_pin,
+)
 
 _PREFIX = 'recent_models/v1/'
 

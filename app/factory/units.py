@@ -1,5 +1,6 @@
 """Normalize Factory geometry once, before creating shared instance data."""
 from pathlib import Path
+
 import numpy as np
 
 SOURCE_UNITS={'um':0.001,'mm':1.,'cm':10.,'m':1000.,'in':25.4,'ft':304.8}

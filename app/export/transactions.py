@@ -1,10 +1,10 @@
 """Stage exports on the destination filesystem; restore companions on failure."""
-from functools import wraps
-from pathlib import Path
-from tempfile import mkdtemp
-from inspect import signature
 import os
 import shutil
+from functools import wraps
+from inspect import signature
+from pathlib import Path
+from tempfile import mkdtemp
 
 
 def transactional_export(*, companions=()):

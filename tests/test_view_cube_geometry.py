@@ -1,6 +1,8 @@
 import itertools
+
 import numpy as np
-from app.ui.view_cube_geometry import orientation, tiles, camera_basis
+
+from app.ui.view_cube_geometry import camera_basis, orientation, tiles
 
 
 def test_all_26_targets_and_orthogonal_view_up():

@@ -1,6 +1,7 @@
 """Additive local recovery. Legacy witnesses remain the acceptance contract."""
 from copy import copy
 from dataclasses import replace
+
 import numpy as np
 
 BARY=np.array([[1/3,1/3,1/3],[.8,.1,.1],[.1,.8,.1],[.1,.1,.8],[.45,.45,.1],[.45,.1,.45],[.1,.45,.45]])
@@ -85,15 +86,16 @@ def insertion_connections(previous, ordered, slot, mesh, region, pitch, geom, cl
 
 def recover_local(base,data,region,strategy,explicit,h,geom):
     from app.path.face_grid_coverage import estimate_coverage
+    from app.path.path_model import ProcessState
     from app.path.r5_conform_planner import NewMotionGuard
     from app.robot.robot_profile import get_active_profile
-    from .lane_planner import resolve_lane_pitch
-    from .surface_intersector import LaneSlicer,clip_chains_to_side
+
+    from .core_generator import _arc_length, _local_normals
     from .curve_conditioner import fit_external_linear_path
+    from .lane_planner import resolve_lane_pitch
     from .overlap_resolver import find_conflict
+    from .surface_intersector import LaneSlicer, clip_chains_to_side
     from .transition_planner import plan_transitions
-    from .core_generator import _local_normals,_arc_length
-    from app.path.path_model import ProcessState
     mesh=data.trimesh_mesh; pitch=resolve_lane_pitch(explicit,strategy)
     ids=np.unique(np.asarray(base._meshflow_selected_faces,dtype=np.int64));ids=ids[mesh.area_faces[ids]>1e-12]
     if not len(ids) or not base.passes or len(mesh.faces)>500000:return base

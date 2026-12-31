@@ -2,6 +2,7 @@
 import ast
 import re
 from pathlib import Path
+
 ROOT = Path(__file__).resolve().parents[1]
 
 
@@ -37,7 +38,7 @@ def test_closeout_standard_interface_contract():
     source = (ROOT / 'app/main_window.py').read_text(encoding='utf-8')
     help_text = source[source.index('    def _show_help(self)'):source.index('    def _export_json(self)')]
     for text in (help_text, (ROOT / 'README.md').read_text(encoding='utf-8')):
-        assert not re.search(r'\bV\d+(?:\.\d+)+\b', text, re.I)
+        assert not re.search(r'\bV\d+(?:\.\d+)+\b', text, re.IGNORECASE)
         assert 'Improved Adaptive' not in text
         assert 'Improved Conform' not in text
     assert 'Compare Algorithms' in help_text

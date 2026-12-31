@@ -1,18 +1,20 @@
 """Regression tests for Phase B2. Numeric/VTK and source contracts, no Qt required."""
+import ast
+import sys
 from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
-import ast
-import sys
+
 import numpy as np
 import pytest
 import trimesh
+
 from app.factory.layout import LayoutConfig, clearance_violations, group_bounds
 from app.factory.mounting import MountSpec, box_part
 from app.factory.units import SOURCE_UNITS, normalize_mesh_mm, source_unit_for
-from app.factory.validation import Status, validate_layout, validate_model, _pad_covered
+from app.factory.validation import Status, _pad_covered, validate_layout, validate_model
 from app.factory.workspace import Workspace
-from tests.test_factory_layout import geometry, workspace, configure
+from tests.test_factory_layout import configure, geometry, workspace
 
 
 @pytest.mark.parametrize('stand',['Pedestal','Dual post','Frame'])

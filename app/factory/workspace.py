@@ -1,11 +1,14 @@
 """GUI-independent instance state and deterministic preview positioning."""
 from dataclasses import dataclass, field, replace
-from uuid import uuid4
 from pathlib import Path
+from uuid import uuid4
+
 import numpy as np
+
+from .c1_state import StateManager
 from .layout import LayoutConfig, propose_transforms
 from .validation import Report, Status
-from .c1_state import StateManager
+
 
 @dataclass
 class PaintSettings:
@@ -471,7 +474,13 @@ class Workspace:
     def propose_manual(self, model_id, *, xy=None, steps=0):
         if self.layout_locked or not self.layout_config.manual or not self.layout_config.confirmed_mm:
             raise ValueError('Unlock positions and enable Custom arrangement')
-        from .manual_layout import rotated, translated, snap_centre, grid_reference, resolve_local_layout
+        from .manual_layout import (
+            grid_reference,
+            resolve_local_layout,
+            rotated,
+            snap_centre,
+            translated,
+        )
         model=self.get(model_id)
         if not model.visible: raise ValueError('Select a visible workpiece')
         candidate=rotated(model,steps)
@@ -495,9 +504,9 @@ class Workspace:
 
     def propose_unit_changes(self, replacements, *, revision=None, allow_layout_conflict=False):
         """Prepare all selected replacements against one workspace revision."""
-        from .units import source_unit_for
         from .layout import group_bounds, validate_floor
-        from .manual_layout import layout_problems, resolve_local_layout, expanded_grid
+        from .manual_layout import expanded_grid, layout_problems, resolve_local_layout
+        from .units import source_unit_for
         if revision is not None and revision != self.revision:
             raise ValueError('Workspace changed during source-unit processing')
         if not replacements or not set(replacements).issubset(self._models):
@@ -760,6 +769,7 @@ def parallel_fit(bounds, direction, up, aspect, margin=1.12):
 
 # C1: preserve legacy revision semantics and observe completed mutations.
 from functools import wraps as _c1_wraps
+
 
 def _c1_mutation(fn):
     @_c1_wraps(fn)

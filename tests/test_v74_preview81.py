@@ -1,7 +1,9 @@
-import numpy as np
 from types import SimpleNamespace as NS
-from app.factory.v74_exterior import meshflow_upper_search
+
+import numpy as np
+
 from app.animation.video import frame_times
+from app.factory.v74_exterior import meshflow_upper_search
 
 
 def test_early_upper_search_uses_all_directions_and_validates():

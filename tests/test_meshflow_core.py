@@ -3,6 +3,7 @@ and the minimal core generator. Mesh Surface's generate_route() is untouched by
 any of this — see tests/test_mesh_surface_baseline.py for that guarantee.
 """
 from __future__ import annotations
+
 import numpy as np
 import pytest
 import trimesh

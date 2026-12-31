@@ -2,13 +2,15 @@
 from pathlib import Path
 from types import SimpleNamespace as NS
 from unittest.mock import Mock
+
 import numpy as np
 import pytest
 import trimesh
-from app.mesh.loader import load_mesh
-from app.factory.units import normalize_mesh_mm, source_unit_for
+
 from app.factory.topology import analyze_mesh
-from app.factory.validation import Status, Report, Finding, preview_eligibility
+from app.factory.units import normalize_mesh_mm, source_unit_for
+from app.factory.validation import Finding, Report, Status, preview_eligibility
+from app.mesh.loader import load_mesh
 from tests.test_factory_b3_shutdown import method
 
 

@@ -1,9 +1,11 @@
+from types import SimpleNamespace
+
 import numpy as np
 import pytest
-from types import SimpleNamespace
+
 from app.animation.coverage import first_hits
-from app.animation.timeline import Segment, Timeline, frame
 from app.animation.preparation import local_cache_key
+from app.animation.timeline import Segment, Timeline, frame
 
 
 def scene():

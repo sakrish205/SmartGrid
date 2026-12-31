@@ -2,8 +2,8 @@
 
 No robot execution authority. Existing Standard exports remain unchanged.
 """
-from pathlib import Path
 import re
+from pathlib import Path
 from tempfile import TemporaryDirectory
 from uuid import uuid4
 
@@ -88,6 +88,7 @@ def request_identity(controller, scope, profile):
 
 def run(controller, key):
     from PySide6.QtWidgets import QFileDialog, QInputDialog, QMessageBox
+
     from app.robot.robot_profile import get_active_profile
     from app.ui.stl_export_dialog import load_stl_export_options
     parent = controller.window

@@ -7,6 +7,7 @@ from contextlib import contextmanager
 from contextvars import ContextVar
 from copy import copy
 from types import SimpleNamespace
+
 import numpy as np
 
 _UNSET = object()
@@ -65,7 +66,10 @@ def region_pairs(mesh, up, names, excluded=(), *, allow_empty=False):
 def generate_adaptive(mesh, up, names, pitch, offset, spacing, standoff, direction,
                       *, excluded=(), allow_empty=False, cancel=lambda: False,
                       _pairs_override=None, _optimize=True):
-    from app.path.adaptive_refinement import FirstSurface, generate_improved_adaptive_route
+    from app.path.adaptive_refinement import (
+        FirstSurface,
+        generate_improved_adaptive_route,
+    )
     from app.path.face_grid_generator import get_face_grid_plane_corners
     from app.ui.mesh_display_helpers import grid_sample_counts
     pairs, dropped = region_pairs(mesh, up, names, excluded, allow_empty=allow_empty)
@@ -123,6 +127,7 @@ def merge_adaptive(routes):
 
 from app.path.generation_cache import generation_cache, scoped_first_surface
 
+
 @generation_cache
 def generate_conform(mesh, up, pairs, pitch, offset, spacing, standoff, direction,
                      max_angle, *, profile=_UNSET, cancel=lambda: False, excluded=(), _optimize=True):
@@ -153,7 +158,10 @@ def generate_conform(mesh, up, pairs, pitch, offset, spacing, standoff, directio
 
 
 def merge_conform(routes):
-    from app.path.conform_refinement import merge_improved_conform_routes, conform_generation_summary
+    from app.path.conform_refinement import (
+        conform_generation_summary,
+        merge_improved_conform_routes,
+    )
     summary = conform_generation_summary(routes)
     if not routes or len(summary['empty_regions']) == len(routes):
         raise ValueError('No eligible Conform passes survived sampled clearance checks. Inspect the selected regions and standoff.')
@@ -165,9 +173,9 @@ def merge_conform(routes):
 
 def generate_meshflow(data, names, pitch, spacing, standoff, *, excluded=(),
                       profile=_UNSET, cancel=lambda: False, _optimize=True):
-    from app.meshflow.region_manager import build_regions
     from app.meshflow.global_route_planner import generate_global_route
     from app.meshflow.open_decisions import LanePitchStrategy
+    from app.meshflow.region_manager import build_regions
     from app.path.path_model import RegionConfidence
     check_cancel(cancel)
     names = sorted(set(names))
@@ -208,8 +216,11 @@ def original_region_ids(data, names):
 def estimate_route_coverage(mesh, ids, standoff, pitch, label, names, up, routes,
                             *, excluded=()):
     """Standard estimator selection and width semantics, with optional mounting mask."""
-    from app.path.face_grid_coverage import (estimate_coverage,
-        estimate_visible_adaptive_coverage, estimate_meshflow_coverage)
+    from app.path.face_grid_coverage import (
+        estimate_coverage,
+        estimate_meshflow_coverage,
+        estimate_visible_adaptive_coverage,
+    )
     if label in ('Adaptive', 'Conform'):
         kwargs = {'excluded_faces': excluded} if len(excluded) else {}
         report = estimate_visible_adaptive_coverage(mesh, ids, names, up, routes,

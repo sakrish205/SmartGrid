@@ -11,7 +11,9 @@ Open meshes     — auto-detected via mesh.is_watertight; falls back to closest_
 #           Replace with signed-distance field if performance matters on dense meshes.
 """
 from __future__ import annotations
+
 import logging
+
 import numpy as np
 import trimesh.proximity as _prox
 from trimesh import Trimesh
@@ -32,6 +34,7 @@ class _RobustDistances:
     """
     def __init__(self, mesh, geometry=None):
         from scipy.spatial import cKDTree
+
         from app.meshflow.geometry import Geometry
         self.g = geometry if geometry is not None else Geometry(mesh)
         vertices = np.asarray(mesh.vertices, float)[np.unique(mesh.faces)]

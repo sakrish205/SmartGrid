@@ -1,10 +1,12 @@
 import ast
 from pathlib import Path
+
 import numpy as np
 import pytest
 import trimesh
-from app.path.path_model import PaintPass, PaintRoute, Connection, ProcessState
+
 from app.path.face_grid_coverage import estimate_meshflow_coverage
+from app.path.path_model import Connection, PaintPass, PaintRoute, ProcessState
 
 
 def fixture():
@@ -59,9 +61,9 @@ def test_winding_independent_and_waypoint_density():
 def test_actual_meshflow_route():
     pytest.importorskip("pyvista")
     from app.mesh.preprocessor import preprocess
-    from app.meshflow.region_manager import build_regions
     from app.meshflow.global_route_planner import generate_global_route
     from app.meshflow.open_decisions import LanePitchStrategy
+    from app.meshflow.region_manager import build_regions
     mesh=trimesh.creation.box(extents=[200,300,100]).subdivide().subdivide()
     data=preprocess(mesh,'panel.stl',up_axis=2)
     r=generate_global_route(data,build_regions(data,['TOP']),LanePitchStrategy.EXPLICIT_SETTING,30.,standoff_mm=10.)

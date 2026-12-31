@@ -8,6 +8,7 @@ must do the same for STL/OBJ, since every path mode's standoff offset
 (app.path.local_normals) depends on face normals pointing the right way.
 """
 from __future__ import annotations
+
 import numpy as np
 import trimesh
 

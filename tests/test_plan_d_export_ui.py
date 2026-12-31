@@ -1,13 +1,15 @@
 """Plan D preview export integration, excluding Qt display (Windows smoke test separately)."""
 import ast
+import json
 from pathlib import Path
 from types import SimpleNamespace as NS
-import json
+
 import numpy as np
 import pytest
-from app.factory.c22_transfers import Transfer, route_identity
-from app.factory.d_export_ui import prepare_contexts, selected_ids, export_separate
+
 from app.export import factory_adapter as adapter
+from app.factory.c22_transfers import Transfer, route_identity
+from app.factory.d_export_ui import export_separate, prepare_contexts, selected_ids
 from app.robot.robot_profile import RobotProfile
 from tests.test_factory_c2_routes import repo
 from tests.test_plan_d_core import ready
@@ -75,9 +77,11 @@ def test_mode_menu_and_ribbon_wiring():
 
 def _native_ribbon_smoke():
     import tempfile
+
     from PySide6.QtCore import QSettings
     from PySide6.QtGui import QAction
-    from PySide6.QtWidgets import QApplication,QMainWindow,QWidget
+    from PySide6.QtWidgets import QApplication, QMainWindow, QWidget
+
     from app.factory.controller import FactoryController
     from app.ui.ribbon import SmartRibbon
     app=QApplication([])
@@ -98,8 +102,9 @@ def _native_ribbon_smoke():
                 button.click();assert events[-1]==key
                 host._factory_export_actions[key].trigger();assert events[-1]==key
             assert len(events)==10
-            from tests.test_factory_layout import geometry
             import trimesh
+
+            from tests.test_factory_layout import geometry
             models=c.workspace.make_instances('part.stl',geometry(trimesh.creation.box(extents=[100,100,100])),3)
             a,b,d=models
             for m in models: c.workspace.add(m)
@@ -126,7 +131,9 @@ def _native_ribbon_smoke():
 
 def test_native_factory_export_button_actions():
     pytest.importorskip('PySide6')
-    import os,subprocess,sys
+    import os
+    import subprocess
+    import sys
     env=os.environ.copy();env['QT_QPA_PLATFORM']='offscreen'
     run=subprocess.run([sys.executable,'-X','faulthandler','-c','from tests.test_plan_d_export_ui import _native_ribbon_smoke; _native_ribbon_smoke()'],cwd=ROOT,env=env,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True,errors='replace',timeout=90)
     assert run.returncode==0,run.stdout

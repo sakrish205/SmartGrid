@@ -2,10 +2,13 @@
 All distances are in the application's mesh coordinate units (expected mm).
 """
 from __future__ import annotations
+
 from collections import OrderedDict
 from time import perf_counter
+
 import numpy as np
 import trimesh
+
 from .spatial_index import SpatialIndex
 
 EPS = 1e-7

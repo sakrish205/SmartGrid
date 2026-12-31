@@ -4,13 +4,16 @@ Only sampled geometric coverage is compared. No paint thickness, continuous
 robot feasibility or execution clearance is certified by this module.
 """
 from __future__ import annotations
-from contextvars import ContextVar
+
+import inspect
 from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass, field
 from functools import wraps
-import inspect
+
 import numpy as np
-from app.path.surface_spacing import supplement_lanes, redistribute_lanes
+
+from app.path.surface_spacing import redistribute_lanes, supplement_lanes
 
 BARY=np.array([[1/3,1/3,1/3],[.8,.1,.1],[.1,.8,.1],[.1,.1,.8],
                [.45,.45,.1],[.45,.1,.45],[.1,.45,.45]])
@@ -209,7 +212,10 @@ def hybrid_guard(mode):
             if not trial.records:return proposed
             reference=run(LaneTrial(mode,'reference'))
             # Both generations used the same requested mask and actual source mesh.
-            from app.path.adaptive_refinement import visible_coverage_faces,exterior_normals
+            from app.path.adaptive_refinement import (
+                exterior_normals,
+                visible_coverage_faces,
+            )
             from app.path.face_grid_coverage import estimate_coverage
             ids=visible_coverage_faces(mesh,[(v['region'],v['face_indices'])],v['up_axis'])
             ids=np.unique(np.asarray(ids,dtype=np.intp));ids=ids[mesh.area_faces[ids]>1e-12]
@@ -288,7 +294,7 @@ def measure_target_pitch(route,h,pitch,cross):
         for u in np.linspace(lo,hi,count):
             left=[t for t in x if t[0][0]<=u<=t[0][-1]];right=[t for t in y if t[0][0]<=u<=t[0][-1]]
             if len(left)!=1 or len(right)!=1:ambiguous+=1;continue
-            def at(track):
+            def at(track, u=u):
                 grid,q,norm,tan=track;i=int(np.clip(np.searchsorted(grid,u,side='right')-1,0,len(grid)-2));f=(u-grid[i])/(grid[i+1]-grid[i]);return q[i]+f*(q[i+1]-q[i]),norm[i]+f*(norm[i+1]-norm[i]),tan[i]
             q1,n1,t1=at(left[0]);q2,n2,t2=at(right[0])
             if n1@n2<.5:ambiguous+=1;continue

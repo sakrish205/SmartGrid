@@ -6,6 +6,7 @@ Each becomes an explicit, swappable strategy point: exactly one real implementat
 OpenDecisionBlocked, naming which §12 bullet blocks it.
 """
 from __future__ import annotations
+
 from dataclasses import dataclass
 from enum import Enum
 

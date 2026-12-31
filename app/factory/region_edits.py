@@ -1,5 +1,6 @@
 """Apply only explicitly edited fields, after checking the original selection."""
 from dataclasses import dataclass
+
 from .c1_state import fingerprint
 
 

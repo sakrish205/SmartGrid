@@ -2,10 +2,12 @@
 import numpy as np
 import pytest
 import trimesh
-from app.factory.topology import analyze_mesh, _boundary_clusters, _small_caps
-from tests.test_factory_b54 import mount
+
+from app.factory.topology import _boundary_clusters, _small_caps, analyze_mesh
+from app.factory.validation import Status, validate_model
 from tests.test_factory_b52 import panel
-from app.factory.validation import validate_model, Status
+from tests.test_factory_b54 import mount
+
 
 @pytest.mark.parametrize('stand,count',[('Pedestal',1),('Dual post',2),('Frame',4)])
 def test_adaptive_support_width_floor(stand,count):

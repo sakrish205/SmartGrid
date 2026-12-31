@@ -5,6 +5,7 @@ outside ad hoc call sites (app.path.face_grid_generator._clip_inside) before
 this module.
 """
 from __future__ import annotations
+
 import numpy as np
 import trimesh
 import trimesh.proximity as _prox

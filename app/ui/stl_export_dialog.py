@@ -1,9 +1,20 @@
 """Persistent STL visualization settings, independent of export and robot settings."""
 import math
+
 from PySide6.QtCore import QSettings
-from PySide6.QtWidgets import (QDialog, QVBoxLayout, QFormLayout, QDoubleSpinBox,
-                               QLabel, QDialogButtonBox)
-from app.export.mesh_export import DEFAULT_PATH_DIAMETER_MM, DEFAULT_WAYPOINT_DIAMETER_MM
+from PySide6.QtWidgets import (
+    QDialog,
+    QDialogButtonBox,
+    QDoubleSpinBox,
+    QFormLayout,
+    QLabel,
+    QVBoxLayout,
+)
+
+from app.export.mesh_export import (
+    DEFAULT_PATH_DIAMETER_MM,
+    DEFAULT_WAYPOINT_DIAMETER_MM,
+)
 
 # Versioned keys intentionally start the revised defaults at 3/6 mm.
 _PREFIX = 'stl_export/v2/'

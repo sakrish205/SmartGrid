@@ -1,18 +1,20 @@
 """Regression for stabilization boundaries; no native GUI dependency."""
+import os
 from pathlib import Path
 from types import SimpleNamespace as NS
 from unittest.mock import Mock
-import os
+
 import pytest
+
 from app import standard_state
 from app.export.transactions import transactional_export
-from app.recent_models import path_status
-from app.factory.region_edits import selection_token, apply_region_edits
 from app.factory.d_export_ui import request_identity
-from tests.test_state_audit_guards import window
-from tests.test_plan_d_export_ui import controller
-from tests.test_factory_c2_routes import repo
+from app.factory.region_edits import apply_region_edits, selection_token
+from app.recent_models import path_status
 from tests.test_factory_b3_shutdown import method
+from tests.test_factory_c2_routes import repo
+from tests.test_plan_d_export_ui import controller
+from tests.test_state_audit_guards import window
 
 
 def test_stage_keeps_destination_on_writer_failure(tmp_path):
@@ -88,8 +90,9 @@ def test_factory_export_request_detects_route_or_profile_change(repo):
 
 
 def test_modal_region_edit_rejects_unversioned_change_and_invalid_name():
-    from app.factory.workspace import Workspace, PaintSettings
     import numpy as np
+
+    from app.factory.workspace import PaintSettings, Workspace
     w=Workspace(); g=NS(bbox_min=np.zeros(3),bbox_max=np.ones(3),up_axis=2)
     a,b=w.make_instances('part.stl',g,2,PaintSettings())
     for model in (a,b): w.add(model)

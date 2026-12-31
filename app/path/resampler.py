@@ -1,5 +1,6 @@
 """Polyline utilities: RDP simplification and uniform arc-length resampling."""
 from __future__ import annotations
+
 import numpy as np
 
 

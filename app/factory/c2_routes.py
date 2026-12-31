@@ -1,9 +1,11 @@
 """Independent geometric preview routes; no execution or export authority."""
 from dataclasses import dataclass, replace
-from types import SimpleNamespace
 from time import perf_counter
+from types import SimpleNamespace
+
 import numpy as np
-from .c1_state import immutable_array, fingerprint, RouteState
+
+from .c1_state import RouteState, fingerprint, immutable_array
 
 REGIONS = ('TOP','BOTTOM','FRONT','REAR','LEFT','RIGHT')
 
@@ -83,8 +85,9 @@ def capture(model, profile, key):
     pitch,h=float(s.pitch_mm),float(s.standoff_mm)
     if not np.isfinite([pitch,h]).all() or pitch<=0 or h<0: raise ValueError('Invalid pitch/standoff')
     if s.mode=='Mesh Flow' and h<=0: raise ValueError('Mesh Flow requires positive standoff')
-    from .workspace import rigid_matrix
     from app.spray_speed import DEFAULT_SPRAY_SPEED_MMPM
+
+    from .workspace import rigid_matrix
     speed=float(profile.tcp_spray_speed_mmps*60 if profile else DEFAULT_SPRAY_SPEED_MMPM)
     angle=float(profile.max_orientation_change_deg if profile else 15.)
     if not np.isfinite([speed,angle]).all() or speed<=0 or not 0<angle<=180: raise ValueError('Invalid process profile')
@@ -188,6 +191,7 @@ def contact_check(mesh,local,job,cancel=lambda:False, *, unresolved=None):
 
 def world_segments(segments,T):
     from dataclasses import replace
+
     from .workspace import rigid_matrix
     T=rigid_matrix(T)
     R,t=T[:3,:3],T[:3,3]
@@ -224,8 +228,10 @@ def reinstance(job,result):
 
 def generate(job,cancel=lambda:False):
     import trimesh
+
     from app.path import generation_service as engine
     from app.path.adaptive_refinement import classify_adaptive_regions
+
     from .c24_support import report as progress_report
     progress_report("Preparing geometry")
     start=perf_counter()

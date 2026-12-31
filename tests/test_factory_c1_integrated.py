@@ -1,8 +1,17 @@
 from dataclasses import dataclass, field
 from types import SimpleNamespace as NS
+
 import numpy as np
 import pytest
-from app.factory.c1_state import fingerprint, immutable_array, StateManager, RouteState, review_key
+
+from app.factory.c1_state import (
+    RouteState,
+    StateManager,
+    fingerprint,
+    immutable_array,
+    review_key,
+)
+
 
 @dataclass
 class Settings:

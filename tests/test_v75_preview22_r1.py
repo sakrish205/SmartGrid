@@ -1,4 +1,5 @@
 import numpy as np
+
 from app.path import generation_cache as gc
 from app.path.surface_domains import frame_scope
 
@@ -50,8 +51,9 @@ def test_cache_reset_after_exception():
 
 
 def test_model_actor_restored_without_coverage():
-    from app.ui.viewer import MeshViewer
     from types import SimpleNamespace
+
+    from app.ui.viewer import MeshViewer
     class Actor:
         def __init__(self):self.visible=False
         def SetVisibility(self,value):self.visible=value
@@ -70,8 +72,9 @@ def test_model_actor_restored_without_coverage():
 
 
 def test_mode_change_preserves_selection_and_clears_stale_route():
-    from app.main_window import MainWindow
     from types import SimpleNamespace
+
+    from app.main_window import MainWindow
     events=[];selected={'LEFT'}
     dummy=SimpleNamespace(_closing=False,_factory_active=False,_worker=None,_load_worker=None,
         _selected_regions=selected,_last_params=SimpleNamespace(path_mode='Adaptive'),

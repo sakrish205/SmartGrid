@@ -1,12 +1,14 @@
 """Sequential-only Factory refinement: real state contracts and GUI acceptance gates."""
+import sys
 from pathlib import Path
 from types import SimpleNamespace as NS
-import sys
+
 import numpy as np
 import pytest
+
 from app.factory.c22_transfers import CellGeometry, plan_pair
+from tests.test_factory_b51 import preview, selected_workspace
 from tests.test_factory_c22_transfers import route
-from tests.test_factory_b51 import selected_workspace, preview
 
 ROOT=Path(__file__).resolve().parents[1]
 
@@ -112,8 +114,16 @@ def test_arrow_geometry_follows_ordered_points_without_mutation():
 
 
 def _exercise_factory_settings_dialog(tmp_path,monkeypatch,app):
-    from PySide6.QtCore import QSettings,QTimer
-    from PySide6.QtWidgets import QApplication,QWidget,QDialogButtonBox,QCheckBox,QDoubleSpinBox,QMessageBox
+    from PySide6.QtCore import QSettings, QTimer
+    from PySide6.QtWidgets import (
+        QApplication,
+        QCheckBox,
+        QDialogButtonBox,
+        QDoubleSpinBox,
+        QMessageBox,
+        QWidget,
+    )
+
     from app.factory.controller import FactoryController
     from app.factory.layout import LayoutConfig
     window=QWidget(); window.show(); errors=[]; warnings=[]
@@ -163,6 +173,7 @@ def _exercise_factory_settings_dialog(tmp_path,monkeypatch,app):
 
 def _run_factory_settings_dialog_child(tmp_path):
     import gc
+
     from PySide6.QtCore import QCoreApplication, QEvent
     from PySide6.QtWidgets import QApplication
     from shiboken6 import delete, isValid
@@ -221,9 +232,11 @@ def test_real_exterior_router_three_mixed_obstacles(monkeypatch):
     # Exercise the exact existing routing function and physical cell predicates
     # without importing PyVista (required only by the full generation module).
     import ast
+
     import trimesh
-    from app.meshflow.geometry import unit
+
     from app.factory.c22_transfers import capture_cell, plan_transfers
+    from app.meshflow.geometry import unit
     from tests.test_factory_c22_transfers import body
     tree=ast.parse((ROOT/'app/meshflow/global_route_planner.py').read_text(encoding='utf-8'))
     node=next(n for n in tree.body if isinstance(n,ast.FunctionDef) and n.name=='_transfer')

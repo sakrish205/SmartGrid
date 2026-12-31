@@ -1,8 +1,11 @@
 from __future__ import annotations
+
 from dataclasses import dataclass, field
 from datetime import datetime
 from enum import Enum
+
 import numpy as np
+
 from app.spray_speed import DEFAULT_SPRAY_SPEED_MMPM
 
 UNIT_TO_MM: dict[str, float] = {
@@ -49,7 +52,7 @@ class PaintPass:
     # Adapted from Noether createTransform: B = cross(N, T_raw), tangent = cross(B, N)
     standoff_deviation_mm: float | None = None  # max |actual_dist_to_surface - nominal_standoff| for this pass
     # Mesh Flow Phase 5 — None = Mesh Surface behavior unchanged (R8). See ProcessState below.
-    process_state: 'ProcessState | None' = None
+    process_state: ProcessState | None = None
 
 
 @dataclass
@@ -62,11 +65,11 @@ class Connection:
     # Mesh Flow Phase 5 — default preserves the old is_air_move-only meaning (R8).
     # field(default_factory=...) instead of a plain class-level default so this
     # doesn't require MotionSegmentKind to be defined earlier in this module.
-    kind: 'MotionSegmentKind' = field(default_factory=lambda: MotionSegmentKind.LANE_CONNECTOR)
+    kind: MotionSegmentKind = field(default_factory=lambda: MotionSegmentKind.LANE_CONNECTOR)
     # None = Mesh Surface behavior unchanged. Added alongside .kind (not only on
     # PaintPass as first drafted) so a connector can carry its own gun-off state
     # explicitly rather than relying on the absence of a PaintPass's process_state.
-    process_state: 'ProcessState | None' = None
+    process_state: ProcessState | None = None
 
 
 @dataclass

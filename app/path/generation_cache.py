@@ -1,8 +1,9 @@
 """Exact, bounded, generation-local memoization; no geometric tolerance changes."""
+from collections import Counter, OrderedDict
 from contextvars import ContextVar
 from functools import wraps
 from time import perf_counter
-from collections import OrderedDict, Counter
+
 import numpy as np
 
 _state=ContextVar('smartgrid_v7522r1_cache',default=None)

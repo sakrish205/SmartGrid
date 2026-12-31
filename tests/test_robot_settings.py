@@ -1,6 +1,8 @@
 """single-settings persistence; isolated from the user's real configuration."""
 from dataclasses import replace
+
 import pytest
+
 from app.robot import robot_profile as rp
 
 

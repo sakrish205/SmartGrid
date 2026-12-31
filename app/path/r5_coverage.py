@@ -5,6 +5,7 @@ Per-stroke masks are a conservative planning proxy: the GUI queries the nearest
 mandatory. No physical paint or occlusion guarantee is implied.
 """
 from __future__ import annotations
+
 import numpy as np
 from scipy.spatial import cKDTree
 

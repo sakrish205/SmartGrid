@@ -1,14 +1,16 @@
 """Mesh Surface path generation: slice → stitch → boustrophedon."""
 from __future__ import annotations
+
 import logging
+
 import numpy as np
 
 _log = logging.getLogger(__name__)
 from app.mesh.preprocessor import MeshData
-from app.path.path_model import PaintPass, PaintRoute
+from app.path import connector as _connector
 from app.path import slicer as _slicer
 from app.path import stitcher as _stitcher
-from app.path import connector as _connector
+from app.path.path_model import PaintPass, PaintRoute
 from app.path.resampler import rdp_simplify, resample_arc
 
 _RDP_EPSILON       = 0.3    # mm — removes triangle discretisation jaggies
@@ -185,6 +187,7 @@ def generate_route(
 if __name__ == '__main__':
     # Self-check: box mesh, combined 5-face selection
     import trimesh as _tm
+
     from app.mesh.preprocessor import preprocess
     from app.mesh.regions import classify_regions
 

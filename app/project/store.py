@@ -4,14 +4,15 @@ Stores only validated JSON and content-addressed binary chunks. This layer does
 not deserialize application objects or grant route execution authority.
 """
 from __future__ import annotations
-from dataclasses import dataclass
-from pathlib import Path
+
 import hashlib
 import json
-import sqlite3
 import os
+import sqlite3
 import tempfile
 import uuid
+from dataclasses import dataclass
+from pathlib import Path
 
 APP_ID = 0x53475244
 SCHEMA = 1

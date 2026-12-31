@@ -14,12 +14,16 @@ are skipped with a parse_warning rather than guessed at. Upgrade path: a real
 tokenizer if later samples use control flow (IF/FOR/WHILE) inside a called proc.
 """
 from __future__ import annotations
+
 import re
 
 import numpy as np
 
 from app.reference.reference_model import (
-    ProcessState, ReferenceFrameType, ReferenceProgram, ReferenceWaypoint,
+    ProcessState,
+    ReferenceFrameType,
+    ReferenceProgram,
+    ReferenceWaypoint,
 )
 
 _TARGET_RE = re.compile(

@@ -1,7 +1,8 @@
 import numpy as np
 import pytest
+
 from app.animation.coverage import first_hits
-from app.animation.timeline import Segment,Timeline,frame
+from app.animation.timeline import Segment, Timeline, frame
 
 
 def test_cancel_before_surface_index():
@@ -13,7 +14,8 @@ def test_cancel_before_surface_index():
 
 def test_face_only_matches_sample_minimum(monkeypatch):
     from types import SimpleNamespace
-    import app.animation.occlusion as occlusion
+
+    from app.animation import occlusion
     class Locator:
         def __init__(self,mesh): pass
         def visible(self,*args): return True

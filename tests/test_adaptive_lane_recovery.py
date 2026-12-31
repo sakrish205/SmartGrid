@@ -2,7 +2,11 @@
 import numpy as np
 import pytest
 import trimesh
-from app.path.adaptive_refinement import generate_improved_adaptive_route, visible_coverage_faces
+
+from app.path.adaptive_refinement import (
+    generate_improved_adaptive_route,
+    visible_coverage_faces,
+)
 from app.path.face_grid_coverage import estimate_visible_adaptive_coverage
 
 

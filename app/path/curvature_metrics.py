@@ -5,6 +5,7 @@ drift. Behavior is unchanged from the Phase 2 originals; reference_metrics.py
 re-imports these names.
 """
 from __future__ import annotations
+
 import numpy as np
 
 from app.path.resampler import resample_arc

@@ -1,12 +1,17 @@
 """Mesh Flow Phase 4 exit-gate test: curve_conditioner's F22-bounded smoothing."""
 from __future__ import annotations
+
 import numpy as np
 import pytest
-from app.meshflow.geometry import Geometry
 import trimesh
 
 from app.meshflow.curve_conditioner import resample_and_smooth
-from app.path.curvature_metrics import approximate_curvature, curvature_change_penalty, smoothness_penalty
+from app.meshflow.geometry import Geometry
+from app.path.curvature_metrics import (
+    approximate_curvature,
+    curvature_change_penalty,
+    smoothness_penalty,
+)
 
 
 def test_resample_and_smooth_reduces_smoothness_penalty_on_noisy_zigzag():

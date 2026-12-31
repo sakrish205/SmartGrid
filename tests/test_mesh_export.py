@@ -1,11 +1,12 @@
 """Unit tests for the Export Mesh mode (app/export/mesh_export.py)."""
 from __future__ import annotations
+
 import numpy as np
 import pytest
 import trimesh
 
-from app.path.path_model import PaintRoute, PaintPass, Connection
 from app.export.mesh_export import export_route_mesh
+from app.path.path_model import Connection, PaintPass, PaintRoute
 
 
 @pytest.fixture

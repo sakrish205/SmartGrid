@@ -3,7 +3,9 @@ Never switch to the opposite side solely to obtain more visible triangles.
 Named-axis mapping is supplied by the host face mask, not guessed from names.
 """
 from __future__ import annotations
+
 import numpy as np
+
 from .geometry import unit
 
 

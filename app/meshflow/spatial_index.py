@@ -1,6 +1,7 @@
 """Dependency-free, conservative triangle AABB hierarchy, built once per run."""
 import numpy as np
 
+
 class SpatialIndex:
     def __init__(self, lo, hi, leaf_size=32):
         self.lo=lo; self.hi=hi; self.centers=(lo+hi)*.5; self.nodes=[]

@@ -1,10 +1,11 @@
 """Capture current Standard or Factory paths without editing them."""
 import numpy as np
+
 from .timeline import Segment, Timeline, frame, transit
 
 
 def profile():
-    from app.robot.robot_profile import get_active_profile, RobotProfile
+    from app.robot.robot_profile import RobotProfile, get_active_profile
     return get_active_profile() or RobotProfile('Preview defaults')
 
 
@@ -46,8 +47,9 @@ def capture(window,scope, *, captured=None, captured_profile=None):
             elif not np.allclose(segments[-1].points[-1],s.points[0],atol=1e-6,rtol=0): return 'Missing connector; preview stopped at gap.'
         segments.append(s); return ''
     if results is None:
-        from app.export.neutral_geometry import pass_normal
         from dataclasses import replace
+
+        from app.export.neutral_geometry import pass_normal
         from app.path.automatic_clearance import detect_automatic_clearance
         params=window._last_params; mesh=window._model.data.trimesh_mesh
         h=float(params.standoff_mm); width=float(params.spray_width_mm); speed=float(params.paint_speed_mmpm)/60

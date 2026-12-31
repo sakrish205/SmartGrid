@@ -1,9 +1,10 @@
 """Entry point: creates QApplication, shows MainWindow."""
 from __future__ import annotations
-import sys
+
 import logging
 import logging.handlers
 import pathlib
+import sys
 
 
 def _setup_logging() -> None:
@@ -52,9 +53,10 @@ _APP_STYLE = (
 def main() -> None:
     _setup_logging()
     # QApplication must be created before any PyVista/VTK initialisation
-    from PySide6.QtWidgets import QApplication
-    from PySide6.QtGui import QIcon
     import pathlib
+
+    from PySide6.QtGui import QIcon
+    from PySide6.QtWidgets import QApplication
     app = QApplication(sys.argv)
     app.setApplicationName("SmartGrid")
     app.setApplicationVersion("1.5.3")

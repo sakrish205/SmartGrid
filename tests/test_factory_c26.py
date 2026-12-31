@@ -1,23 +1,40 @@
 """C2.6 numeric and import contracts; native subprocess exercises actual Qt UI."""
+import os
+import struct
+import subprocess
+import sys
 from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace as NS
 from unittest.mock import Mock
-import os
-import struct
-import sys
-import subprocess
+
 import numpy as np
 import pytest
 import trimesh
-from app.factory.layout import LayoutConfig,group_bounds
-from app.factory.manual_layout import (grid_reference,grid_centres,grid_shape,snap_centre,expanded_grid,
-    rotated,rotation_z,pivot_for,resolve_local_layout,layout_problems)
-from app.factory.mounting import Fixture,MountSpec,box_part
-from app.factory.workspace import Workspace,Workpiece
-from app.factory.unit_detector import detect_unit,physical_dimensions_mm,import_evidence
-from app.factory.units import SOURCE_UNITS,normalize_mesh_mm
-from app.factory.unit_detector import UnitDetection, resolve_import_unit
+
+from app.factory.layout import LayoutConfig, group_bounds
+from app.factory.manual_layout import (
+    expanded_grid,
+    grid_centres,
+    grid_reference,
+    grid_shape,
+    layout_problems,
+    pivot_for,
+    resolve_local_layout,
+    rotated,
+    rotation_z,
+    snap_centre,
+)
+from app.factory.mounting import Fixture, MountSpec, box_part
+from app.factory.unit_detector import (
+    UnitDetection,
+    detect_unit,
+    import_evidence,
+    physical_dimensions_mm,
+    resolve_import_unit,
+)
+from app.factory.units import SOURCE_UNITS, normalize_mesh_mm
+from app.factory.workspace import Workpiece, Workspace
 from tests.test_factory_layout import geometry
 
 ROOT=Path(__file__).resolve().parents[1]
@@ -117,7 +134,7 @@ def test_auto_grid_expands_only_whole_cells_without_rescaling():
 def test_rotated_fixture_snapshot_and_tamper_detection():
     w=cell(positions=((0.,0.),));m=w.active;m.fixture=fixture_for(m);m.transform[2,3]=130.
     from app.factory.c2_snapshots import copy_models
-    from app.factory.validation import validate_model,Status
+    from app.factory.validation import Status, validate_model
     result=rotated(m,1);snapshot=copy_models([result])[0]
     assert snapshot.fixture.yaw_steps==1
     p=snapshot.fixture.parts[0];v=p.vertices.copy();v[0,0]+=.01
@@ -197,8 +214,9 @@ def test_nonmodal_resolution_retains_estimation_evidence():
 
 
 def test_factory_auto_reuses_geometry_cache_and_manual_override(tmp_path):
-    from tests.test_factory_b3_shutdown import method
     from dataclasses import dataclass
+
+    from tests.test_factory_b3_shutdown import method
     @dataclass(frozen=True)
     class Request:
         source_unit:str='AUTO';up_axis:int=2;unit_resolution:object=None
@@ -223,9 +241,11 @@ def test_obj_fallback_single_load(tmp_path,monkeypatch):
 
 def _native_source_unit_child():
     import gc
-    from PySide6.QtCore import QCoreApplication,QEvent
-    from PySide6.QtWidgets import QApplication,QWidget,QVBoxLayout
-    from shiboken6 import delete,isValid
+
+    from PySide6.QtCore import QCoreApplication, QEvent
+    from PySide6.QtWidgets import QApplication, QVBoxLayout, QWidget
+    from shiboken6 import delete, isValid
+
     from app.factory.unit_controls import SourceUnitControl
     app=QApplication([]);app.setQuitOnLastWindowClosed(False);parent=QWidget();layout=QVBoxLayout(parent)
     control=SourceUnitControl(parent);layout.addWidget(control);parent.show();app.processEvents()
@@ -260,16 +280,16 @@ def test_native_source_unit_ribbon_clean_shutdown():
 
 @pytest.mark.parametrize('stand',['Pedestal','Dual post','Frame'])
 def test_native_rotated_fixture_preserves_independent_review(stand):
-    from tests.test_factory_layout import workspace,configure
     from app.factory.validation import validate_model
+    from tests.test_factory_layout import configure, workspace
     w=workspace(1);configure(w);w.mount_models(w.selected_ids,MountSpec(stand=stand));m=w.active
     assert not validate_model(m)
     for angle in (1,2,3,4,5,6,7):assert not validate_model(rotated(m,angle))
 
 
 def test_rotated_adaptive_fixture_preserves_exact_source_proof():
+    from app.factory.validation import Status, validate_model
     from tests.test_factory_b55_final import adapter_model
-    from app.factory.validation import validate_model,Status
     m=adapter_model();assert any(p.contact_footprint is not None for p in m.fixture.parts)
     before=validate_model(m)
     assert not any(x.status==Status.INVALID for x in before),before
@@ -278,8 +298,8 @@ def test_rotated_adaptive_fixture_preserves_exact_source_proof():
 
 
 def test_manual_mount_worker_keeps_existing_floor_yaw_and_unaffected_model():
-    from tests.test_factory_layout import workspace,configure
     from app.factory.mount_search import prepare_preview_mounts
+    from tests.test_factory_layout import configure, workspace
     w=workspace(2);configure(w);w.configure_layout(replace(w.layout_config,manual=True))
     a,b=w.ordered_models();w.select([a.model_id]);w.mount_models([a.model_id],MountSpec())
     w.commit_manual(a.model_id,steps=1);old_yaw=a.fixture.yaw_steps

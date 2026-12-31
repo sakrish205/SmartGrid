@@ -1,6 +1,7 @@
 import numpy as np
 import pytest
-from app.animation.timeline import Segment,Timeline,frame,transit
+
+from app.animation.timeline import Segment, Timeline, frame, transit
 
 
 def segment(a,b,on=True,speed=450):
@@ -40,6 +41,7 @@ def test_rotation_midpoint():
 
 def test_surface_time():
     from types import SimpleNamespace
+
     from app.animation.coverage import first_hits
     mesh=SimpleNamespace(triangles=np.array([[[0,0,0],[1,0,0],[0,1,0]]]),face_normals=np.array([[0,0,1]]))
     r=np.repeat(frame([0,0,1],[1,0,0])[None],2,axis=0)
@@ -77,6 +79,7 @@ def test_reached_surface_topology(counts,expected):
 
 def test_future_surface_not_credited_at_gap():
     from types import SimpleNamespace
+
     from app.animation.coverage import first_hits
     r=np.repeat(frame([0,0,1],[1,0,0])[None],2,axis=0)
     mesh=SimpleNamespace(triangles=np.array([[[0,0,0],[1,0,0],[0,1,0]],[[1000,0,0],[1001,0,0],[1000,1,0]]]),face_normals=np.array([[0,0,1],[0,0,1]]))
@@ -89,8 +92,9 @@ def test_future_surface_not_credited_at_gap():
 
 
 def test_r3_visibility_restore():
-    from app.animation.visibility import Visibility
     from types import SimpleNamespace as NS
+
+    from app.animation.visibility import Visibility
     class Actor:
         def __init__(self,v=1,o=1.): self.v=v; self.o=o; self.p=1
         def GetVisibility(self): return self.v
@@ -116,8 +120,10 @@ def test_r3_final_pass_and_travel():
 @pytest.mark.parametrize('condition', ['flagged','unchecked','missing','invalid','clear'])
 def test_r3_standard_connector_policy(monkeypatch,condition):
     import sys
-    from types import SimpleNamespace as NS, ModuleType
     from dataclasses import dataclass
+    from types import ModuleType
+    from types import SimpleNamespace as NS
+
     from app.animation import adapters
     @dataclass
     class Route:
@@ -152,7 +158,7 @@ def test_r3_standard_connector_policy(monkeypatch,condition):
 
 
 def test_v74b_face_event_buffer():
-    from app.animation.surface import FaceColours, GREEN
+    from app.animation.surface import GREEN, FaceColours
     base=[80,90,100]
     hits=np.array([[2,3,4,5,6,7,8],[0,1,2,3,4,5,6],[np.inf]*7])
     b=FaceColours(5,base,[3,1,4],hits)
@@ -173,8 +179,9 @@ def test_v74b_invalid_face_mapping(ids,hits):
 
 def test_v74b_source_surface_topology():
     pytest.importorskip('pyvista')
-    from app.animation.surface import source_surface, FaceColours, GREEN
     from types import SimpleNamespace as NS
+
+    from app.animation.surface import GREEN, FaceColours, source_surface
     mesh=NS(vertices=np.array([[0.,0,0],[1,0,0],[0,1,0],[1,1,0]]),faces=np.array([[0,1,2],[1,3,2]]))
     poly=source_surface(mesh)
     assert poly.n_cells==2 and poly.n_verts==0
@@ -188,6 +195,7 @@ def test_v74b_source_surface_topology():
 
 def test_v74b_factory_scene_restore_after_switch():
     from types import SimpleNamespace as NS
+
     from app.animation.visibility import Visibility
     class Actor:
         v=1; p=1; o=1.
@@ -208,6 +216,7 @@ def test_v74b_factory_scene_restore_after_switch():
 
 def test_preview2_occlusion_and_side():
     from types import SimpleNamespace as NS
+
     from app.animation.coverage import first_hits
     r=np.repeat(frame([0,0,1],[1,0,0])[None],2,axis=0)
     mesh=NS(triangles=np.array([[[0,0,0],[10,0,0],[0,10,0]],[[0,0,-1],[10,0,-1],[0,10,-1]]]),face_normals=np.array([[0,0,1],[0,0,1]]))

@@ -1,6 +1,7 @@
 """Diagnostic-only surface eligibility accounting; never expands target masks."""
 import numpy as np
 
+
 def exclusion_summary(mesh, original, pairs, eligible, excluded, up):
     from app.path.adaptive_refinement import exterior_side_candidates
     original=np.unique(np.asarray(original,dtype=int))

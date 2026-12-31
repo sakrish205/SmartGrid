@@ -1,9 +1,12 @@
 """Sequential source loading, isolated from Standard Mode state."""
 from dataclasses import dataclass
 from pathlib import Path
+
 from PySide6.QtCore import QThread, Signal
-from .units import source_unit_for, normalize_mesh_mm
+
 from .topology import analyze_mesh
+from .units import normalize_mesh_mm, source_unit_for
+
 
 @dataclass(frozen=True)
 class ImportRequest:
@@ -33,8 +36,14 @@ class ImportWorker(QThread):
 
     def _auto_request(self,path,request,load_mesh,stat,cache):
         from dataclasses import replace
-        from .unit_detector import detect_unit,import_evidence,physical_dimensions_mm,resolve_import_unit
-        from .units import SOURCE_UNITS,rescale_normalized_mesh
+
+        from .unit_detector import (
+            detect_unit,
+            import_evidence,
+            physical_dimensions_mm,
+            resolve_import_unit,
+        )
+        from .units import SOURCE_UNITS, rescale_normalized_mesh
         detection=detect_unit(path,self.isInterruptionRequested)
         prefix=(str(path),stat.st_mtime_ns,stat.st_size,request.up_axis)
         def lookup(unit):
@@ -70,7 +79,8 @@ class ImportWorker(QThread):
 
     def _replacement_request(self,request):
         from dataclasses import replace
-        from .unit_detector import existing_unit_evidence,resolve_import_unit
+
+        from .unit_detector import existing_unit_evidence, resolve_import_unit
         from .units import rescale_normalized_mesh
         old=request.previous_geometry
         evidence=existing_unit_evidence(request.previous_resolution,request.previous_unit,old.trimesh_mesh.vertices)
@@ -97,7 +107,11 @@ class ImportWorker(QThread):
                 raw=None
                 if replacing:
                     from dataclasses import replace
-                    from .unit_detector import existing_unit_evidence,resolve_import_unit
+
+                    from .unit_detector import (
+                        existing_unit_evidence,
+                        resolve_import_unit,
+                    )
                     old=request.previous_geometry
                     evidence=existing_unit_evidence(request.previous_resolution,request.previous_unit,old.trimesh_mesh.vertices)
                     resolution=resolve_import_unit(evidence,request.source_unit)
@@ -142,8 +156,9 @@ class ImportWorker(QThread):
                         geometry.factory_working_mesh = working
                         geometry.factory_working_source_ids = provenance
                         if getattr(geometry,'pyvista_mesh',None) is not None:
-                            from app.mesh.preprocessor import _to_pyvista
                             import trimesh
+
+                            from app.mesh.preprocessor import _to_pyvista
                             original = trimesh.Trimesh(vertices=working.vertices,faces=working.faces[provenance>=0],process=False)
                             geometry.factory_display_mesh = _to_pyvista(original)
                             if (provenance<0).any():

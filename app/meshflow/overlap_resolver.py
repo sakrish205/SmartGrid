@@ -3,6 +3,7 @@ No assertion about deposited coating; distinct adjacent lanes are retained.
 """
 import numpy as np
 
+
 def unique_strokes(records,eps):
     seen=set();out=[]
     for rec in records:

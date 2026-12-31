@@ -4,6 +4,7 @@ The existing generation-local bounded cache owns all evidence. No rounded
 coordinates, cross-generation reuse, or changes to acceptance predicates.
 """
 import numpy as np
+
 from app.path.generation_cache import cached_query
 
 

@@ -4,6 +4,7 @@ These are virtual fixtures, never certified structural supports. Face IDs
 refer to the immutable preprocessed source mesh. Units must be confirmed mm.
 """
 from dataclasses import dataclass
+
 import numpy as np
 from scipy.spatial.transform import Rotation
 
@@ -478,6 +479,7 @@ def _build_mount(model,spec,contact,normal,ids,direction=None):
 def source_locator(mesh):
     """Build once per immutable mesh, on original triangle IDs."""
     from vtkmodules.vtkCommonDataModel import vtkStaticCellLocator
+
     from .validation import _polydata
     locator=vtkStaticCellLocator()
     locator.SetDataSet(_polydata(mesh.vertices,mesh.faces))

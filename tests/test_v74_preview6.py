@@ -1,6 +1,8 @@
+from types import SimpleNamespace as NS
+
 import numpy as np
 import pytest
-from types import SimpleNamespace as NS
+
 from app.animation.adapters import capture
 from app.animation.demo_surface import demo_first_hits
 from app.animation.timeline import Segment, Timeline, frame

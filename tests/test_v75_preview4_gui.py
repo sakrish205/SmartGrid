@@ -3,6 +3,7 @@ import ast
 from dataclasses import dataclass, replace
 from pathlib import Path
 from types import SimpleNamespace as NS
+
 import numpy as np
 import pytest
 
@@ -53,10 +54,10 @@ def test_mixed_specs_edit_only_one_angle_component():
 
 def test_cache_identity_includes_mixed_mount_spec():
     """Never share a fixture between different settings for the same mesh."""
+    from app.factory import contact_geometry, mount_search
+    from app.factory.layout import LayoutConfig
     from app.factory.mount_search import prepare_preview_mounts
     from app.factory.mounting import MountSpec
-    from app.factory import mount_search,contact_geometry
-    from app.factory.layout import LayoutConfig
     class Geometry:pass
     @dataclass
     class Item:

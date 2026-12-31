@@ -1,15 +1,24 @@
 """C2.4 regression contracts: source identity, fixed floor and transfer selection."""
-from dataclasses import replace
-from types import SimpleNamespace as NS
-from pathlib import Path
 import sys
+from dataclasses import replace
+from pathlib import Path
+from types import SimpleNamespace as NS
+
 import numpy as np
 import pytest
-from app.factory.layout import LayoutConfig, grid_plan, group_bounds, clearance_violations, validate_floor
-from app.factory.workspace import Workspace, Workpiece
-from app.factory.c24_support import display_name, progress_scope, report, stage_fraction
+
 from app.factory.c22_transfers import plan_pair
+from app.factory.c24_support import display_name, progress_scope, report, stage_fraction
+from app.factory.layout import (
+    LayoutConfig,
+    clearance_violations,
+    grid_plan,
+    group_bounds,
+    validate_floor,
+)
+from app.factory.workspace import Workpiece, Workspace
 from tests.test_factory_c22_transfers import route
+
 
 @pytest.mark.parametrize('sizes,xy', [([[120,60],[100,50],[80,40]],(380,100)), ([[120,60],[100,50],[80,40]],(160,250)), ([[100,80],[80,80],[90,70],[70,70]],(250,250))])
 def test_fixed_grid_fits(sizes,xy):
@@ -127,8 +136,9 @@ def test_native_sequential_engines_and_progress_equivalence():
 
 def test_qt_incremental_transfers(monkeypatch):
     monkeypatch.setenv('QT_QPA_PLATFORM','offscreen')
-    from PySide6.QtCore import QEventLoop,QTimer,Qt
+    from PySide6.QtCore import QEventLoop, Qt, QTimer
     from PySide6.QtWidgets import QApplication
+
     from app.factory import c2_gui
     from app.factory.c22_transfers import Transfer
     global _QAPP
@@ -165,8 +175,8 @@ def test_fixed_floor_fixture_footprint_is_included():
 
 @pytest.mark.parametrize('all_models,expected',[(False,('b',)),(True,('b','c'))])
 def test_direct_mount_reuses_mount_entry_point_and_skips_mounted(all_models,expected):
-    from tests.test_factory_b3_shutdown import method
     from app.factory.mounting import MountSpec
+    from tests.test_factory_b3_shutdown import method
     calls=[]; models=[NS(model_id='a',fixture=object()),NS(model_id='b',fixture=None),NS(model_id='c',fixture=None)]
     w=NS(layout_locked=False,layout_config=NS(confirmed_mm=True),selected_ids={'a','b'},ordered_models=lambda:models,select=lambda ids:calls.append(('select',tuple(ids))))
     c=NS(busy=False,workspace=w,create_scene=lambda:None,refresh=lambda:None,setup_panel=NS(mount_editor=NS(spec=lambda:MountSpec(height=900.))),apply_mount=lambda spec,*,target_ids:calls.append(('mount',spec,tuple(target_ids))),window=None)

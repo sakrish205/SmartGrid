@@ -1,10 +1,11 @@
 """Factory C1 state authority. GUI-thread owned; no generator or export authority."""
+import math
+import struct
 from dataclasses import dataclass, fields, is_dataclass
 from enum import Enum
 from hashlib import sha256
 from uuid import uuid4
-import math
-import struct
+
 import numpy as np
 
 

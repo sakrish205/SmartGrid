@@ -1,6 +1,7 @@
 """Preview.6B bounded, verified, exact-endpoint transition selection."""
 import numpy as np
 import pytest
+
 from app.meshflow.verified_region_order import choose_verified_transfer
 
 

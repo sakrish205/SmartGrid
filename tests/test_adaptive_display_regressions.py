@@ -2,8 +2,11 @@
 import numpy as np
 import pytest
 from vtkmodules.vtkRenderingCore import vtkActor
+
 from app.ui.mesh_display_helpers import (
-    adaptive_marker_points, grid_sample_counts, apply_mesh_style,
+    adaptive_marker_points,
+    apply_mesh_style,
+    grid_sample_counts,
 )
 
 
@@ -24,6 +27,7 @@ def test_isolated_sample_is_not_a_route_marker(direction):
 @pytest.mark.parametrize('direction', ['horizontal','vertical'])
 def test_real_generator_markers_match_accepted_passes(pitch,direction):
     import trimesh
+
     from app.path.adaptive_refinement import generate_improved_adaptive_route
     mesh = trimesh.creation.box(extents=[400,400,400])
     ids = np.flatnonzero(mesh.face_normals[:,0] > .9)
@@ -52,6 +56,7 @@ def test_style_changes_preserve_actor_color_opacity_and_picking():
 def test_pitch_dependent_singleton_on_visible_disconnected_surface():
     """Reproduce the display symptom without assuming the user's mesh is thin."""
     import trimesh
+
     from app.path.adaptive_refinement import generate_improved_adaptive_route
     def plate(y0,y1,z0,z1):
         return trimesh.Trimesh(vertices=[[0,y0,z0],[0,y1,z0],[0,y1,z1],[0,y0,z1]],

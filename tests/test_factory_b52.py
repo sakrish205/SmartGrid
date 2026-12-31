@@ -1,13 +1,15 @@
 """Source-triangle conforming contact columns: conservative geometry tests."""
 from dataclasses import replace
+
 import numpy as np
 import pytest
 import trimesh
-from app.factory.contact_geometry import ContactAnalysis,adaptive_fixture
-from app.factory.mounting import MountSpec,propose_mount,box_part
-from app.factory.validation import validate_model,Status
+
+from app.factory.contact_geometry import ContactAnalysis, adaptive_fixture
 from app.factory.mount_search import prepare_preview_mounts
-from tests.test_factory_layout import workspace,configure
+from app.factory.mounting import MountSpec, box_part, propose_mount
+from app.factory.validation import Status, validate_model
+from tests.test_factory_layout import configure, workspace
 
 
 def panel(n=17):

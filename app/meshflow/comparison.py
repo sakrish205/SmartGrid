@@ -4,12 +4,17 @@ Where Phase 1-2 (ReferenceProgram/ReferenceMetricsReport) and Phase 3-6
 (PaintRoute/PathQualityReport/RouteValidationReport) meet for the first time.
 """
 from __future__ import annotations
+
 from dataclasses import dataclass, field
 from enum import Enum
 
 import numpy as np
 
-from app.reference.reference_metrics import LaneMetrics, compute_reference_metrics, lane_pitch
+from app.reference.reference_metrics import (
+    LaneMetrics,
+    compute_reference_metrics,
+    lane_pitch,
+)
 from app.reference.reference_model import ReferenceProgram
 
 

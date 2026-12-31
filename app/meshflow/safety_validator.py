@@ -2,10 +2,17 @@
 A passed TCP check is not certification of robot, tool or controller clearance.
 """
 from __future__ import annotations
+
 import numpy as np
+
+from app.path.path_model import (
+    RouteValidationReport,
+    ValidationFinding,
+    ValidationStatus,
+)
+
 from .geometry import Geometry, unit
 from .open_decisions import ProcessConstraints
-from app.path.path_model import RouteValidationReport, ValidationFinding, ValidationStatus
 
 
 def _status_from_findings(findings):

@@ -15,9 +15,14 @@ own live rendering (which never goes through an OLP exporter at all), not by
 weakening this gate.
 """
 from __future__ import annotations
+
 from enum import Enum
 
-from app.meshflow.open_decisions import AcceptanceTolerances, ProcessConstraints, ToolAxisConvention
+from app.meshflow.open_decisions import (
+    AcceptanceTolerances,
+    ProcessConstraints,
+    ToolAxisConvention,
+)
 from app.meshflow.safety_validator import validate_route_hard_gates
 from app.path.path_model import PaintRoute, RouteValidationReport
 

@@ -1,6 +1,11 @@
 """Deterministic GUI-thread frame capture with bounded FFmpeg input."""
-import math, os, shutil, tempfile, subprocess
+import math
+import os
+import shutil
+import subprocess
+import tempfile
 from pathlib import Path
+
 import numpy as np
 
 
@@ -30,7 +35,14 @@ def encoder_path():
 
 
 def start_export(panel):
-    from PySide6.QtWidgets import QDialog,QFormLayout,QComboBox,QDialogButtonBox,QFileDialog,QMessageBox
+    from PySide6.QtWidgets import (
+        QComboBox,
+        QDialog,
+        QDialogButtonBox,
+        QFileDialog,
+        QFormLayout,
+        QMessageBox,
+    )
     if panel.video is not None or panel.worker is not None: return
     try:
         dialog=QDialog(panel); dialog.setWindowTitle('Export Animation Video'); form=QFormLayout(dialog)
@@ -62,7 +74,7 @@ def start_export(panel):
 
 class EncoderProbe:
     def __init__(self,panel,settings):
-        from PySide6.QtCore import QProcess,QTimer
+        from PySide6.QtCore import QProcess, QTimer
         from PySide6.QtWidgets import QProgressDialog
         self.panel=panel; self.settings=settings; self.exe=encoder_path(); self.closed=False
         self.proc=QProcess(panel); self.proc.finished.connect(self.finished); self.proc.errorOccurred.connect(lambda *_:self.fail('Encoder unavailable'))
@@ -98,7 +110,7 @@ class EncoderProbe:
 
 class VideoSession:
     def __init__(self,panel,exe,path,dims,fps,speed):
-        from PySide6.QtCore import QProcess,QTimer,Qt
+        from PySide6.QtCore import QProcess, Qt, QTimer
         from PySide6.QtWidgets import QProgressDialog
         from vtkmodules.vtkRenderingCore import vtkCamera
         self.panel=panel; self.path=path; self.dims=dims; self.fps=fps; self.speed=speed; self.exe=exe; self.closed=False; self.index=0; self.finishing=False
@@ -143,7 +155,7 @@ class VideoSession:
             image=self.capture()
             if (image.shape[1],image.shape[0])!=self.source_size: raise ValueError('Viewport size changed during export; please retry')
             data=image.tobytes(); written=self.proc.write(data)
-            if written!=len(data): raise IOError('Encoder did not accept full frame')
+            if written!=len(data): raise OSError('Encoder did not accept full frame')
             self.index+=1; self.progress.setValue(self.index)
         except Exception as exc: self.fail(str(exc))
         finally: self.rendering_frame=False

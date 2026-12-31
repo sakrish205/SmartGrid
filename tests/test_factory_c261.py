@@ -1,22 +1,38 @@
 """C2.6.1 corrections: actual transaction, non-modal units and grid regression."""
-from dataclasses import replace, dataclass
+import os
+import subprocess
+import sys
+from dataclasses import dataclass, replace
 from pathlib import Path
 from types import SimpleNamespace as NS
 from unittest.mock import Mock
-import os,sys,subprocess
+
 import numpy as np
 import pytest
 import trimesh
-from app.factory.manual_layout import grid_reference, grid_shape, snap_centre, drag_cell, layout_problems
+
 from app.factory.layout import group_bounds
-from app.factory.unit_detector import UnitDetection, resolve_import_unit, import_evidence, existing_unit_evidence
-from app.factory.units import rescale_normalized_mesh,SOURCE_UNITS
-from app.factory.workspace import Workspace, Workpiece
-from app.factory.mounting import MountSpec
+from app.factory.manual_layout import (
+    drag_cell,
+    grid_reference,
+    grid_shape,
+    layout_problems,
+    snap_centre,
+)
 from app.factory.mount_search import prepare_preview_mounts
-from tests.test_factory_c26 import cell,fixture_for
-from tests.test_factory_layout import geometry
+from app.factory.mounting import MountSpec
+from app.factory.unit_detector import (
+    UnitDetection,
+    existing_unit_evidence,
+    import_evidence,
+    resolve_import_unit,
+)
+from app.factory.units import SOURCE_UNITS, rescale_normalized_mesh
+from app.factory.workspace import Workpiece, Workspace
 from tests.test_factory_b3_shutdown import method
+from tests.test_factory_c26 import cell, fixture_for
+from tests.test_factory_layout import geometry
+
 ROOT=Path(__file__).resolve().parents[1]
 
 
@@ -101,8 +117,8 @@ def test_step_source_selection_cannot_apply_second_scale():
 
 
 def test_estimated_units_allow_mount_lock_and_reviewed_preview():
-    from app.factory.validation import Report, Status
     from app.factory.c1_state import review_key
+    from app.factory.validation import Report, Status
     w=cell(positions=((0.,0.),));m=w.active;g=m.geometry
     d=UnitDetection('mm','ESTIMATED','Size only',1.)
     m.unit_resolution=resolve_import_unit(d)
@@ -172,9 +188,17 @@ def test_source_unit_ui_no_confirmation_popup_and_single_parameters_unit():
 
 def _native_sidebar_scroll_child():
     import gc
-    from PySide6.QtCore import QCoreApplication,QEvent
-    from PySide6.QtWidgets import QApplication,QWidget,QVBoxLayout,QPushButton,QLabel
-    from shiboken6 import delete,isValid
+
+    from PySide6.QtCore import QCoreApplication, QEvent
+    from PySide6.QtWidgets import (
+        QApplication,
+        QLabel,
+        QPushButton,
+        QVBoxLayout,
+        QWidget,
+    )
+    from shiboken6 import delete, isValid
+
     from app.factory.c21_sidebars import _Pane
     app=QApplication([]);app.setQuitOnLastWindowClosed(False);host=QWidget();layout=QVBoxLayout(host)
     content=QWidget();content_layout=QVBoxLayout(content)

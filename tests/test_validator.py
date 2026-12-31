@@ -1,5 +1,7 @@
 """Tests for app.path.validator — blocking and reporting checks."""
-import sys, os
+import os
+import sys
+
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..'))
 
 import numpy as np
@@ -8,11 +10,11 @@ import trimesh
 
 from app.path.path_model import PaintPass
 from app.path.validator import (
-    check_straightness,
     check_collision,
-    measure_standoff_deviation,
-    measure_boundary_gap,
+    check_straightness,
     check_tool_flip,
+    measure_boundary_gap,
+    measure_standoff_deviation,
 )
 
 

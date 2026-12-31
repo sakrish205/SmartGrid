@@ -1,5 +1,6 @@
 import numpy as np
 import pytest
+
 from app.path.adaptive_refinement import compensated_lane_positions
 
 N=np.array([0.,0.,1.]); S=np.array([0.,1.,0.])

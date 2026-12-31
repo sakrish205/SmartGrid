@@ -1,12 +1,14 @@
 """Regression checks for R6's exact broad phase, scoring cache and overlay geometry."""
-from types import SimpleNamespace
 from dataclasses import replace
+from types import SimpleNamespace
+
 import numpy as np
 import pytest
 import trimesh
-from app.ui.view_cube_overlay import overlay_origin, label_fits
-from app.path.r5_pattern import RouteScorer, route_metrics, better_route
+
 from app.path.r5_coverage import FootprintWitness
+from app.path.r5_pattern import RouteScorer, better_route, route_metrics
+from app.ui.view_cube_overlay import label_fits, overlay_origin
 
 
 @pytest.mark.parametrize('size,expected', [((800,600),(654,28)), ((148,196),(10,20)), ((100,100),(10,20))])

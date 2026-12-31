@@ -1,24 +1,33 @@
 """B-50 through B-60: exact repair, support assemblies, review and Phase C contract."""
+import hashlib
 from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace as NS
 from unittest.mock import Mock
-import hashlib
+
 import numpy as np
 import pytest
 import trimesh
+
+from app.factory.boundary_repair import diagnose_near_seams
+from app.factory.contact_geometry import adaptive_assembly_issues, adaptive_fixture
+from app.factory.layout import LayoutConfig
+from app.factory.mount_search import prepare_preview_mounts, support_centre_offset
+from app.factory.mounting import MountSpec, box_part, propose_mount, tapered_adapter
 from app.factory.topology import analyze_mesh
 from app.factory.topology_report import review_groups
-from app.factory.boundary_repair import diagnose_near_seams
-from app.factory.contact_geometry import adaptive_fixture,adaptive_assembly_issues
-from app.factory.mounting import MountSpec,propose_mount,box_part,tapered_adapter
-from app.factory.mount_search import prepare_preview_mounts,support_centre_offset
-from app.factory.validation import Finding,Report,Status,validate_model,validate_layout,preview_eligibility
+from app.factory.validation import (
+    Finding,
+    Report,
+    Status,
+    preview_eligibility,
+    validate_layout,
+    validate_model,
+)
 from app.factory.workspace import Workspace
-from app.factory.layout import LayoutConfig
-from tests.test_factory_layout import geometry,workspace,configure
-from tests.test_factory_b52 import panel
 from tests.test_factory_b3_shutdown import method
+from tests.test_factory_b52 import panel
+from tests.test_factory_layout import configure, geometry, workspace
 
 
 def t_junction(offset=0.):
@@ -105,7 +114,7 @@ def test_inferred_closure_provenance_and_visual_only_exclusion():
 
 
 def test_import_worker_keeps_source_and_separate_working_surface(tmp_path):
-    from app.factory.units import source_unit_for,normalize_mesh_mm
+    from app.factory.units import normalize_mesh_mm, source_unit_for
     p=tmp_path/'t.stl'; p.write_bytes(b'immutable input'); sha=hashlib.sha256(p.read_bytes()).hexdigest(); m=t_junction()
     pre=lambda mesh,*a,**k:NS(trimesh_mesh=mesh)
     run=method('app/factory/importer.py','ImportWorker','run',Path=Path,source_unit_for=source_unit_for,normalize_mesh_mm=normalize_mesh_mm,analyze_mesh=analyze_mesh)

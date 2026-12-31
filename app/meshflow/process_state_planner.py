@@ -10,7 +10,6 @@ from __future__ import annotations
 
 from app.path.path_model import Connection, MotionSegmentKind, PaintPass, ProcessState
 
-
 _TRANSIT_SPEED_FACTOR = 1.0   # use configured speed until a separate calibrated transit speed is available
 
 

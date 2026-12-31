@@ -2,8 +2,10 @@
 import ast
 from pathlib import Path
 from types import SimpleNamespace
+
 import numpy as np
 import pytest
+
 
 class Actor:
     def __init__(self, data): self.data=data; self.visible=True

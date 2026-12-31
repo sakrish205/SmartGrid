@@ -1,9 +1,9 @@
 """Source interpretation, layout conflict preview and actual async actor publication."""
 import os
-from pathlib import Path
 import subprocess
 import sys
 from dataclasses import replace
+from pathlib import Path
 from types import SimpleNamespace as NS
 from unittest.mock import Mock
 
@@ -13,11 +13,11 @@ import trimesh
 
 from app.factory.layout import group_bounds
 from app.factory.manual_layout import layout_problems
-from app.factory.units import rescale_normalized_mesh
 from app.factory.unit_detector import UnitDetection, resolve_import_unit
-from tests.test_factory_layout import geometry
-from tests.test_factory_c26 import cell
+from app.factory.units import rescale_normalized_mesh
 from tests.test_factory_b3_shutdown import method
+from tests.test_factory_c26 import cell
+from tests.test_factory_layout import geometry
 
 ROOT=Path(__file__).resolve().parents[1]
 
@@ -119,20 +119,22 @@ def _native_async_scale_child():
     # the actual FactoryScene actor methods on a PyVista renderer. No OpenGL
     # presentation is needed; this intentionally checks VTK actor bounds.
     import gc
-    import time
     import tempfile
+    import time
+
     import pyvista as pv
-    from PySide6.QtCore import QCoreApplication,QEvent,QSettings
-    from PySide6.QtWidgets import QApplication,QMainWindow,QWidget,QVBoxLayout
-    from shiboken6 import delete,isValid
+    from PySide6.QtCore import QCoreApplication, QEvent, QSettings
+    from PySide6.QtWidgets import QApplication, QMainWindow, QVBoxLayout, QWidget
+    from shiboken6 import delete, isValid
+
     from app.factory.controller import FactoryController
+    from app.factory.layout import LayoutConfig
     from app.factory.scene import FactoryScene
-    from app.ui.ribbon import SmartRibbon
+    from app.factory.workspace import Workpiece
     from app.mesh.preprocessor import preprocess
     from app.mesh.regions import classify_regions
+    from app.ui.ribbon import SmartRibbon
     from app.ui.view_settings_dialog import DEFAULTS
-    from app.factory.workspace import Workpiece
-    from app.factory.layout import LayoutConfig
 
     app=QApplication([]);app.setQuitOnLastWindowClosed(False)
     with tempfile.TemporaryDirectory() as settings_dir:

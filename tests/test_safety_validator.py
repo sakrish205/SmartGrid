@@ -1,10 +1,14 @@
 """Fail-closed validation: distinguish invalid geometry from missing certification."""
 from __future__ import annotations
+
 import numpy as np
 import trimesh
+
 from app.meshflow.open_decisions import (
-    AcceptanceTolerances, ProcessConstraints, ToolAxisConvention,
     ABB_TOOL_AXIS_CONVENTION,
+    AcceptanceTolerances,
+    ProcessConstraints,
+    ToolAxisConvention,
 )
 from app.meshflow.safety_validator import validate_route_hard_gates
 from app.path.path_model import PaintPass, PaintRoute, ProcessState, ValidationStatus

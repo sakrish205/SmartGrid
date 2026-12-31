@@ -5,7 +5,9 @@ connector construction. Positive standoff modes only: Boundary Box and zero
 standoff intentionally place targets on the nominal surface. Not robot safety.
 """
 from __future__ import annotations
+
 import numpy as np
+
 from app.meshflow.geometry import Geometry
 
 
@@ -18,7 +20,7 @@ def detect_automatic_clearance(routes, mesh, nozzle_radius_mm=0., *, details=Non
         for record in [*route.passes,*route.connections]:
             is_connector = hasattr(record, 'from_pass_id')
             pid=getattr(record,'from_pass_id',record.id)
-            def record_flag(kind, segment):
+            def record_flag(kind, segment, route=route, is_connector=is_connector, record=record, pid=pid):
                 if details is not None:
                     details.append({'route': route.region_id, 'kind': 'connector' if is_connector else 'spray',
                                     'id': int(record.id), 'from_pass': int(pid),

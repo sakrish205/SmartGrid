@@ -9,15 +9,17 @@ Pipeline:
   → stitch_segments (reused) → resample → per-point normals → PaintRoute
 """
 from __future__ import annotations
+
 import logging
+
 import numpy as np
 import trimesh
 
 from app.mesh.preprocessor import MeshData
-from app.path.path_model import PaintPass, PaintRoute
-from app.path import stitcher as _stitcher
 from app.path import connector as _connector
-from app.path.resampler import rdp_simplify, resample_arc, prune_collinear
+from app.path import stitcher as _stitcher
+from app.path.path_model import PaintPass, PaintRoute
+from app.path.resampler import prune_collinear, rdp_simplify, resample_arc
 from app.robot.robot_profile import RobotProfile
 
 _log = logging.getLogger(__name__)

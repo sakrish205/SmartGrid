@@ -6,13 +6,14 @@ change an explicit direction, or introduce a different surface-normal field.
 Coverage is a geometric sample proxy, not coating or robot certification.
 """
 from __future__ import annotations
+
 from collections import defaultdict
 from dataclasses import replace
+
 import numpy as np
 from scipy.spatial import cKDTree
 
 from app.path.local_normals import build_tcp_frames
-
 
 # Bounds on optional search work, not on path/waypoint resolution.
 

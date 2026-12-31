@@ -9,9 +9,14 @@ import pytest
 import trimesh
 
 from app.factory.manual_layout import layout_problems
-from app.factory.unit_detector import UnitDetection, resolve_import_unit
-from app.factory.units import SOURCE_UNITS, normalize_mesh_mm, rescale_normalized_mesh, source_unit_for
 from app.factory.topology import analyze_mesh
+from app.factory.unit_detector import UnitDetection, resolve_import_unit
+from app.factory.units import (
+    SOURCE_UNITS,
+    normalize_mesh_mm,
+    rescale_normalized_mesh,
+    source_unit_for,
+)
 from app.factory.workspace import Workpiece
 from tests.test_factory_b3_shutdown import method
 from tests.test_factory_c26 import cell, fixture_for

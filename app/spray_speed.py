@@ -4,6 +4,7 @@ UI and native templates use mm/s; trajectory metadata and waypoint speed
 maps retain mm/min for compatibility.
 """
 from __future__ import annotations
+
 import numpy as np
 
 DEFAULT_SPRAY_SPEED_MMPS = 450.0

@@ -1,5 +1,6 @@
 """Wraps trimesh.intersections.mesh_plane and filters by selected region triangles."""
 from __future__ import annotations
+
 import numpy as np
 import trimesh
 

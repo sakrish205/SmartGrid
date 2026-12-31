@@ -1,6 +1,7 @@
 """Non-modal ribbon source-unit control, independent of display/path units."""
-from PySide6.QtCore import Signal,QSignalBlocker
-from PySide6.QtWidgets import QWidget,QVBoxLayout,QComboBox,QLabel
+from PySide6.QtCore import QSignalBlocker, Signal
+from PySide6.QtWidgets import QComboBox, QLabel, QVBoxLayout, QWidget
+
 from .units import SOURCE_UNITS
 
 

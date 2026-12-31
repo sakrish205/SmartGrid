@@ -15,6 +15,7 @@ reusable path-planning utility; olp_export.py itself is NOT edited, so Mesh
 Surface's export behavior stays frozen.
 """
 from __future__ import annotations
+
 import numpy as np
 import trimesh
 

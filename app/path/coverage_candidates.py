@@ -4,9 +4,10 @@ Geometric thresholds and final strict-distance predicates are unchanged. No GPU
 or paint-deposition model is implied. Only large batches use multiple CPU cores.
 """
 from __future__ import annotations
-import os
-import numpy as np
 
+import os
+
+import numpy as np
 
 _PARALLEL_MIN = 8192
 _FALLBACK_BATCH = 64

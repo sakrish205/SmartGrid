@@ -5,9 +5,12 @@ vertex before selecting a candidate. No interpolation across distinct chains.
 Exactly one candidate undergoes whole-mesh clearance checks.
 """
 from __future__ import annotations
+
 import numpy as np
+
+from app.path.r5_math import angle_stats, corridor_knots, maximal_support_links
+
 from .geometry import unit
-from app.path.r5_math import angle_stats,maximal_support_links,corridor_knots
 
 
 def fit_directional_support(surface,outward,standoff,tolerance,geom,reference):
@@ -49,13 +52,15 @@ def improve_regional_support(base,mesh,geom,d,s,n,h,pitch,clearance):
     from copy import copy
     from dataclasses import replace
     from time import perf_counter
-    from app.path.r5_pattern import better_route
-    from app.path.r5_coverage import FootprintWitness,keeps_gui_samples
+
     from app.path.face_grid_coverage import estimate_coverage
     from app.path.r5_conform_planner import NewMotionGuard
-    from .overlap_resolver import find_conflict
-    from .diagnostics import estimate_sampled_reach
+    from app.path.r5_coverage import FootprintWitness, keeps_gui_samples
+    from app.path.r5_pattern import better_route
+
     from .core_generator import _arc_length
+    from .diagnostics import estimate_sampled_reach
+    from .overlap_resolver import find_conflict
     start=perf_counter(); profiles=base._meshflow_source_profiles
     if not np.isfinite(clearance) or clearance<0:return base
     guard=NewMotionGuard(base,mesh,clearance,geometry=geom)

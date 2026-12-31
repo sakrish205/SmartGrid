@@ -9,6 +9,7 @@ module introduces zero risk of breaking an existing saved project just by
 existing, regardless of whether decision #6 has been answered.
 """
 from __future__ import annotations
+
 from enum import Enum
 
 from app.meshflow.open_decisions import OpenDecisionBlocked

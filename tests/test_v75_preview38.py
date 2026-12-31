@@ -1,8 +1,10 @@
 import numpy as np
-from scipy.spatial import cKDTree
-from app.path.coverage_candidates import compatible_hits
-from app.meshflow.recovery_topology import topology_windows, missed_components
 import trimesh
+from scipy.spatial import cKDTree
+
+from app.meshflow.recovery_topology import missed_components, topology_windows
+from app.path.coverage_candidates import compatible_hits
+
 
 def test_fixed_normal_matches_independent_radius_oracle():
     rng=np.random.default_rng(38)

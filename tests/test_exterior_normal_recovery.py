@@ -2,7 +2,12 @@
 import numpy as np
 import pytest
 import trimesh
-from app.path.adaptive_refinement import classify_adaptive_regions, exterior_normals, generate_improved_adaptive_route
+
+from app.path.adaptive_refinement import (
+    classify_adaptive_regions,
+    exterior_normals,
+    generate_improved_adaptive_route,
+)
 from app.path.conform_refinement import generate_improved_conform_route
 from app.path.face_grid_coverage import estimate_visible_adaptive_coverage
 

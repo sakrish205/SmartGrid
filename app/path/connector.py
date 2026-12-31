@@ -6,8 +6,10 @@ Skips connectors that would exceed the maximum allowed distance to avoid
 wild zigzags caused by noise fragments on complex mesh geometry.
 """
 from __future__ import annotations
+
 import numpy as np
-from app.path.path_model import PaintPass, Connection
+
+from app.path.path_model import Connection, PaintPass
 from app.path.resampler import resample_arc
 
 _MAX_CONNECTOR_FACTOR = 3.0   # connector distance must be ≤ this × spray_width_mm

@@ -1,20 +1,56 @@
 """Factory ribbon, import dialog and GUI-thread workspace controller."""
-from pathlib import Path
 from dataclasses import replace
-from .c24_support import display_name
-from shiboken6 import isValid
-from PySide6.QtCore import QObject, QSignalBlocker, Qt, QPoint, QSize, QSettings, QEvent
+from pathlib import Path
 from weakref import WeakValueDictionary
+
+from PySide6.QtCore import QEvent, QObject, QPoint, QSettings, QSignalBlocker, QSize, Qt
 from PySide6.QtGui import QAction, QColor, QIcon, QPainter, QPixmap, QPolygon
-from PySide6.QtWidgets import (QWidget, QHBoxLayout, QVBoxLayout, QPushButton,
-    QComboBox, QLabel, QDialog, QDialogButtonBox, QFormLayout, QSpinBox, QCheckBox,
-    QDoubleSpinBox, QFileDialog, QMessageBox, QScrollArea,
-    QProgressDialog, QFrame, QAbstractSpinBox, QListWidget, QListWidgetItem, QLineEdit, QAbstractItemView, QMenu, QToolButton, QApplication)
-from app.ui.ribbon import _Group, _VSep, _large_btn, _make_icon, _COMBO_CSS, _SPIN_CSS, _row_label, RIBBON_H
-from .workspace import Workspace
-from app.ui.ribbon import _BTN_CSS, _CHK_CSS
+from PySide6.QtWidgets import (
+    QAbstractItemView,
+    QAbstractSpinBox,
+    QApplication,
+    QCheckBox,
+    QComboBox,
+    QDialog,
+    QDialogButtonBox,
+    QDoubleSpinBox,
+    QFileDialog,
+    QFormLayout,
+    QFrame,
+    QHBoxLayout,
+    QLabel,
+    QLineEdit,
+    QListWidget,
+    QListWidgetItem,
+    QMenu,
+    QMessageBox,
+    QProgressDialog,
+    QPushButton,
+    QScrollArea,
+    QSpinBox,
+    QToolButton,
+    QVBoxLayout,
+    QWidget,
+)
+from shiboken6 import isValid
+
+from app.ui.ribbon import (
+    _BTN_CSS,
+    _CHK_CSS,
+    _COMBO_CSS,
+    _SPIN_CSS,
+    RIBBON_H,
+    _Group,
+    _large_btn,
+    _make_icon,
+    _row_label,
+    _VSep,
+)
+
+from .c24_support import display_name
 from .importer import ImportRequest, ImportWorker
 from .units import SOURCE_UNITS
+from .workspace import Workspace
 
 FACTORY_STYLE = """
 QWidget { background: #f0f0f0; color: #222; font-family: Segoe UI; font-size: 12px; }
@@ -138,6 +174,7 @@ class FactoryController(QObject):
         self.standoff.spin.valueChanged.connect(lambda value: self._edit_settings('standoff_mm',value))
         g=group('Export')
         from PySide6.QtWidgets import QGridLayout, QSizePolicy
+
         from app.ui.ribbon import _small_btn
         export_grid=QGridLayout(); export_grid.setContentsMargins(0,0,0,0)
         export_grid.setHorizontalSpacing(4); export_grid.setVerticalSpacing(4)
@@ -362,7 +399,7 @@ class FactoryController(QObject):
         selected=[m for m in w.ordered_models() if m.model_id in w.selected_ids and m.source_unit not in (None,'STEP')]
         if self.busy or not selected:
             self.refresh();self.window.statusBar().showMessage('Select mesh workpieces and finish any active operation before changing source units.',7000);return
-        from .unit_detector import existing_unit_evidence,resolve_import_unit
+        from .unit_detector import existing_unit_evidence, resolve_import_unit
         try:
             requests=[]; unchanged={}
             for m in selected:
@@ -571,7 +608,7 @@ class FactoryController(QObject):
                 QApplication.activeModalWidget() is None and
                 QApplication.activePopupWidget() is None and
                 QApplication.activeWindow() is self.window):
-            from PySide6.QtWidgets import QAbstractSpinBox, QTextEdit, QPlainTextEdit
+            from PySide6.QtWidgets import QAbstractSpinBox, QPlainTextEdit, QTextEdit
             focus=QApplication.focusWidget()
             editor=(QLineEdit,QTextEdit,QPlainTextEdit,QAbstractSpinBox)
             # Do not intercept keys in text, editable combos, dialog menus or
@@ -1042,8 +1079,14 @@ class FactoryController(QObject):
         # Results stay in the Review panel. Show Details is explicitly requested.
 
     def show_validation_report(self,checked=False):
-        from PySide6.QtWidgets import QTreeWidget,QTreeWidgetItem,QPlainTextEdit,QHeaderView
-        from .topology_report import finding_details,finding_code,review_groups
+        from PySide6.QtWidgets import (
+            QHeaderView,
+            QPlainTextEdit,
+            QTreeWidget,
+            QTreeWidgetItem,
+        )
+
+        from .topology_report import finding_code, finding_details, review_groups
         from .validation import topology_fixture_scope
         r=self.workspace.layout_report
         eligible,reason=self.generation_eligibility()

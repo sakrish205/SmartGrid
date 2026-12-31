@@ -3,11 +3,13 @@ Named sides select bounding-box directions in SmartGrid. Directly supplied
 MeshFlowRegion face masks remain authoritative in core_generator.
 """
 from __future__ import annotations
+
 import numpy as np
-from app.mesh.preprocessor import MeshData
+
 from app.mesh import regions as _host_regions
-from app.meshflow.open_decisions import OpenDecisionBlocked,RegionBoundaryPolicy
-from app.path.path_model import MeshFlowRegion,RegionConfidence
+from app.mesh.preprocessor import MeshData
+from app.meshflow.open_decisions import OpenDecisionBlocked, RegionBoundaryPolicy
+from app.path.path_model import MeshFlowRegion, RegionConfidence
 
 
 def side_vectors(up_axis):

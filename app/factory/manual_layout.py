@@ -1,9 +1,11 @@
 """Deterministic planar layout operations. No GUI or renderer dependencies."""
-from dataclasses import replace
 import heapq
 import itertools
+from dataclasses import replace
+
 import numpy as np
-from .layout import group_bounds, clearance_violations, validate_floor
+
+from .layout import clearance_violations, group_bounds, validate_floor
 
 
 def grid_reference(models, config):

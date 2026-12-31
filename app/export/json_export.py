@@ -27,14 +27,15 @@ OLP mapping:
   connections → Trigger OFF (air travel)
 """
 from __future__ import annotations
-from app.export.transactions import transactional_export
+
 import json
 
 import numpy as np
-from app.path.path_model import PaintRoute, GenerationParams
-from app.spray_speed import DEFAULT_SPRAY_SPEED_MMPM
-from app.export.neutral_geometry import pass_normal
 
+from app.export.neutral_geometry import pass_normal
+from app.export.transactions import transactional_export
+from app.path.path_model import GenerationParams, PaintRoute
+from app.spray_speed import DEFAULT_SPRAY_SPEED_MMPM
 
 _OLP_CONVENTION = {
     "unit":              "mm",

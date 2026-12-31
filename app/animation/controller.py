@@ -1,8 +1,36 @@
 """Compact preview panel owned by the active viewport."""
 from time import perf_counter
-from PySide6.QtCore import QObject,QEvent,Qt,QTimer,QSignalBlocker,QPropertyAnimation,QEasingCurve
-from PySide6.QtWidgets import QWidget,QVBoxLayout,QHBoxLayout,QPushButton,QLabel,QComboBox,QSlider,QCheckBox,QToolButton,QSizePolicy,QProgressBar,QMessageBox,QApplication,QLineEdit,QTextEdit,QPlainTextEdit,QAbstractSpinBox
-from .adapters import context,capture
+
+from PySide6.QtCore import (
+    QEasingCurve,
+    QEvent,
+    QObject,
+    QPropertyAnimation,
+    QSignalBlocker,
+    Qt,
+    QTimer,
+)
+from PySide6.QtWidgets import (
+    QAbstractSpinBox,
+    QApplication,
+    QCheckBox,
+    QComboBox,
+    QHBoxLayout,
+    QLabel,
+    QLineEdit,
+    QMessageBox,
+    QPlainTextEdit,
+    QProgressBar,
+    QPushButton,
+    QSizePolicy,
+    QSlider,
+    QTextEdit,
+    QToolButton,
+    QVBoxLayout,
+    QWidget,
+)
+
+from .adapters import capture, context
 from .visibility import Visibility
 
 

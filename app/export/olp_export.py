@@ -5,19 +5,20 @@ robot programs. Cell frames, process recipes, configuration and physical motion
 limits require independent verification. Generated waypoints are not replanned.
 """
 from __future__ import annotations
-from app.export.transactions import transactional_export
+
 import csv
 import math
 import os
 import re
 from datetime import datetime
+
 import numpy as np
 from scipy.spatial.transform import Rotation
 
-from app.path.path_model import PaintRoute, GenerationParams
-from app.spray_speed import DEFAULT_SPRAY_SPEED_MMPM
 from app.export.neutral_geometry import pass_normal
-
+from app.export.transactions import transactional_export
+from app.path.path_model import GenerationParams, PaintRoute
+from app.spray_speed import DEFAULT_SPRAY_SPEED_MMPM
 
 _APPROACH_RETREAT_MARGIN_MM = 150.0
 _FANUC_TRAVEL_MMPS = 1500  # Existing template value, not a verified cell limit.
@@ -131,7 +132,7 @@ def _pass_speeds(p, speeds_map: dict | None, fixed: float, route=None) -> np.nda
     return np.full(len(p.points), fixed)
 
 
-def _get_normal(route: 'PaintRoute', p, pt_idx: int, params=None) -> tuple[float, float, float]:
+def _get_normal(route: PaintRoute, p, pt_idx: int, params=None) -> tuple[float, float, float]:
     """Use the same per-pass normal convention as neutral CSV/JSON."""
     n = pass_normal(p, route, params, pt_idx)
     return round(float(n[0]), 6), round(float(n[1]), 6), round(float(n[2]), 6)
@@ -146,7 +147,7 @@ def _get_tangent(p, pt_idx: int) -> tuple[float, float, float] | None:
 
 
 def _get_tcp_orientation(
-    route: 'PaintRoute',
+    route: PaintRoute,
     p,
     pt_idx: int,
     points: np.ndarray | None = None,
@@ -510,8 +511,7 @@ def export_abb_rapid(
         f.write('  ! REVIEW TEMPLATE ONLY - NOT VALIDATED FOR ROBOT EXECUTION\n')
         f.write('  ! Verify frames, configuration, limits, PaintL events and all transitions.\n')
         f.write('  ! Non-TCP speeddata components use standard RAPID defaults, not cell limits.\n')
-        for sp in sorted({sp for _, moves in route_procs for _, _, sp in moves}):
-            f.write(f'  CONST speeddata sgSpeed{sp}:=[{sp},500,5000,1000];\n')
+        f.writelines(f'  CONST speeddata sgSpeed{sp}:=[{sp},500,5000,1000];\n' for sp in sorted({sp for _, moves in route_procs for _, _, sp in moves}))
         f.write('  ! Targets defined at standoff with unit quaternions [q1, q2, q3, q4] = [w, x, y, z]\n')
         for t_name, (x, y, z), (q1, q2, q3, q4) in targets:
             f.write(
@@ -640,7 +640,7 @@ def export_fanuc_ls(
         points_data.insert(0, (1, (approach_xyz[0], approach_xyz[1], approach_xyz[2]), first_wpr))
         points_data.append((retreat_pt_num, (retreat_xyz[0], retreat_xyz[1], retreat_xyz[2]), last_wpr))
         first_preset = next(i for i, (line, _) in enumerate(mn_entries) if 'Preset[' in line)
-        mn_entries.insert(first_preset + 1, (f'J P[1] 50% CNT100    ;', False))
+        mn_entries.insert(first_preset + 1, ('J P[1] 50% CNT100    ;', False))
         mn_entries.append((f'J P[{retreat_pt_num}] 50% CNT100    ;', False))
 
     mn_lines = [f'   {i}:{content}' for i, (content, _) in enumerate(mn_entries, start=1)]
@@ -696,8 +696,7 @@ def export_fanuc_ls(
         f.write('  LINE_TRACK_BOUNDARY_NUMBER      : 0;\n')
         f.write('  CONTINUE_TRACK_AT_PROG_END      : FALSE;\n\n')
         f.write('/MN\n')
-        for line in mn_lines:
-            f.write(line + '\n')
+        f.writelines(line + '\n' for line in mn_lines)
         f.write('/POS\n')
         for p_idx, (x, y, z), (w, p, r) in points_data:
             f.write(f'P[{p_idx}]{{\n')
@@ -806,13 +805,10 @@ def export_durr(
     with open(tid_path, 'w', encoding='utf-8') as f:
         f.write('// REVIEW TEMPLATE ONLY - verify all cell parameters before use.\n')
         f.write('// POINT\n')
-        for p_idx, (x, y, z), (a, b, c) in points_data:
-            f.write(f'P{p_idx} : POINT := (Object, {x:.3f}, {y:.3f}, {z:.3f}, {a:.3f}, {b:.3f}, {c:.3f}, 0, 0, 0)\n')
-        for tr_idx, (x, y, z), (a, b, c) in trigger_points:
-            f.write(f'PT{tr_idx} : POINT := (Object, {x:.3f}, {y:.3f}, {z:.3f}, {a:.3f}, {b:.3f}, {c:.3f}, 0, 0, 0)\n')
+        f.writelines(f'P{p_idx} : POINT := (Object, {x:.3f}, {y:.3f}, {z:.3f}, {a:.3f}, {b:.3f}, {c:.3f}, 0, 0, 0)\n' for p_idx, (x, y, z), (a, b, c) in points_data)
+        f.writelines(f'PT{tr_idx} : POINT := (Object, {x:.3f}, {y:.3f}, {z:.3f}, {a:.3f}, {b:.3f}, {c:.3f}, 0, 0, 0)\n' for tr_idx, (x, y, z), (a, b, c) in trigger_points)
         f.write('\n// TRIGGERFRAME\n')
-        for tr_idx in range(1, tr_num):
-            f.write(f'TR{tr_idx} : TRIGGERFRAME := (Object, 0, 0, 0, 0)\n')
+        f.writelines(f'TR{tr_idx} : TRIGGERFRAME := (Object, 0, 0, 0, 0)\n' for tr_idx in range(1, tr_num))
         f.write('//--------------------------------------------\n')
 
     tip_lines.append('RDESELECT("R11")')
@@ -845,14 +841,11 @@ def export_cad_dxf(
             if len(pts) < 2:
                 return
             f.write('0\nPOLYLINE\n8\n' + layer + '\n66\n1\n70\n8\n')
-            for pt in pts:
-                f.write(
-                    f'0\nVERTEX\n8\n{layer}\n'
+            f.writelines(f'0\nVERTEX\n8\n{layer}\n'
                     f'10\n{float(pt[0]):.4f}\n'
                     f'20\n{float(pt[1]):.4f}\n'
                     f'30\n{float(pt[2]):.4f}\n'
-                    '70\n32\n'
-                )
+                    '70\n32\n' for pt in pts)
             f.write('0\nSEQEND\n8\n' + layer + '\n')
 
         for route in routes:

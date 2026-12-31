@@ -1,13 +1,27 @@
 """Phase B numeric, state and geometry regression tests (no GUI dependency)."""
 from dataclasses import replace
 from types import SimpleNamespace
+
 import numpy as np
 import pytest
 import trimesh
-from app.factory.workspace import Workspace,PaintSettings,rigid_matrix
-from app.factory.layout import LayoutConfig,grid_plan,group_bounds,clearance_violations
-from app.factory.mounting import MountSpec,select_patch,alignment,side_vector,propose_mount,box_part
-from app.factory.validation import Status,validate_layout,validate_model
+
+from app.factory.layout import (
+    LayoutConfig,
+    clearance_violations,
+    grid_plan,
+    group_bounds,
+)
+from app.factory.mounting import (
+    MountSpec,
+    alignment,
+    box_part,
+    propose_mount,
+    select_patch,
+    side_vector,
+)
+from app.factory.validation import Status, validate_layout, validate_model
+from app.factory.workspace import PaintSettings, Workspace, rigid_matrix
 
 
 def geometry(mesh=None,up=2):
@@ -196,8 +210,8 @@ def test_mount_patch_eligibility_independent():
 
 
 def test_ui_source_contract():
-    from pathlib import Path
     import ast
+    from pathlib import Path
     root=Path(__file__).resolve().parents[1]/'app/factory'
     for file in ('layout_ui.py','controller.py','scene.py'): ast.parse((root/file).read_text(encoding='utf-8'))
     source=(root/'controller.py').read_text(encoding='utf-8')
@@ -206,7 +220,7 @@ def test_ui_source_contract():
 
 
 def test_manual_picker_source_cell_mapping():
-    from app.factory.mounting import source_locator,nearest_source_triangle
+    from app.factory.mounting import nearest_source_triangle, source_locator
     mesh=trimesh.creation.box([100.,200.,300.]); locator=source_locator(mesh)
     for i,point in enumerate(mesh.triangles_center):
         assert nearest_source_triangle(locator,point)==i

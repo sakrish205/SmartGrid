@@ -2,9 +2,12 @@
 No global opposite-side searches or direct movement into a directional shadow.
 """
 from __future__ import annotations
+
 import numpy as np
-from app.path.path_model import Connection,MotionSegmentKind,ProcessState
-from .geometry import Geometry,unit
+
+from app.path.path_model import Connection, MotionSegmentKind, ProcessState
+
+from .geometry import Geometry, unit
 
 
 def _air_path(a,b,geom,n,clearance):

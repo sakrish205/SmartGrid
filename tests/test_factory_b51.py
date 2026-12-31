@@ -3,14 +3,16 @@ from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace as NS
 from unittest.mock import Mock
+
 import numpy as np
 import pytest
 import trimesh
+
 from app.factory import mount_search, validation
-from app.factory.mounting import MountSpec, propose_mount, box_part
+from app.factory.mounting import MountSpec, box_part, propose_mount
 from app.factory.validation import Status, validate_layout
-from tests.test_factory_layout import workspace, configure
 from tests.test_factory_b3_shutdown import method
+from tests.test_factory_layout import configure, workspace
 
 
 def selected_workspace(n=2,mesh=None):

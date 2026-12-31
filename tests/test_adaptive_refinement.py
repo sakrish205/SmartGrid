@@ -1,8 +1,13 @@
 import numpy as np
 import pytest
 import trimesh
-from app.path.adaptive_refinement import generate_improved_adaptive_route, classify_adaptive_regions
-from app.path.face_grid_generator import generate_adaptive_grid_route, _resolve_face_map
+
+from app.path.adaptive_refinement import (
+    classify_adaptive_regions,
+    generate_improved_adaptive_route,
+)
+from app.path.face_grid_generator import _resolve_face_map, generate_adaptive_grid_route
+
 
 @pytest.mark.parametrize('side', ['FRONT','REAR','TOP','BOTTOM','LEFT','RIGHT'])
 @pytest.mark.parametrize('direction', ['horizontal','vertical'])

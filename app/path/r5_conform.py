@@ -5,9 +5,11 @@ long links before the independent whole-mesh V6 predicates are evaluated.
 A rejected link/chain never becomes paint. No fixed TCP spacing.
 """
 from __future__ import annotations
+
 import numpy as np
-from app.path.r5_math import average_source_aim, angle_stats
+
 from app.path.conform_queries import closest_evidence
+from app.path.r5_math import angle_stats, average_source_aim
 
 
 def build_source_links(chain,normals,h,width,regional,axis,sign,direction,max_angle):
@@ -85,8 +87,9 @@ def fit_target_chords(paint,locator,geometry,allowed,field,d,s,regional,width,h,
     Work only inside one originally accepted continuous stroke.
     """
     from dataclasses import replace
-    from app.path.r5_witness import _witnesses,_first_target,_improves
+
     from app.path.local_normals import build_tcp_frames
+    from app.path.r5_witness import _first_target, _improves, _witnesses
     p=np.asarray(paint.points,float); n=np.asarray(paint.normals,float)
     if not 3<=len(p)<=512:return paint
     d=d*(1 if paint.is_forward else -1)

@@ -1,12 +1,15 @@
 """Separate lazy Factory viewport, reusing the native ViewCube and camera UI."""
 import numpy as np
 from PySide6.QtCore import QEvent, Qt
-from .workspace import parallel_fit
-from vtkmodules.vtkRenderingCore import vtkCellPicker
-from PySide6.QtWidgets import QMenu
 from PySide6.QtGui import QAction
-from app.ui.viewer import MeshViewer, make_viewport_menu
+from PySide6.QtWidgets import QMenu
+from vtkmodules.vtkRenderingCore import vtkCellPicker
+
 from app.ui.mesh_display_helpers import apply_mesh_style
+from app.ui.viewer import MeshViewer, make_viewport_menu
+
+from .workspace import parallel_fit
+
 
 class FactoryScene(MeshViewer):
     def __init__(self, select, menu_actions, parent=None, mount_pick=None):
@@ -91,7 +94,10 @@ class FactoryScene(MeshViewer):
                         model=self._factory_models[mid]; mesh=model.geometry.trimesh_mesh
                         point=(np.asarray(picker.GetPickPosition())-model.transform[:3,3])@model.transform[:3,:3]
                         try:
-                            from .mounting import source_locator,nearest_source_triangle
+                            from .mounting import (
+                                nearest_source_triangle,
+                                source_locator,
+                            )
                             key=id(mesh)
                             if key not in self._source_locators:
                                 self._source_locators[key]=(mesh,source_locator(mesh))

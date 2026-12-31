@@ -4,16 +4,28 @@ Visibility and clearance are sampled geometry checks, not robot certification.
 The Original Conform implementation and connector construction stay untouched.
 """
 from __future__ import annotations
+
 from collections import Counter
 from dataclasses import replace
+
 import numpy as np
 import trimesh
-from app.path.adaptive_refinement import FirstSurface, exterior_side_candidates, exterior_normals, adaptive_surface_basis
-from app.path.face_grid_generator import _resolve_face_map, _compute_surface_basis, _get_basis_faces
-from app.path.stitcher import stitch_segments
-from app.path.path_model import PaintPass, PaintRoute, Connection
-from app.path.resampler import resample_arc
+
+from app.path.adaptive_refinement import (
+    FirstSurface,
+    adaptive_surface_basis,
+    exterior_normals,
+    exterior_side_candidates,
+)
+from app.path.face_grid_generator import (
+    _compute_surface_basis,
+    _get_basis_faces,
+    _resolve_face_map,
+)
 from app.path.local_normals import build_tcp_frames
+from app.path.path_model import Connection, PaintPass, PaintRoute
+from app.path.resampler import resample_arc
+from app.path.stitcher import stitch_segments
 
 
 def _unit(a):
@@ -21,9 +33,13 @@ def _unit(a):
     return a / np.maximum(np.linalg.norm(a, axis=-1, keepdims=True), 1e-12)
 
 
-from app.path.generation_cache import cached_query, generation_cache, scoped_first_surface, cached_validated_runs
-
 from app.path.conform_queries import closest_evidence, directional_evidence
+from app.path.generation_cache import (
+    cached_query,
+    cached_validated_runs,
+    generation_cache,
+    scoped_first_surface,
+)
 
 
 def _distance(locator, p):
@@ -123,7 +139,7 @@ def _recover_offset_normals(surface, normals, h, locator, diagnostics,
             v=basis-normal*np.dot(basis,normal)
         v = _unit(v)
         w = _unit(np.cross(normal,v))
-        def attempt(directions):
+        def attempt(directions, normal=normal, q=q):
             for angle in angles:
                 a = np.deg2rad(angle)
                 for direction in directions:
@@ -413,8 +429,15 @@ def _generate_raster(region, face_indices, mesh, up_axis,
                                 recovered,chain_diag=trial,trial_diag
                                 accepted_ranges=trial_ranges
                     if _adapt and waypoint_spacing_mm==0 and standoff_mm>0 and len(chain)>=3:
-                        from app.path.r5_math import average_source_aim, better_runs, contains_ranges
-                        from app.path.r5_conform import build_source_links, verify_source_links
+                        from app.path.r5_conform import (
+                            build_source_links,
+                            verify_source_links,
+                        )
+                        from app.path.r5_math import (
+                            average_source_aim,
+                            better_runs,
+                            contains_ranges,
+                        )
                         aims=average_source_aim(chain,normals,min(spray_width_mm*.5,standoff_mm),max_orientation_change_deg,n,axis,sign)
                         # Prefer unchanged endpoints on a continuous baseline pass.
                         if len(recovered)==1 and accepted_ranges==[(0.,float(len(chain)-1))]:
@@ -477,6 +500,7 @@ def _generate_raster(region, face_indices, mesh, up_axis,
 
 
 from app.path.surface_hybrid import hybrid_guard
+
 
 @generation_cache
 @hybrid_guard('Conform')
@@ -602,11 +626,15 @@ def merge_improved_conform_routes(routes):
     references=[getattr(r,'_r5_reference',r) for r in routes]
     base=_merge_v6(references)
     candidate=_merge_v6(routes)
-    from app.path.r5_conform_planner import NewMotionGuard
-    from app.path.r5_pattern import better_route
-    from app.path.r5_coverage import keeps_gui_samples
+    from app.path.adaptive_refinement import (
+        classify_adaptive_regions,
+        exterior_normals,
+        visible_coverage_faces,
+    )
     from app.path.face_grid_coverage import estimate_coverage
-    from app.path.adaptive_refinement import classify_adaptive_regions,visible_coverage_faces,exterior_normals
+    from app.path.r5_conform_planner import NewMotionGuard
+    from app.path.r5_coverage import keeps_gui_samples
+    from app.path.r5_pattern import better_route
     mesh,_,up,width,h,clearance=next(r._r5_context for r in routes if hasattr(r,'_r5_context'))
     if not better_route(base,candidate) or not NewMotionGuard(base,mesh,clearance).accepts(candidate):return base
     classified=classify_adaptive_regions(mesh,up)

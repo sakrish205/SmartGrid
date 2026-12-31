@@ -6,8 +6,10 @@ mesh, or certify spray motion. The existing global planner and coverage gate
 remain authoritative; a partition is always optional.
 """
 from __future__ import annotations
+
 from copy import copy
 from dataclasses import dataclass
+
 import numpy as np
 from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import connected_components

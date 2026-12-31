@@ -1,5 +1,6 @@
 """Raster-preserving sequence optimization for disconnected projected islands."""
 from __future__ import annotations
+
 import numpy as np
 
 
@@ -47,7 +48,7 @@ def order_lane_groups(lane_groups,d,pitch,*,prefer_forward=True):
                 inner=sum(float(np.linalg.norm(a[3][-1]-b[3][0])) for a,b in zip(row[:-1],row[1:]))
                 variants.append((row,inner))
             rows.append(variants)
-        def solve(initial):
+        def solve(initial, rows=rows):
             costs=np.array([np.inf,np.inf]);costs[initial]=rows[0][initial][1];hist=[]
             for j in range(1,len(rows)):
                 new=np.full(2,np.inf);prev=np.zeros(2,int)

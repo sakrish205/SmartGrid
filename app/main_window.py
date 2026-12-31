@@ -1,5 +1,6 @@
 """Top-level window — ribbon layout, no sidebar."""
 from __future__ import annotations
+
 import json
 import logging
 from threading import Lock
@@ -12,34 +13,50 @@ import math
 import os
 import pathlib
 import traceback
-from dataclasses import replace as _dc_replace
 from copy import copy
+from dataclasses import replace as _dc_replace
 from typing import Optional
 
 import numpy as np
-
+from PySide6.QtCore import QEvent, Qt, QThread, QTimer, QUrl, Signal
+from PySide6.QtGui import QAction, QDesktopServices, QDragEnterEvent, QDropEvent
 from PySide6.QtWidgets import (
-    QMainWindow, QWidget, QVBoxLayout, QHBoxLayout,
-    QFileDialog, QMessageBox, QDialog,
-    QDialogButtonBox, QRadioButton, QButtonGroup,
-    QLabel, QScrollArea, QFrame,
-    QComboBox, QDoubleSpinBox, QTextBrowser,
-    QTableWidget, QTableWidgetItem, QHeaderView,
+    QButtonGroup,
+    QComboBox,
+    QDialog,
+    QDialogButtonBox,
+    QDoubleSpinBox,
+    QFileDialog,
+    QFrame,
+    QHBoxLayout,
+    QHeaderView,
+    QLabel,
+    QMainWindow,
+    QMessageBox,
+    QRadioButton,
+    QScrollArea,
+    QTableWidget,
+    QTableWidgetItem,
+    QTextBrowser,
+    QVBoxLayout,
+    QWidget,
 )
-from PySide6.QtCore import Qt, QThread, Signal, QEvent, QTimer, QUrl
-from PySide6.QtGui import QAction, QDragEnterEvent, QDropEvent, QDesktopServices
+
+from app import standard_state
 
 # Keep optional exporters and mesh imports off the initial UI import path.
-from app.path.path_model import PaintRoute, GenerationParams
-from app import standard_state
-from app.spray_speed import (
-    DEFAULT_SPRAY_SPEED_MMPS,
-    AUTO_MIN_SPRAY_SPEED_MMPS, AUTO_MAX_SPRAY_SPEED_MMPS,
-    compute_dynamic_speeds as _compute_dynamic_speeds, spray_speed_mmpm,
-)
-from app.ui.ribbon import SmartRibbon
+from app.path.path_model import GenerationParams, PaintRoute
 from app.robot.robot_profile import get_active_profile
-from app.ui.view_settings_dialog import ViewSettingsDialog, DEFAULTS as _COLOR_DEFAULTS
+from app.spray_speed import (
+    AUTO_MAX_SPRAY_SPEED_MMPS,
+    AUTO_MIN_SPRAY_SPEED_MMPS,
+    DEFAULT_SPRAY_SPEED_MMPS,
+    spray_speed_mmpm,
+)
+from app.spray_speed import compute_dynamic_speeds as _compute_dynamic_speeds
+from app.ui.ribbon import SmartRibbon
+from app.ui.view_settings_dialog import DEFAULTS as _COLOR_DEFAULTS
+from app.ui.view_settings_dialog import ViewSettingsDialog
 
 
 def _olp_exporter(fmt_key):
@@ -213,14 +230,15 @@ class OrientationReportDialog(QDialog):
 # Helpers
 # ---------------------------------------------------------------------------
 
-def _offset_route_by_standoff(route: 'PaintRoute', mesh, standoff_mm: float) -> 'PaintRoute':
+def _offset_route_by_standoff(route: PaintRoute, mesh, standoff_mm: float) -> PaintRoute:
     """Shift every waypoint outward along the nearest mesh face normal.
 
     Also populates PaintPass.normals and PaintPass.tangent for Mesh Surface passes
     that don't already carry them.  TCP frame math from Noether createTransform.
     """
-    from app.path.path_model import PaintPass, Connection, PaintRoute as _PR
-    from app.path.local_normals import build_tcp_frames, _query_for
+    from app.path.local_normals import _query_for, build_tcp_frames
+    from app.path.path_model import Connection, PaintPass
+    from app.path.path_model import PaintRoute as _PR
 
     _query = _query_for(mesh)   # build BVH once; reused for all passes
 
@@ -283,10 +301,10 @@ _MESH_IMPORT_LOCK = Lock()
 def _mesh_dependencies():
     # Both callers are background workers; serialize the import chain, not file I/O.
     with _MESH_IMPORT_LOCK:
-        from models.mesh_model import MeshModel
         from app.mesh.loader import load_mesh
         from app.mesh.preprocessor import preprocess
         from app.mesh.regions import classify_regions
+        from models.mesh_model import MeshModel
         return MeshModel, load_mesh, preprocess, classify_regions
 
 
@@ -324,8 +342,14 @@ class _LoadWorker(QThread):
             self.progress.emit(f'Reading {name}…')
             from time import perf_counter
             started = perf_counter()
-            from app.factory.unit_detector import detect_unit,import_evidence,physical_dimensions_mm,resolve_import_unit,existing_unit_evidence
-            from app.factory.units import normalize_mesh_mm,rescale_normalized_mesh
+            from app.factory.unit_detector import (
+                detect_unit,
+                existing_unit_evidence,
+                import_evidence,
+                physical_dimensions_mm,
+                resolve_import_unit,
+            )
+            from app.factory.units import normalize_mesh_mm, rescale_normalized_mesh
             previous=self._previous_data
             if previous is None:
                 before=os.stat(self._filepath)
@@ -556,17 +580,17 @@ class MainWindow(QMainWindow):
         self._current_routes:    list[PaintRoute] = []
         self._collision_ids:     dict[int, str]   = {}
         self._last_params:       GenerationParams | None = None
-        self._worker:        Optional[QThread] = None
-        self._load_worker:   Optional[QThread] = None
-        self._coll_worker:   Optional[QThread] = None
-        self._norm_worker:   Optional[QThread] = None
-        self._import_worker: Optional[QThread] = None
-        self._preload_worker: Optional[QThread] = None
+        self._worker:        QThread | None = None
+        self._load_worker:   QThread | None = None
+        self._coll_worker:   QThread | None = None
+        self._norm_worker:   QThread | None = None
+        self._import_worker: QThread | None = None
+        self._preload_worker: QThread | None = None
         self._zombie_workers: list = []  # coll workers dropped while still running
         self._current_colors: dict[str, str]  = self._load_view_settings()
         self._face_grid_planes_cache: tuple | None = None
         self._adaptive_grid_cache:   tuple | None = None
-        self._prog_timer: Optional[QTimer] = None
+        self._prog_timer: QTimer | None = None
         self._prog_idx:   int              = 0
 
         self._coverage_result = None
@@ -1392,7 +1416,10 @@ class MainWindow(QMainWindow):
         if self._factory_active or self._closing or self._model is None or standard_state.busy(self):
             self._present_standard_source_unit();return
         data=self._model.data
-        from app.factory.unit_detector import existing_unit_evidence,resolve_import_unit
+        from app.factory.unit_detector import (
+            existing_unit_evidence,
+            resolve_import_unit,
+        )
         try:
             evidence=existing_unit_evidence(getattr(data,'unit_resolution',None),data.source_unit,data.trimesh_mesh.vertices)
             resolution=resolve_import_unit(evidence,requested)
@@ -1475,7 +1502,7 @@ class MainWindow(QMainWindow):
             f'Loaded: {os.path.basename(model.data.source_path)}'
             f'  |  {n_faces:,} triangles  |  Source: {source_unit} → mm ({verification})'
             f'  |  Dimensions: '+ ' × '.join(f'{v:.5g}' for v in model.data.bbox_extents)+' mm'
-            f'  —  click a bounding box face to select a region.'
+            '  —  click a bounding box face to select a region.'
         )
         try:
             self._recent_models_menu.record(model.data.source_path)
@@ -1816,8 +1843,8 @@ class MainWindow(QMainWindow):
                     print(f"Conform parameters: up_axis={self._up}; pitch={self._spray:g} mm; standoff={self._standoff:g} mm; direction={self._direction}; sweep_offset={self._offset}; max_orientation_change={max_angle:g} deg", flush=True)
                     for r in routes:
                         print(f"Conform {r.region_id}: {len(r.passes)} passes, {getattr(r, '_conform_rejected_chains', 0)} rejected chains; diagnostics={getattr(r, '_conform_diagnostics', {})}", flush=True)
+                    from app.path.collision import check_orientation, detect_overlaps
                     from app.path.generation_service import merge_conform
-                    from app.path.collision import detect_overlaps, check_orientation
                     merged,summary=merge_conform(routes)
                     flags=detect_overlaps([merged])
                     if profile: flags.update(check_orientation([merged],profile))
@@ -2020,7 +2047,7 @@ class MainWindow(QMainWindow):
                     float(routes[0]._meshflow_nominal_standoff),params.spray_width_mm,'Mesh Flow',
                     tuple(params.regions),self._model.data.up_axis)
                 if self._coverage_action.isChecked(): self._show_coverage(True)
-            from app.path.collision import detect_overlaps, check_orientation
+            from app.path.collision import check_orientation, detect_overlaps
             is_mf = any(getattr(r, "_meshflow_pass_faces", None) is not None for r in routes)
             self._collision_ids = (dict(precomputed_flags) if precomputed_flags is not None else ({} if is_mf else detect_overlaps(routes)))
             profile = get_active_profile()
@@ -2767,9 +2794,16 @@ class MainWindow(QMainWindow):
             QMessageBox.warning(self, 'Nothing to export', 'Generate a Mesh Flow path first.')
             return
 
-        from app.meshflow.export_gate import ExportBlocked, _FORMAT_EXPORT_KIND, enforce_export_gate
+        from app.meshflow.export_gate import (
+            _FORMAT_EXPORT_KIND,
+            ExportBlocked,
+            enforce_export_gate,
+        )
         from app.meshflow.open_decisions import (
-            AcceptanceTolerances, OpenDecisionBlocked, ToolAxisConvention, tool_axis_convention_for,
+            AcceptanceTolerances,
+            OpenDecisionBlocked,
+            ToolAxisConvention,
+            tool_axis_convention_for,
         )
 
         dlg = _OlpExportDialog(self._OLP_FORMATS, profile_speed_mmpm=None, parent=self)

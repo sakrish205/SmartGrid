@@ -1,6 +1,9 @@
-import numpy as np
 from types import SimpleNamespace
+
+import numpy as np
+
 from app.meshflow.local_recovery import insertion_slots
+
 
 def stroke(a,b):
     return SimpleNamespace(points=np.array([a,b],float))

@@ -1,10 +1,19 @@
 """Compact masked Qt overlay; camera navigation only."""
-from PySide6.QtCore import Qt, QPoint, QPointF, QRect, QRectF, QTimer, QEvent
-from PySide6.QtGui import QColor, QFont, QPainter, QPen, QPolygonF, QRegion, QFontMetricsF
-from PySide6.QtWidgets import QWidget, QToolButton
+from PySide6.QtCore import QEvent, QPoint, QPointF, QRect, QRectF, Qt, QTimer
+from PySide6.QtGui import (
+    QColor,
+    QFont,
+    QFontMetricsF,
+    QPainter,
+    QPen,
+    QPolygonF,
+    QRegion,
+)
+from PySide6.QtWidgets import QToolButton, QWidget
 from shiboken6 import isValid
-from app.ui.view_cube_geometry import orientation, tiles, home_target
-from app.ui.view_cube_overlay import overlay_origin, label_fits
+
+from app.ui.view_cube_geometry import home_target, orientation, tiles
+from app.ui.view_cube_overlay import label_fits, overlay_origin
 
 
 class ViewCube(QWidget):

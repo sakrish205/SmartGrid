@@ -4,18 +4,20 @@ Tests ABB RAPID (.mod), Fanuc Karel/TP (.LS), Dürr EcoScreen (.tid/.tip),
 and CAD 3D wireframe curve (.dxf) generation.
 """
 from __future__ import annotations
+
 import re
 import tempfile
+
 import numpy as np
 import pytest
 
-from app.path.path_model import PaintRoute, PaintPass, Connection, GenerationParams
 from app.export.olp_export import (
     export_abb_rapid,
-    export_fanuc_ls,
-    export_durr,
     export_cad_dxf,
+    export_durr,
+    export_fanuc_ls,
 )
+from app.path.path_model import Connection, GenerationParams, PaintPass, PaintRoute
 
 
 @pytest.fixture

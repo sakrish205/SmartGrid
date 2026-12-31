@@ -1,9 +1,11 @@
 """Detached numerical preparation; no widgets or renderer access in worker."""
-from copy import deepcopy
-from types import SimpleNamespace as NS
-from time import perf_counter
-import numpy as np
 import hashlib
+from copy import deepcopy
+from time import perf_counter
+from types import SimpleNamespace as NS
+
+import numpy as np
+
 from .adapters import capture, context, profile
 from .demo_surface import demo_first_hits
 

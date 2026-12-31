@@ -4,13 +4,22 @@ No production bumper or robot data is used. The existing full geometric
 Review remains authoritative for all proposed fixtures.
 """
 from dataclasses import replace
+
 import numpy as np
 import pytest
 import trimesh
-from app.factory.mounting import (MountSpec, propose_mount, select_patch,
-    side_vector, source_locator, _direction_accessible, box_part)
-from app.factory.validation import Status, validate_model, validate_layout
-from tests.test_factory_layout import workspace, configure
+
+from app.factory.mounting import (
+    MountSpec,
+    _direction_accessible,
+    box_part,
+    propose_mount,
+    select_patch,
+    side_vector,
+    source_locator,
+)
+from app.factory.validation import Status, validate_layout, validate_model
+from tests.test_factory_layout import configure, workspace
 
 
 def swept_panel():

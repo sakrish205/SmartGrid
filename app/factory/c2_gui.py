@@ -1,14 +1,35 @@
 """Qt bridge for C2. All publication and rendering occur on the GUI thread."""
-from PySide6.QtCore import QObject, QThread, Signal, Slot, Qt, QTimer
 from threading import Event
 from time import monotonic
-from .c24_support import progress_scope, display_name, stage_fraction
-from .c22_transfers import CellGeometry, plan_pair, Transfer
-from .c22_transfers import capture_cell, route_identity
-from PySide6.QtWidgets import QPushButton, QCheckBox, QDialog, QDialogButtonBox, QVBoxLayout, QLabel, QMessageBox, QComboBox, QGridLayout, QHBoxLayout, QPlainTextEdit, QProgressBar
-from .c2_routes import REGIONS, Repository, generate, local_cache_key, reinstance
+
+from PySide6.QtCore import QObject, Qt, QThread, QTimer, Signal, Slot
+from PySide6.QtWidgets import (
+    QCheckBox,
+    QComboBox,
+    QDialog,
+    QDialogButtonBox,
+    QGridLayout,
+    QHBoxLayout,
+    QLabel,
+    QMessageBox,
+    QPlainTextEdit,
+    QProgressBar,
+    QPushButton,
+    QVBoxLayout,
+)
+
 from .c1_state import RouteState
-from .region_edits import selection_token, apply_region_edits
+from .c2_routes import REGIONS, Repository, generate, local_cache_key, reinstance
+from .c22_transfers import (
+    CellGeometry,
+    Transfer,
+    capture_cell,
+    plan_pair,
+    route_identity,
+)
+from .c24_support import display_name, progress_scope, stage_fraction
+from .region_edits import apply_region_edits, selection_token
+
 
 class Worker(QThread):
     result_ready=Signal(object)
@@ -388,6 +409,7 @@ class RouteUI(QObject):
         if scene is not self.scene: self.scene=scene; self.actors={}; self.transfer_actor=None; self.transfer_render_key=None
         import numpy as np
         import pyvista as pv
+
         from app.ui.coverage_display import coverage_surface
         from app.ui.viewer import _travel_arrow_segments
         def arrow_lines(items):

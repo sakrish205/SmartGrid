@@ -1,6 +1,8 @@
 """Optional: auto-classify triangles into logical regions (TOP/BOTTOM/etc.)."""
 from __future__ import annotations
+
 import numpy as np
+
 from .preprocessor import MeshData
 
 

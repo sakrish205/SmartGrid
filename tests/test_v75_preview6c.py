@@ -1,9 +1,17 @@
 """Deterministic, no-GUI regression for Preview.6C comparison semantics."""
 import csv
 import io
+
 import numpy as np
 import pytest
-from app.path.algorithm_comparison import make_record, assess, csv_text, format_value, FIELDS
+
+from app.path.algorithm_comparison import (
+    FIELDS,
+    assess,
+    csv_text,
+    format_value,
+    make_record,
+)
 
 
 def item(mode='Adaptive', mask=(1,2,3), selected=('FRONT',), pitch=100., standoff=100., path='part.stl', faces=30):

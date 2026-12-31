@@ -8,11 +8,15 @@ import pytest
 from scipy.spatial.transform import Rotation
 
 from app.export.olp_export import (
-    _get_tcp_orientation, export_abb_rapid, export_fanuc_ls, export_durr, export_robodk,
+    _get_tcp_orientation,
+    export_abb_rapid,
+    export_durr,
+    export_fanuc_ls,
+    export_robodk,
 )
 from app.path.bbox_generator import generate_bbox_route, merge_routes
 from app.path.path_model import GenerationParams, ProcessState
-from app.reference.parsers import abb_parser, fanuc_parser, durr_parser
+from app.reference.parsers import abb_parser, durr_parser, fanuc_parser
 from tests.test_olp_export import sample_route
 
 
@@ -68,8 +72,8 @@ def test_durr_variable_speed_and_trigger_pair_consistency(tmp_path, sample_route
     refs = re.findall(r'PT(\d+), TR(\d+)\)', tip)
     assert all(p == t for p,t in refs)
     assert len(refs) == len(set(refs)) == 6
-    assert set(p for p,t in refs) == set(re.findall(r'^PT(\d+) : POINT', tid, re.M))
-    assert set(t for p,t in refs) == set(re.findall(r'^TR(\d+) : TRIGGERFRAME', tid, re.M))
+    assert set(p for p,t in refs) == set(re.findall(r'^PT(\d+) : POINT', tid, re.MULTILINE))
+    assert set(t for p,t in refs) == set(re.findall(r'^TR(\d+) : TRIGGERFRAME', tid, re.MULTILINE))
     prog = durr_parser.parse(str(out), str(out.with_suffix('.tip')))
     assert not prog.unreferenced_source_ids and not prog.parse_warnings
     assert len(prog.motion_waypoints()) == 8

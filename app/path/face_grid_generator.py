@@ -8,14 +8,16 @@ generate_conform_route(...)        Conform: tilted-basis planes + trimesh inters
 get_face_grid_plane_corners(...)   4 corners of the tilted spray plane for visualisation
 """
 from __future__ import annotations
+
 import numpy as np
 import trimesh
 
-from app.path.path_model import PaintPass, Connection, PaintRoute
-from app.path.resampler import resample_arc, rdp_simplify, prune_collinear
-from app.path.stitcher import stitch_segments as _stitch_segs
-from app.path.local_normals import interpolate_normals, build_tcp_frames, _query_for as _prox_query
 from app.path import connector as _connector
+from app.path.local_normals import _query_for as _prox_query
+from app.path.local_normals import build_tcp_frames, interpolate_normals
+from app.path.path_model import Connection, PaintPass, PaintRoute
+from app.path.resampler import prune_collinear, rdp_simplify, resample_arc
+from app.path.stitcher import stitch_segments as _stitch_segs
 
 
 def _batch_normals_tangents(passes: list, mesh, mean_n: np.ndarray) -> None:
@@ -431,7 +433,7 @@ def generate_adaptive_grid_route(
     waypoint_spacing_mm: float = 0.0,
     standoff_mm: float = 0.0,
     direction: str = 'horizontal',
-) -> tuple['PaintRoute', np.ndarray]:
+) -> tuple[PaintRoute, np.ndarray]:
     """H×V intersection-grid adaptive route.
 
     Runs H and V grids internally, samples actual surface depth at every

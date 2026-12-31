@@ -1,6 +1,8 @@
 """Preview.6A: source-face ownership, partition and fallback tests."""
 from types import SimpleNamespace
+
 import numpy as np
+
 from app.path.region_partition import split_disconnected_regions
 
 

@@ -2,6 +2,7 @@
 import numpy as np
 from PySide6.QtCore import QEvent, Qt
 from vtkmodules.vtkRenderingCore import vtkCellPicker
+
 from .layout import group_bounds
 from .manual_layout import pivot_for
 
@@ -135,7 +136,7 @@ class ManualInteraction:
 
     def start(self,event):
         if not self.enabled() or event.modifiers() & Qt.KeyboardModifier.ControlModifier:return False
-        from .manual_layout import grid_reference,snap_centre
+        from .manual_layout import grid_reference, snap_centre
         self.ensure_ring_size()
         xy=self.display(event.position());rotate=self.ring_hit(xy)
         mid=self.ring_mid if rotate else self.pick(xy)
@@ -181,7 +182,8 @@ class ManualInteraction:
 
     def move(self,event):
         from dataclasses import replace
-        from .manual_layout import rotated,translated,drag_cell,rotation_z
+
+        from .manual_layout import drag_cell, rotated, rotation_z, translated
         d=self.drag
         if not self.enabled() or d['revision']!=self.workspace.revision:
             self.finish(False);return

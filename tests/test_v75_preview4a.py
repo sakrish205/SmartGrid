@@ -2,6 +2,7 @@
 import numpy as np
 import pytest
 import trimesh
+
 from app.factory.contact_geometry import ContactAnalysis
 
 

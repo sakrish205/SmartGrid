@@ -1,15 +1,37 @@
 from .c2_snapshots import copy_models
+
 """Integrated non-modal Factory setup, individual settings and review worker."""
 from dataclasses import replace
-from PySide6.QtCore import QThread, Signal, Qt, QSize
-from PySide6.QtWidgets import (QWidget,QDialog,QVBoxLayout,QHBoxLayout,QFormLayout,
-    QLabel,QComboBox,QSpinBox,QDoubleSpinBox,QCheckBox,QDialogButtonBox,QPushButton,
-    QToolButton,QAbstractSpinBox,QTabWidget,QScrollArea,QFrame,QSizePolicy,QMessageBox)
+
+from PySide6.QtCore import QSize, Qt, QThread, Signal
+from PySide6.QtWidgets import (
+    QAbstractSpinBox,
+    QCheckBox,
+    QComboBox,
+    QDialog,
+    QDialogButtonBox,
+    QDoubleSpinBox,
+    QFormLayout,
+    QFrame,
+    QHBoxLayout,
+    QLabel,
+    QMessageBox,
+    QPushButton,
+    QScrollArea,
+    QSizePolicy,
+    QSpinBox,
+    QTabWidget,
+    QToolButton,
+    QVBoxLayout,
+    QWidget,
+)
+
 from app.ui.ribbon import _BTN_CSS, _CHK_CSS, _SPIN_CSS
-from .layout import LayoutConfig
+
 from .c21_sidebars import light_panel
+from .layout import LayoutConfig
 from .mounting import MountSpec
-from .validation import validate_layout, Report, Status, Finding
+from .validation import Finding, Report, Status, validate_layout
 
 
 class _FocusedDoubleSpinBox(QDoubleSpinBox):
@@ -152,7 +174,7 @@ class MountEditor(QWidget):
                     *[(f,f'angle_{i}') for i,f in enumerate(self.axes)],
                     *[(f,k) for f,k in zip(self.dims,('base_width','base_depth','post_width','pad_width'))]]
             for field,key in fields:
-                def value(spec):
+                def value(spec, key=key):
                     return spec.angles[int(key[-1])] if key.startswith('angle_') else getattr(spec,key)
                 if len({value(spec) for spec in specs})>1:
                     spin=field.spin

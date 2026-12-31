@@ -4,6 +4,7 @@ No gap bridging, face reassignment, pitch change or validation tolerance change.
 These helpers construct candidates; the generators retain their own checks.
 """
 from __future__ import annotations
+
 import numpy as np
 
 

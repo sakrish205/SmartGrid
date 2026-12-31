@@ -1,5 +1,7 @@
 import numpy as np
-from app.meshflow.local_recovery import clip_interval,patch_windows
+
+from app.meshflow.local_recovery import clip_interval, patch_windows
+
 
 def test_clip_interval():
     chain=np.array([[0.,0,0],[5,0,2],[10,0,0]])

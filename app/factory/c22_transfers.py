@@ -3,10 +3,12 @@ Reuse Mesh Flow's bounded exterior planner and full segment predicates.
 Physical obstacles are detached from GUI objects and include hidden models.
 """
 from dataclasses import dataclass
-from types import SimpleNamespace
 from time import perf_counter
+from types import SimpleNamespace
+
 import numpy as np
-from .c1_state import immutable_array, fingerprint
+
+from .c1_state import fingerprint, immutable_array
 
 
 @dataclass(frozen=True)
@@ -76,6 +78,7 @@ class CellGeometry:
     """Adapter to the existing Mesh Flow _transfer(g) geometry contract."""
     def __init__(self,cell,cancel=lambda:False):
         import trimesh
+
         from app.meshflow.geometry import Geometry
         self.cell=cell; self.cancel=cancel; self.deadline=None; self.eps=1e-7
         self.items=[]; self.obstacle_bounds=[]; cache={}; bounds=[]
@@ -130,6 +133,7 @@ def endpoints(result):
 
 def plan_pair(a,b,g):
     from app.meshflow.global_route_planner import _transfer
+
     from .v74_exterior import prefer_exterior
     _,_,start,n=endpoints(a); end,m,_,_=endpoints(b)
     c=g.cell.radius+max(g.eps*8,1e-6)

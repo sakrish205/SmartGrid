@@ -1,10 +1,11 @@
 import numpy as np
 import trimesh
+
 from app.path.adaptive_refinement import FirstSurface
-from app.path.conform_refinement import _distance, _directional_clearance
-from app.path.r5_witness import _first_target
 from app.path.conform_queries import closest_evidence
-from app.path.generation_cache import generation_cache, _state
+from app.path.conform_refinement import _directional_clearance, _distance
+from app.path.generation_cache import _state, generation_cache
+from app.path.r5_witness import _first_target
 
 
 def test_shared_conform_evidence():

@@ -1,23 +1,34 @@
 """R5 dual gates: pattern continuity, actual geometry, independent coverage."""
-from types import SimpleNamespace
 from dataclasses import replace
+from types import SimpleNamespace
+
 import numpy as np
 import pytest
 import trimesh
+
+from app.meshflow import core_generator as mf
+from app.meshflow.curve_conditioner import fit_external_linear_path
+from app.meshflow.geometry import Geometry
+from app.meshflow.open_decisions import LanePitchStrategy
+from app.meshflow.r5_support import fit_directional_support
+from app.meshflow.region_manager import build_regions
 from app.path import conform_refinement as cf
-from app.path.adaptive_refinement import FirstSurface, classify_adaptive_regions, projected_lane_support
-from app.path.path_model import PaintPass, PaintRoute, Connection
+from app.path.adaptive_refinement import (
+    FirstSurface,
+    classify_adaptive_regions,
+    projected_lane_support,
+)
 from app.path.local_normals import build_tcp_frames
-from app.path.r5_pattern import choose_positions, placement_valid, route_metrics, better_route
-from app.path.r5_coverage import FootprintWitness, keeps_gui_samples
+from app.path.path_model import Connection, PaintPass, PaintRoute
 from app.path.r5_conform import fit_target_chords
 from app.path.r5_conform_planner import NewMotionGuard
-from app.meshflow.geometry import Geometry
-from app.meshflow import core_generator as mf
-from app.meshflow.r5_support import fit_directional_support
-from app.meshflow.curve_conditioner import fit_external_linear_path
-from app.meshflow.region_manager import build_regions
-from app.meshflow.open_decisions import LanePitchStrategy
+from app.path.r5_coverage import FootprintWitness, keeps_gui_samples
+from app.path.r5_pattern import (
+    better_route,
+    choose_positions,
+    placement_valid,
+    route_metrics,
+)
 
 
 def plate(x0=0.,x1=100.,y0=0.,y1=100.,z=0.):

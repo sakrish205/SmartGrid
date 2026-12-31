@@ -3,6 +3,7 @@
 This is a proposal heuristic, not a coverage or clearance predicate.
 """
 import numpy as np
+
 from .recovery_topology import missed_components
 
 

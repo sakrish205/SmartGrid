@@ -1,8 +1,10 @@
 """Geometric review, not structural, robot or physical safety certification."""
 from dataclasses import dataclass
 from enum import Enum
+
 import numpy as np
-from .layout import group_bounds, clearance_violations
+
+from .layout import clearance_violations, group_bounds
 
 
 class Status(str, Enum):
@@ -30,9 +32,9 @@ class Report:
 
 
 def _polydata(vertices,faces):
-    from vtkmodules.vtkCommonCore import vtkPoints
-    from vtkmodules.vtkCommonDataModel import vtkPolyData, vtkCellArray
     from vtkmodules.util.numpy_support import numpy_to_vtk, numpy_to_vtkIdTypeArray
+    from vtkmodules.vtkCommonCore import vtkPoints
+    from vtkmodules.vtkCommonDataModel import vtkCellArray, vtkPolyData
     pts=vtkPoints(); pts.SetData(numpy_to_vtk(np.ascontiguousarray(vertices,dtype=float),deep=True))
     cells=vtkCellArray(); faces=np.asarray(faces,dtype=np.int64)
     cells.SetData(numpy_to_vtkIdTypeArray(np.arange(0,3*(len(faces)+1),3,dtype=np.int64),deep=True),
@@ -42,9 +44,9 @@ def _polydata(vertices,faces):
 
 
 def contacts(poly,vertices,faces):
-    from vtkmodules.vtkFiltersModeling import vtkCollisionDetectionFilter
-    from vtkmodules.vtkCommonMath import vtkMatrix4x4
     from vtkmodules.util.numpy_support import vtk_to_numpy
+    from vtkmodules.vtkCommonMath import vtkMatrix4x4
+    from vtkmodules.vtkFiltersModeling import vtkCollisionDetectionFilter
     c=vtkCollisionDetectionFilter()
     c.SetInputData(0,poly); c.SetInputData(1,_polydata(vertices,faces))
     a=vtkMatrix4x4(); b=vtkMatrix4x4(); a.Identity(); b.Identity()
@@ -59,8 +61,8 @@ def contacts(poly,vertices,faces):
 
 
 def enclosed_points(poly, points):
-    from vtkmodules.vtkFiltersModeling import vtkSelectEnclosedPoints
     from vtkmodules.util.numpy_support import vtk_to_numpy
+    from vtkmodules.vtkFiltersModeling import vtkSelectEnclosedPoints
     if not vtkSelectEnclosedPoints.IsSurfaceClosed(poly):
         raise ValueError('Surface is not closed and manifold')
     query=vtkSelectEnclosedPoints()
@@ -172,8 +174,9 @@ def validate_model(model, cancelled=lambda:False):
     fixture=model.fixture
     if fixture is not None and getattr(fixture,'yaw_steps',0):
         from dataclasses import replace
-        from .manual_layout import rotation_z, rotated_parts
+
         from .c1_state import fingerprint
+        from .manual_layout import rotated_parts, rotation_z
         def equivalent(actual,expected):
             if len(actual)!=len(expected):return False
             for a,b in zip(actual,expected):
@@ -384,6 +387,7 @@ def preview_eligibility(report, locked, revision, expected_models=None):
 
 def validate_layout(models, config, locked, revision=-1, cancelled=lambda:False, progress=lambda message:None):
     from dataclasses import replace
+
     from .c1_state import review_key
     models=tuple(models)
     try: before=review_key(models,config,locked)
